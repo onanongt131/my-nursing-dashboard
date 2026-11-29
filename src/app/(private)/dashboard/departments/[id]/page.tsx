@@ -525,7 +525,7 @@ export default function SingleDepartmentPage() {
       {activeTab === 'dashboard' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"><aside className="lg:col-span-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><DepartmentEditor departmentId={deptId}/></aside><div className="lg:col-span-9 min-w-0"><DepartmentKpiDashboard departmentId={deptId}/></div></div>
       ) : activeTab === 'submitted' ? (
-        <SubmittedRecordsTab key={deptId} departmentId={deptId} pressureEnabled={departmentData?.pressure_sore_enabled === true} />
+        <SubmittedRecordsTab key={deptId} departmentId={deptId} pressureEnabled={departmentData?.pressure_sore_enabled === true} canApprove={canApprove} />
       ) : activeTab === 'p4p' ? (
         <DepartmentP4P key={deptId} departments={[{id:Number(deptId),name:String(departmentData.Department||departmentData.name||deptId)}]} defaultDepartment={Number(deptId)} />
       ) : activeTab === 'daily_stats' ? (

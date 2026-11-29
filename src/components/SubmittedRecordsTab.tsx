@@ -13,7 +13,7 @@ const join = (...parts: unknown[]) => parts.map(t).filter(Boolean).join(' · ');
 
 const GROUPS: Group[] = [
   { key: 'audit', label: 'Audit เวชระเบียน', cases: { table: 'nursing_chart_audits', label: 'รายการ Audit', summary: (r) => join(r.patient_hn && `HN ${r.patient_hn}`, r.disease, r.auditor_name && `ผู้ประเมิน ${r.auditor_name}`) } },
-  { key: 'wp', label: 'แนวปฏิบัติ (WP QA)', cases: { table: 'wp_qa_records', label: 'รายการ WP QA', summary: (r) => join(r.auditor_name && `ผู้ประเมิน ${r.auditor_name}`, r.total_evaluated != null && `ปฏิบัติ ${t(r.total_practiced)}/${t(r.total_evaluated)}`) } },
+  { key: 'wp', label: 'แนวปฏิบัติ (WP QA)', cases: { table: 'wp_qa_records', label: 'รายการ WP QA', summary: (r) => join(r.wp_name, r.auditor_name && `ผู้ประเมิน ${r.auditor_name}`, r.total_evaluated != null && `ปฏิบัติ ${t(r.total_practiced)}/${t(r.total_evaluated)}`) } },
   { key: 'iv', label: 'ภาวะแทรกซ้อน IV', cases: { table: 'iv_care_complications', label: 'รายกรณี', summary: (r) => join(r.hn && `HN ${r.hn}`, r.complication, r.grade != null && `ระดับ ${r.grade}`, r.site) },
     monthly: { table: 'iv_care_monthly_summaries', label: 'สรุปรายเดือน', summary: (r) => join(r.total_punctures != null && `แทงเข็ม ${t(r.total_punctures)}`, r.first_attempt_punctures != null && `สำเร็จครั้งแรก ${t(r.first_attempt_punctures)}`, r.total_sites != null && `ตำแหน่ง ${t(r.total_sites)}`) } },
   { key: 'fall', label: 'พลัดตกหกล้ม', cases: { table: 'fall_incident_records', label: 'รายกรณี', summary: (r) => join(r.hn && `HN ${r.hn}`, r.severity && `ระดับ ${r.severity}`, r.shift, r.description) },
@@ -43,9 +43,22 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   draft: { label: 'ฉบับร่าง', cls: 'bg-slate-100 text-slate-600' },
   rejected: { label: 'ส่งกลับแก้ไข', cls: 'bg-rose-50 text-rose-700' },
 };
-const editable = (r: Rec) => r.status === 'pending' || r.status === 'draft';
+const canEdit = (r: Rec, approver: boolean) => r.status === 'pending' || r.status === 'draft' || (r.status === 'approved' && approver);
 
-export default function SubmittedRecordsTab({ departmentId, pressureEnabled = false }: { departmentId: string; pressureEnabled?: boolean }) {
+// Audit เวชระเบียน: แสดงชื่อหัวข้อแทนรหัส (s2_1_e → "2.1 E : …")
+const AUDIT_SECTIONS: Record<string, string> = { '1': 'ส่วนที่ 1: การบันทึกแรกรับ', '2': 'ส่วนที่ 2: การบันทึกต่อเนื่อง', '3': 'ส่วนที่ 3: การวางแผนจำหน่าย', '4': 'ส่วนที่ 4: การบันทึกวันจำหน่าย', '5': 'ส่วนที่ 5: การให้สารน้ำ/ยาทางหลอดเลือดดำ' };
+function fieldLabel(key: string) {
+  const n = /^s(\d)_notes$/.exec(key);
+  if (n) return `หมายเหตุ ${AUDIT_SECTIONS[n[1]] ?? 'ส่วนที่ ' + n[1]}`;
+  const base = labels[key];
+  if (!base) return key;
+  if (/^\d/.test(base)) return base;
+  const sub = /^s(\d)_(\d)_/.exec(key), sec = /^s(\d)_[a-z]/.exec(key);
+  return sub ? `${sub[1]}.${sub[2]} ${base}` : sec ? `${sec[1]} ${base}` : base;
+}
+const readableNotes = (text: string) => text.replace(/\bs\d_[a-z0-9_]+(?=\s*:)/g, (code) => fieldLabel(code));
+
+export default function SubmittedRecordsTab({ departmentId, pressureEnabled = false, canApprove = false }: { departmentId: string; pressureEnabled?: boolean; canApprove?: boolean }) {
   const groups = useMemo(() => GROUPS.filter((g) => !g.pressure || pressureEnabled), [pressureEnabled]);
   const [groupKey, setGroupKey] = useState(groups[0].key);
   const [view, setView] = useState<'cases' | 'monthly'>('cases');
@@ -92,7 +105,7 @@ export default function SubmittedRecordsTab({ departmentId, pressureEnabled = fa
     <div className="space-y-3">
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-base font-bold text-slate-800">ข้อมูลที่ส่งแล้ว</h2>
-        <p className="text-xs text-slate-500">ดูรายการที่หน่วยงานบันทึกส่งในระบบ · แก้ไขได้เฉพาะรายการ <b className="text-amber-700">รออนุมัติ</b> หรือ <b>ฉบับร่าง</b> (รายการที่อนุมัติแล้วถูกล็อก)</p>
+        <p className="text-xs text-slate-500">ดูรายการที่หน่วยงานบันทึกส่งในระบบ · แก้ไขรายการ <b className="text-amber-700">รออนุมัติ</b> / <b>ฉบับร่าง</b> ได้ตามสิทธิ์ผู้บันทึก · รายการ <b className="text-emerald-700">อนุมัติแล้ว</b> แก้ไขได้เฉพาะหัวหน้าผู้มีสิทธิ์อนุมัติ</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {groups.map((g) => (
             <button key={g.key} type="button" aria-pressed={g.key === group.key} onClick={() => { setGroupKey(g.key); setView('cases'); setPeriod('all'); }}
@@ -143,14 +156,15 @@ export default function SubmittedRecordsTab({ departmentId, pressureEnabled = fa
                   <td className="px-3 py-2 text-center">
                     <div className="flex justify-center gap-1.5">
                       <button type="button" onClick={() => setOpen(isOpen ? null : id)} className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50">{isOpen ? 'ซ่อน' : 'ดู'}</button>
-                      {editable(r) ? <button type="button" onClick={() => setEditing(r)} className="rounded-lg border border-emerald-600 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">แก้ไข</button>
-                        : <span className="px-1 py-1 text-xs text-slate-400" title="อนุมัติแล้ว แก้ไขไม่ได้">🔒</span>}
+                      {canEdit(r, canApprove) ? <button type="button" onClick={() => setEditing(r)} className={`rounded-lg border px-2.5 py-1 text-xs font-semibold hover:bg-emerald-50 ${r.status === 'approved' ? 'border-amber-500 text-amber-700' : 'border-emerald-600 text-emerald-700'}`} title={r.status === 'approved' ? 'แก้ไขรายการที่อนุมัติแล้ว (หัวหน้าผู้มีสิทธิ์)' : undefined}>แก้ไข</button>
+                        : <span className="px-1 py-1 text-xs text-slate-400" title="อนุมัติแล้ว แก้ไขได้เฉพาะหัวหน้าผู้มีสิทธิ์อนุมัติ">🔒</span>}
                     </div>
                   </td>
                 </tr>,
                 isOpen && <tr key={id + '-d'} className="bg-slate-50/70"><td colSpan={5} className="px-4 py-3">
                   <dl className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
-                    {detailKeys.filter((k) => k in r).map((k) => <div key={k} className="min-w-0"><dt className="font-semibold text-slate-500">{labels[k] ?? k}</dt><dd className="whitespace-pre-line break-words text-slate-800">{t(r[k]) || '—'}</dd></div>)}
+                    {source.table === 'wp_qa_records' && r.wp_name && <div className="min-w-0 sm:col-span-2 lg:col-span-3"><dt className="font-semibold text-slate-500">แนวปฏิบัติ (WP)</dt><dd className="font-semibold text-slate-800">{t(r.wp_name)}</dd></div>}
+                    {detailKeys.filter((k) => k in r).map((k) => <div key={k} className="min-w-0"><dt className="font-semibold text-slate-500">{fieldLabel(k)}</dt><dd className="whitespace-pre-line break-words text-slate-800">{(/_notes$/.test(k) ? readableNotes(t(r[k])) : t(r[k])) || '—'}</dd></div>)}
                   </dl>
                   {(fields[source.table] ?? []).some((k) => k === 'answers' || k === 'contributing_factors') && <p className="mt-2 text-[11px] text-slate-400">คะแนนรายข้อ / ปัจจัยที่ส่งผล ดูได้ในหน้าต่างแก้ไข (รายการรออนุมัติ)</p>}
                 </td></tr>,
@@ -159,7 +173,7 @@ export default function SubmittedRecordsTab({ departmentId, pressureEnabled = fa
           </table></div>}
       </section>
 
-      {editing && <PendingRecordEditor table={source.table} id={editing.id} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReloadKey((k) => k + 1); }} />}
+      {editing && <PendingRecordEditor title={editing.status === 'approved' ? 'แก้ไขรายการที่อนุมัติแล้ว' : undefined} table={source.table} id={editing.id} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReloadKey((k) => k + 1); }} />}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import {ExecutiveSummary,ReportViewSwitch} from '@/components/ExecutiveSummary';
 import CaseIssueTable from '@/components/CaseIssueTable';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {isRevisitUnit} from '@/lib/revisitUnits';
 import {buildCells,fiscalMonths,summaryMonth,total,type Incident,type ReportKind,type Summary} from '@/lib/readmitAmaReport';
 
 type Data={fiscal_year:number;departments:{id:number|string;name:string}[];readmit:Incident[];ama:Incident[];readmitSummaries:Summary[];amaSummaries:Summary[]};
@@ -17,21 +18,28 @@ const KINDS:{key:ReportKind;title:string;rateLabel:string;denominator:string;det
 ];
 // เป้าหมาย: Re-admit < 2% · AMA = 0% (ไม่เกิดเหตุการณ์)
 const TARGETS:Record<ReportKind,{good:(v:number)=>boolean;label:string;lines?:number[]}>={readmit:{good:v=>v<2,label:'< 2%',lines:[2]},ama:{good:v=>v===0,label:'0% (ไม่เกิดเหตุการณ์)'}};
+// Re-admit แยกเป็น 2 ส่วน: หอผู้ป่วยทั่วไป (Re-admit) และหอวิกฤต CCU/MICU/NICU/PICU/RCU/SICU (Revisit)
+type Part='readmit'|'revisit';
+const PARTS:{key:Part;title:string;rateLabel:string}[]=[{key:'readmit',title:'Re-admit',rateLabel:'อัตรา Re-admit'},{key:'revisit',title:'Revisit (ICU)',rateLabel:'อัตรา Revisit'}];
+const inPart=(part:Part,name:unknown)=>(part==='revisit')===isRevisitUnit(name);
 const fmt=(v:number|null)=>v===null?'—':v.toFixed(2);
 function currentFiscalYear(){const now=new Date(),y=now.getFullYear()+543;return now.getMonth()>=9?y+1:y;}
 
 export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
- const [year,setYear]=useState(2570),[kind,setKind]=useState<ReportKind>(fixedKind||'readmit'),[includePending,setIncludePending]=useState(true);
+ const [year,setYear]=useState(2570),[kind,setKind]=useState<ReportKind>(fixedKind||'readmit'),[includePending,setIncludePending]=useState(true),[part,setPart]=useState<Part>('readmit');
  const [data,setData]=useState<Data|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[detail,setDetail]=useState<{title:string;rows:Incident[]}|null>(null);
  const generation=useRef(0);
  const load=useCallback(async()=>{const token=++generation.current;setLoading(true);setError('');try{const r=await fetch('/api/readmit-ama-report?fiscal_year='+year,{cache:'no-store'}),body=await r.json();if(!r.ok)throw new Error(body.error||'โหลดรายงานไม่สำเร็จ');if(token===generation.current)setData(body);}catch(e){if(token===generation.current){setData(null);setError(e instanceof Error?e.message:'โหลดรายงานไม่สำเร็จ');}}finally{if(token===generation.current)setLoading(false);}},[year]);
  useEffect(()=>{void load();},[load]);
  useEffect(()=>{if(!detail)return;const before=document.body.style.overflow;document.body.style.overflow='hidden';const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setDetail(null);};window.addEventListener('keydown',key);return()=>{document.body.style.overflow=before;window.removeEventListener('keydown',key);};},[detail]);
 
- const meta=KINDS.find(k=>k.key===kind)!,months=fiscalMonths(year);
- const incidents=useMemo(()=>data?(kind==='readmit'?data.readmit:data.ama):[],[data,kind]);
+ const split=kind==='readmit',partMeta=PARTS.find(p=>p.key===part)!;
+ const base=KINDS.find(k=>k.key===kind)!,meta=split?{...base,title:partMeta.title,rateLabel:partMeta.rateLabel}:base,months=fiscalMonths(year);
+ const allDepartments=useMemo(()=>sortMonthlyDepartments(data?.departments||[]),[data]);
+ const partOf=useMemo(()=>{const m=new Map<string,Part>();for(const d of allDepartments)m.set(String(d.id),isRevisitUnit(d.name)?'revisit':'readmit');return m;},[allDepartments]);
+ const incidents=useMemo(()=>(data?(kind==='readmit'?data.readmit:data.ama):[]).filter(i=>!split||partOf.get(String(i.department_id))===part),[data,kind,split,part,partOf]);
  const summaries=useMemo(()=>data?(kind==='readmit'?data.readmitSummaries:data.amaSummaries):[],[data,kind]);
- const departments=useMemo(()=>sortMonthlyDepartments(data?.departments||[]),[data]);
+ const departments=useMemo(()=>allDepartments.filter(d=>!split||inPart(part,d.name)),[allDepartments,split,part]);
  const pendingSummaries=useMemo(()=>new Set(summaries.filter(s=>s.status==='pending')
    .map(s=>String(s.department_id)+'|'+summaryMonth(s))),[summaries]);
  const cells=useMemo(()=>buildCells(year,departments.map(d=>d.id),incidents,summaries,includePending),[year,departments,incidents,summaries,includePending]);
@@ -68,7 +76,7 @@ export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
    }
   `}</style>
   <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-teal-100 bg-white px-5 py-3 shadow-sm print:border-none print:shadow-none">
-   <div className="flex flex-wrap items-center gap-x-4 gap-y-1"><h1 className="text-lg font-extrabold text-slate-900">รายงาน {fixedKind?meta.title:'Re-admit / จำหน่ายไม่สมัครอยู่'}</h1><ReportStatusLegend statuses={['pending','missing']}/></div>
+   <div className="flex flex-wrap items-center gap-x-4 gap-y-1"><h1 className="text-lg font-extrabold text-slate-900">รายงาน {fixedKind==='readmit'?'Re-admit / Revisit':fixedKind?meta.title:'Re-admit / จำหน่ายไม่สมัครอยู่'}</h1><ReportStatusLegend statuses={['pending','missing']}/></div>
    <p className="hidden text-xs print:block">ปีงบประมาณ {year} · {includePending?'รวมรายการรออนุมัติ':'เฉพาะรายการอนุมัติ'}</p>
    <div className="flex flex-wrap items-center gap-2 print:hidden">
     <label className="text-sm text-slate-600">ปีงบประมาณ <select value={year} onChange={e=>setYear(Number(e.target.value))} className="ml-1 rounded-lg border border-slate-300 px-2 py-1.5">{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label>
@@ -81,11 +89,15 @@ export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
    return <button key={k.key} type="button" aria-pressed={active} onClick={()=>setKind(k.key)} className={`rounded-2xl border p-4 text-left shadow-sm transition ${active?'border-teal-600 bg-teal-50 ring-2 ring-teal-600/20':'border-slate-200 bg-white hover:border-teal-300'}`}>
     <div className="text-sm font-bold text-slate-800">{k.title}</div><div className="mt-1 text-2xl font-extrabold text-teal-800">{approved+(includePending?pending:0)} <span className="text-sm font-semibold text-slate-500">ราย</span></div>
     <div className="mt-1 text-xs text-slate-500">อนุมัติแล้ว {approved}{pending>0&&<span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">รออนุมัติ {pending}</span>}</div></button>;})}</section>}
+  {split&&<section aria-label="เลือกส่วนรายงาน" className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:hidden">{PARTS.map(p=>{const list=(data?.readmit||[]).filter(i=>partOf.get(String(i.department_id))===p.key),pending=list.filter(i=>i.status==='pending').length,approved=list.filter(i=>i.status==='approved').length,active=part===p.key;
+   return <button key={p.key} type="button" aria-pressed={active} onClick={()=>setPart(p.key)} className={`rounded-2xl border p-4 text-left shadow-sm transition ${active?'border-teal-600 bg-teal-50 ring-2 ring-teal-600/20':'border-slate-200 bg-white hover:border-teal-300'}`}>
+    <div className="text-sm font-bold text-slate-800">{p.title}</div><div className="mt-1 text-2xl font-extrabold text-teal-800">{approved+(includePending?pending:0)} <span className="text-sm font-semibold text-slate-500">ราย</span></div>
+    <div className="mt-1 text-xs text-slate-500">อนุมัติแล้ว {approved}{pending>0&&<span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">รออนุมัติ {pending}</span>}</div></button>;})}</section>}
   {loading?<p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">กำลังโหลด…</p>:
   <ReportViewSwitch summary={<><ExecutiveSummary metric={meta.rateLabel} unit="%" good={TARGETS[kind].good} goodLabel={TARGETS[kind].label} lines={TARGETS[kind].lines} badness={v=>v}
    overall={overall.rate} monthly={execMonthly} rows={execRows} pendingCount={pendingAll}
    note={`${meta.rateLabel} = จำนวนราย ÷ ${meta.denominator} × 100 · ${includePending?'รวมรายการรออนุมัติ':'เฉพาะรายการอนุมัติ'}`}/>
-   <CaseIssueTable key={kind} kind={kind} year={year} includePending={includePending}/></>}>
+   <CaseIssueTable key={kind+part} kind={kind} year={year} includePending={includePending} wardFilter={split?(name:string)=>inPart(part,name):undefined} scopeLabel={split&&part==='revisit'?'ส่วน Revisit (ICU)':undefined}/></>}>
   <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3"><div><h2 className="text-sm font-bold text-slate-800">{meta.rateLabel} (%) = จำนวนราย ÷ {meta.denominator} × 100</h2></div>
     <div className="text-sm font-semibold text-slate-700">รวมทั้งปี {fmt(overall.rate)}% ({overall.ratedCount}/{overall.denominator??'?'} • ทั้งหมด {overall.count} ราย){pendingAll>0&&<span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">รออนุมัติ {pendingAll}</span>}</div></div>

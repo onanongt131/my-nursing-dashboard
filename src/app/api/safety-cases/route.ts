@@ -1,5 +1,5 @@
 import {NextRequest,NextResponse} from 'next/server';
-import {db,currentUser,canRead,fail,unexpected} from '@/lib/audits/chartServer';
+import {db,currentUser,fail,unexpected,patientDetailScope,maskPatient,PRESSURE_SORE_ALL} from '@/lib/audits/chartServer';
 import {isInspectionWard,normalizeWard} from '@/lib/inspectionWards';
 import {monthlyNpRoster} from '@/lib/monthlyNpRoster';
 
@@ -15,7 +15,7 @@ const CONFIG:Record<Kind,{table:string;date:string;columns:string}>={
 };
 
 // รายกรณี (อนุมัติแล้ว + รออนุมัติ) สำหรับตารางสรุปประเด็นในบทสรุปผู้บริหาร
-// จำกัดเฉพาะหน่วยงานที่ผู้ใช้มีสิทธิ์อ่าน และหน่วยงานชุดเดียวกับรายงานรายเดือน
+// ทุกหน่วยงานในชุดเดียวกับรายงานรายเดือน · HN/AN นอกขอบเขตสิทธิ์ของผู้ใช้จะถูกซ่อน
 export async function GET(request:NextRequest){
  try{
   const user=await currentUser();
@@ -34,7 +34,9 @@ export async function GET(request:NextRequest){
    if(!isInspectionWard(name))return false;
    return kind!=='pressure'||normalizeWard(name)!=='ห้องคลอด';
   });
-  const allowed=(await Promise.all(candidates.map(async d=>await canRead(user,Number(d.id))?d:null))).filter((d):d is {id:number;Department:string}=>d!==null);
+  const allowed=candidates as {id:number;Department:string}[];
+  // ผู้รับผิดชอบงานแผลกดทับทุกหน่วยงาน เห็นรายละเอียดผู้ป่วยแผลกดทับได้ทุกหน่วยงาน
+  const scope=kind==='pressure'&&user.permissions.includes(PRESSURE_SORE_ALL)?null:await patientDetailScope(user);
   const names=new Map(allowed.map(d=>[String(d.id),d.Department]));
   if(!allowed.length)return NextResponse.json({items:[]},{headers:{'Cache-Control':'private, no-store'}});
   const cfg=CONFIG[kind];
@@ -47,7 +49,7 @@ export async function GET(request:NextRequest){
    rows.push(...(data??[]));
    if((data?.length??0)<1000)break;
   }
-  const items=rows.map(r=>({...r,date:r[cfg.date],department:names.get(String(r.department_id))??`หน่วยงาน ${r.department_id}`}));
+  const items=rows.map(r=>maskPatient({...r,date:r[cfg.date],department:names.get(String(r.department_id))??`หน่วยงาน ${r.department_id}`},scope));
   return NextResponse.json({items},{headers:{'Cache-Control':'private, no-store'}});
  }catch(error){return unexpected(error);}
 }

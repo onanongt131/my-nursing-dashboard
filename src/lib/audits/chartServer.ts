@@ -74,6 +74,27 @@ export function canCreate(user: AuditUser, departmentId: number) {
 export function canApprove(user: AuditUser, departmentId: number) {
   return user.role === 'admin' || user.role === 'head_nurse' || (user.role === 'head_department' && user.departmentIds.includes(Number(departmentId)));
 }
+/**
+ * รายงานภาพรวม: ผู้ใช้ทุกคนที่เข้าสู่ระบบดูได้ทุกหน่วยงาน
+ * ข้อมูลระบุตัวผู้ป่วย (HN/AN) เห็นเฉพาะหน่วยงานที่มีสิทธิ์อ่านตามปกติ
+ * (หน่วยงานตนเอง · หัวหน้ากลุ่ม = ทุกหน่วยงานในกลุ่ม · admin/หัวหน้าพยาบาล = ทุกหน่วยงาน)
+ * คืน null = เห็นทุกหน่วยงาน
+ */
+export async function patientDetailScope(user: AuditUser): Promise<Set<number> | null> {
+  if (user.role === 'admin' || user.role === 'head_nurse') return null;
+  const ids = new Set(user.departmentIds);
+  if (user.role === 'head_group' && user.group) {
+    const { data } = await db().from('departments').select('id').eq('group', user.group);
+    for (const d of data ?? []) ids.add(Number((d as { id: number }).id));
+  }
+  return ids;
+}
+export const MASKED = '***';
+/** ซ่อน HN/AN ของรายการที่อยู่นอกขอบเขตของผู้ใช้ */
+export function maskPatient<T extends Record<string, any>>(row: T, scope: Set<number> | null): T {
+  if (!scope || scope.has(Number(row.department_id))) return row;
+  return { ...row, hn: row.hn ? MASKED : row.hn, an: row.an ? MASKED : row.an, masked: true };
+}
 export const PRESSURE_SORE_ALL = 'pressure_sore_all';
 /** Pressure sore: ผู้มีสิทธิ์บันทึกทุกหน่วยงาน หรือสิทธิ์ปกติของหน่วยงานนั้น (อนุมัติยังใช้ canApprove) */
 export function canRecordPressureSore(user: AuditUser, departmentId: number) {

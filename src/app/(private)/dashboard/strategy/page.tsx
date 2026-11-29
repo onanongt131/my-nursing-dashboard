@@ -1,4 +1,5 @@
 'use client';
+import { fetchKpis } from '@/lib/kpiReportClient';
 import { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
@@ -42,7 +43,7 @@ export default function Strategic() {
         userProfile = data;
       }
 
-      const { data: allKpis, error: kpiError } = await supabase.from('kpis').select('*, kpi_entries(*)');
+      const { data: allKpis, error: kpiError } = await fetchKpis();
       
       if (kpiError) {
         console.error("Error fetching KPIs:", kpiError.message);

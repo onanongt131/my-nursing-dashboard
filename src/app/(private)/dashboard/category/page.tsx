@@ -1,5 +1,6 @@
 // app/dashboard/category/page.tsx
 'use client';
+import { fetchKpis } from '@/lib/kpiReportClient';
 import CategoryClient from './CategoryClient';
 import { useState, useEffect, Fragment } from 'react';
 import { createClient } from '@/utils/supabase/client';
@@ -42,9 +43,7 @@ export default function CategoryPage() {
         userProfile = data;
       }
 
-      const { data: allKpis, error: kpiError } = await supabase
-        .from('kpis')
-        .select('*, kpi_entries(*)');
+      const { data: allKpis, error: kpiError } = await fetchKpis();
 
       if (kpiError) {
         console.error("Error fetching KPIs:", kpiError.message);

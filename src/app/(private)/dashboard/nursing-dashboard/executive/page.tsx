@@ -14,17 +14,50 @@ const STRATEGIES = [
   { id: '5', name: 'Governance Excellence' },
 ];
 type Perf = { total: number; withData: number; passed: number; score: number | null };
+// ไม่ระบุเครื่องหมายและเป้า 0 (เช่น ความคลาดเคลื่อนยา) = ยิ่งน้อยยิ่งดี
+const effOp = (k: any) => k.operator || (Number(k.target_value) === 0 ? '<=' : '>=');
+/** ผลรายปีของตัวชี้วัด 1 ตัว · null = ยังไม่มีผล */
+function kpiResult(k: any | undefined, year: number): { value: number; pass: boolean } | null {
+  if (!k) return null;
+  const avg = calculateYearlySummary(k.kpi_entries || [], year, k.Type);
+  if (avg === '-' || avg === '' || !Number.isFinite(Number(avg))) return null;
+  return { value: Number(avg), pass: !!checkStatus(Number(avg), k.target_value, effOp(k)) };
+}
 function performance(kpis: any[], year: number): Perf {
   let withData = 0, passed = 0;
   for (const k of kpis) {
-    const avg = calculateYearlySummary(k.kpi_entries || [], year, k.Type);
-    if (avg === '-' || avg === '' || !Number.isFinite(Number(avg))) continue;
+    const r = kpiResult(k, year);
+    if (!r) continue;
     withData++;
-    if (checkStatus(Number(avg), k.target_value, k.operator)) passed++;
+    if (r.pass) passed++;
   }
   return { total: kpis.length, withData, passed, score: withData ? Math.round((passed / withData) * 100) : null };
 }
 const dot = (v: number | null) => (v === null ? 'bg-gray-300' : v >= 80 ? 'bg-emerald-500' : v >= 60 ? 'bg-amber-400' : 'bg-rose-500');
+const passDot = (r: { pass: boolean } | null) => (r === null ? 'bg-gray-300' : r.pass ? 'bg-emerald-500' : 'bg-rose-500');
+const fmt = (v: number) => Number(v.toFixed(2)).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+const TREND_YEARS = [2565, 2566, 2567, 2568, 2569, 2570];
+const QS_IDS = [20, 21, 158, 159, 160, 161];
+const COMPETENCY_IDS = [7, 8, 9];
+type Workforce = { month: string; rn: number; req: number; mixRn: number; mixAll: number; mixTarget: number | null } | null;
+const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const thMonth = (m: string) => { const [y, mo] = m.split('-').map(Number); return `${['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'][mo - 1]} ${(y + 543) % 100}`; };
+/** อัตรากำลังเดือนล่าสุดที่มีข้อมูล (ย้อนหลังไม่เกิน 4 เดือน) */
+async function loadWorkforce(): Promise<Workforce> {
+  const now = new Date();
+  for (let back = 0; back < 4; back++) {
+    const month = ym(new Date(now.getFullYear(), now.getMonth() - back, 1));
+    const res = await fetch(`/api/workforce-dashboard?month=${month}`, { cache: 'no-store' }).catch(() => null);
+    if (!res?.ok) continue;
+    const items: any[] = (await res.json().catch(() => ({})))?.items ?? [];
+    const sum = (key: string) => items.reduce((t, u) => t + (Number(u[key]) || 0), 0);
+    const rn = sum('rnSum'), req = sum('reqSum'), mixRn = sum('mixRn'), mixAll = sum('mixAll');
+    if (req <= 0 && mixAll <= 0) continue;
+    const mixTarget = mixAll > 0 ? items.reduce((t, u) => t + (Number(u.rnTarget) || 0) * (Number(u.mixAll) || 0), 0) / mixAll : null;
+    return { month, rn, req, mixRn, mixAll, mixTarget };
+  }
+  return null;
+}
 
 export default function NursingExecutiveDashboard() {
   // State สำหรับ Filter เบื้องต้น
@@ -34,7 +67,11 @@ export default function NursingExecutiveDashboard() {
   const [department, setDepartment] = useState('all');
   const [kpis, setKpis] = useState<any[] | null>(null);
   const [kpiError, setKpiError] = useState('');
-  useEffect(() => { fetchKpis().then(({ data, error }) => { setKpis(data ?? []); setKpiError(error?.message ?? ''); }); }, []);
+  const [workforce, setWorkforce] = useState<Workforce | undefined>(undefined);
+  useEffect(() => {
+    fetchKpis().then(({ data, error }) => { setKpis(data ?? []); setKpiError(error?.message ?? ''); });
+    loadWorkforce().then(setWorkforce, () => setWorkforce(null));
+  }, []);
   const year = Number(fiscalYear);
   const strategic = useMemo(() => {
     const list = (kpis ?? []).filter((k) => STRATEGIES.some((s) => s.id === String(k.strategic_id ?? '')));
@@ -42,8 +79,28 @@ export default function NursingExecutiveDashboard() {
       rows: STRATEGIES.map((s) => ({ ...s, ...performance(list.filter((k) => String(k.strategic_id) === s.id), year) })),
       all: performance(list, year),
       prev: performance(list, year - 1),
+      trend: TREND_YEARS.map((y) => ({ year: y, ...performance(list, y) })),
     };
   }, [kpis, year]);
+  const byId = useMemo(() => new Map((kpis ?? []).map((k) => [Number(k.id), k])), [kpis]);
+  const res = (id: number, y = year) => kpiResult(byId.get(id), y);
+  const qs = useMemo(() => { const p = performance(QS_IDS.map((id) => byId.get(id)).filter(Boolean), year), prev = performance(QS_IDS.map((id) => byId.get(id)).filter(Boolean), year - 1); return { ...p, change: p.score !== null && prev.score !== null ? p.score - prev.score : null }; }, [byId, year]);
+  const competency = useMemo(() => {
+    const ks = COMPETENCY_IDS.map((id) => byId.get(id)).filter(Boolean);
+    const years = [year, ...[...TREND_YEARS].reverse().filter((y) => y !== year)];
+    for (const y of years) {
+      const rs = ks.map((k) => kpiResult(k, y)).filter((r): r is { value: number; pass: boolean } => r !== null);
+      if (rs.length) return { year: y, avg: rs.reduce((t, r) => t + r.value, 0) / rs.length, passed: rs.filter((r) => r.pass).length, n: rs.length };
+    }
+    return null;
+  }, [byId, year]);
+  const wisn = workforce && workforce.req > 0 ? workforce.rn / workforce.req : null;
+  const skillMix = workforce && workforce.mixAll > 0 ? (workforce.mixRn / workforce.mixAll) * 100 : null;
+  const target = (id: number) => { const k = byId.get(id); return k && k.target_value != null ? `เป้า ${effOp(k).replace('>=', '≥').replace('<=', '≤')} ${k.target_value}` : ''; };
+  const np = res(164);
+  const iv = [158, 159, 160].map((id) => res(id));
+  const ivAny = iv.filter((r): r is { value: number; pass: boolean } => r !== null);
+  const loading = kpis === null;
   const strategicChange = strategic.all.score !== null && strategic.prev.score !== null ? strategic.all.score - strategic.prev.score : null;
 
   return (
@@ -126,10 +183,10 @@ export default function NursingExecutiveDashboard() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           {[
             { title: 'Strategic KPI', val: kpis === null ? '…' : strategic.all.score === null ? '—' : `${strategic.all.score}%`, change: strategicChange === null ? '' : `${strategicChange >= 0 ? '▲' : '▼'} ${Math.abs(strategicChange)}%`, status: dot(strategic.all.score), note: strategic.all.withData ? `ผ่าน ${strategic.all.passed}/${strategic.all.withData} ตัวชี้วัด · เทียบปี ${year - 1}` : 'KPI ตามแผน ยังไม่มีผลปีนี้' },
-            { title: 'Action Plan', val: '82%', change: '▲ 5%', status: 'bg-emerald-500' },
-            { title: 'Quality & Safety', val: '91%', change: '▲ 2%', status: 'bg-emerald-500' },
-            { title: 'Workforce', val: '76%', change: '▼ 4%', status: 'bg-rose-500' },
-            { title: 'Competency', val: '93%', change: '▲ 6%', status: 'bg-emerald-500' },
+            { title: 'Action Plan', val: '—', change: '', status: 'bg-gray-300', note: 'ยังไม่มีข้อมูลในระบบ' },
+            { title: 'Quality & Safety', val: loading ? '…' : qs.score === null ? '—' : `${qs.score}%`, change: qs.change === null ? '' : `${qs.change >= 0 ? '▲' : '▼'} ${Math.abs(qs.change)}%`, status: dot(qs.score), note: qs.withData ? `ผ่าน ${qs.passed}/${qs.withData} ตัวชี้วัด (Fall, PI, IV, Re-admit)` : 'ยังไม่มีผลปีนี้' },
+            { title: 'Workforce', val: workforce === undefined ? '…' : wisn === null ? '—' : wisn.toFixed(2), change: '', status: wisn === null ? 'bg-gray-300' : wisn >= 1 ? 'bg-emerald-500' : wisn >= 0.8 ? 'bg-amber-400' : 'bg-rose-500', note: workforce ? `WISN ratio · RN ${fmt(workforce.rn)}/${fmt(workforce.req)} · ${thMonth(workforce.month)}` : 'WISN ratio · ยังไม่มีข้อมูล' },
+            { title: 'Competency', val: loading ? '…' : competency === null ? '—' : `${fmt(competency.avg)}%`, change: '', status: competency === null ? 'bg-gray-300' : competency.passed === competency.n ? 'bg-emerald-500' : competency.passed ? 'bg-amber-400' : 'bg-rose-500', note: competency ? `ผ่าน ${competency.passed}/${competency.n} ตัวชี้วัด · ปี ${competency.year}` : 'ยังไม่มีผล' },
           ].map((item, idx) => (
             <div key={idx} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-200 flex flex-col justify-between">
               <div>
@@ -139,10 +196,7 @@ export default function NursingExecutiveDashboard() {
                   <span className={`w-3 h-3 rounded-full ${item.status}`}></span>
                 </div>
               </div>
-              {'note' in item ? <span className="mt-3 text-xs font-semibold text-gray-500">{item.change && <span className={item.change.includes('▲') ? 'text-emerald-600' : 'text-rose-600'}>{item.change} </span>}{item.note as string}</span>
-                : <span className={`text-xs font-semibold mt-3 ${item.change.includes('▲') ? 'text-emerald-600' : 'text-rose-600'}`}>
-                {item.change} จากเดือนก่อน
-              </span>}
+              <span className="mt-3 text-xs font-semibold text-gray-500">{item.change && <span className={item.change.includes('▲') ? 'text-emerald-600' : 'text-rose-600'}>{item.change} </span>}{item.note}</span>
             </div>
           ))}
         </div>
@@ -178,13 +232,25 @@ export default function NursingExecutiveDashboard() {
           {/* ซ้าย: KPI Trend */}
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200">
             <h3 className="text-base font-bold text-gray-800 mb-4 pb-2 border-b border-gray-100">KPI TREND</h3>
-            <div className="h-48 flex flex-col justify-center items-center bg-gray-50 rounded-xl border border-dashed border-gray-200 text-gray-400">
-              <p className="text-sm font-medium">กราฟแสดงแนวโน้ม 12 เดือน</p>
-              <div className="flex gap-4 mt-2 text-xs">
-                <span className="flex items-center gap-1">― Actual</span>
-                <span className="flex items-center gap-1">--- Target</span>
+            <div className="relative h-48 rounded-xl bg-gray-50 px-3 pt-6 pb-7">
+              <div className="absolute inset-x-3 top-6 bottom-7">
+                <div className="absolute inset-x-0 border-t-2 border-dashed border-rose-400" style={{ bottom: '80%' }}>
+                  <span className="absolute -top-4 right-0 text-[10px] font-semibold text-rose-500">เป้า 80%</span>
+                </div>
+                <div className="flex h-full items-end justify-around gap-2">
+                  {strategic.trend.map((t) => (
+                    <div key={t.year} className="flex h-full flex-1 flex-col items-center justify-end" title={t.withData ? `ปี ${t.year}: ผ่าน ${t.passed}/${t.withData} ตัวชี้วัด` : `ปี ${t.year}: ยังไม่มีผล`}>
+                      <span className="mb-1 text-[11px] font-bold text-gray-700">{t.score === null ? '—' : `${t.score}%`}</span>
+                      <div className={`w-full max-w-10 rounded-t-md ${t.score === null ? 'bg-gray-200' : t.score >= 80 ? 'bg-emerald-600' : t.score >= 60 ? 'bg-amber-400' : 'bg-rose-500'} ${t.year === year ? 'ring-2 ring-offset-1 ring-gray-400' : ''}`} style={{ height: `${t.score ?? 2}%` }} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="absolute inset-x-3 bottom-1.5 flex justify-around gap-2">
+                {strategic.trend.map((t) => <span key={t.year} className={`flex-1 text-center text-[11px] ${t.year === year ? 'font-bold text-gray-800' : 'text-gray-500'}`}>{t.year}</span>)}
               </div>
             </div>
+            <p className="mt-2 text-[11px] text-gray-400">ร้อยละ KPI ตามแผนที่ผ่านเป้า รายปี (เฉพาะตัวที่มีผล) · {loading ? 'กำลังโหลด…' : 'เส้นประ = เป้าหมาย 80%'}</p>
           </div>
 
           {/* ขวา: Management Attention */}
@@ -192,15 +258,15 @@ export default function NursingExecutiveDashboard() {
             <h3 className="text-base font-bold text-gray-800 mb-4 pb-2 border-b border-gray-100">MANAGEMENT ATTENTION</h3>
             <div className="space-y-3">
               {[
-                { name: 'Skill Mix', val: '72%', status: 'bg-rose-500' },
-                { name: 'Productivity', val: '118%', status: 'bg-rose-500' },
-                { name: 'NEWS/EWS', val: '91%', status: 'bg-amber-400' },
-                { name: 'Action overdue', val: '8 เรื่อง', status: 'bg-amber-400' },
+                { name: 'Skill Mix', val: workforce === undefined ? '…' : skillMix === null ? '—' : `${fmt(skillMix)}%`, status: skillMix === null || !workforce?.mixTarget ? 'bg-gray-300' : skillMix >= workforce.mixTarget ? 'bg-emerald-500' : skillMix >= workforce.mixTarget - 10 ? 'bg-amber-400' : 'bg-rose-500', note: workforce && skillMix !== null ? `สัดส่วน RN · เป้า ${fmt(workforce.mixTarget ?? 0)}% · ${thMonth(workforce.month)}` : 'ยังไม่มีข้อมูล' },
+                { name: 'Productivity', val: loading ? '…' : np === null ? '—' : `${fmt(np.value)}%`, status: np === null ? 'bg-gray-300' : np.value >= 90 && np.value <= 110 ? 'bg-emerald-500' : np.value >= 80 && np.value <= 120 ? 'bg-amber-400' : 'bg-rose-500', note: np ? `ค่าเฉลี่ย NP ปีงบ ${year} · เกณฑ์ 90–110` : 'ยังไม่มีผล' },
+                { name: 'NEWS/EWS', val: '—', status: 'bg-gray-300', note: 'ยังไม่มีข้อมูลในระบบ' },
+                { name: 'Action overdue', val: '—', status: 'bg-gray-300', note: 'ยังไม่มีข้อมูลในระบบ' },
               ].map((att, idx) => (
                 <div key={idx} className="flex items-center justify-between p-3 bg-gray-50 rounded-xl border border-gray-100 text-sm">
                   <div className="flex items-center gap-2.5">
-                    <span className={`w-3 h-3 rounded-full ${att.status}`}></span>
-                    <span className="font-medium text-gray-700">{att.name}</span>
+                    <span className={`w-3 h-3 shrink-0 rounded-full ${att.status}`}></span>
+                    <span><span className="block font-medium text-gray-700">{att.name}</span><span className="block text-[11px] text-gray-400">{att.note}</span></span>
                   </div>
                   <span className="font-bold text-gray-900">{att.val}</span>
                 </div>
@@ -214,16 +280,18 @@ export default function NursingExecutiveDashboard() {
           <h3 className="text-base font-bold text-gray-800 mb-4 pb-2 border-b border-gray-100">NURSING QUALITY & SAFETY</h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4">
             {[
-              { label: 'Fall (พลัดตกหกล้ม)', status: 'bg-emerald-500' },
-              { label: 'PI (แผลกดทับ)', status: 'bg-amber-400' },
-              { label: 'Med Error (ความคลาดเคลื่อนยา)', status: 'bg-rose-500' },
-              { label: 'IV (ภาวะแทรกซ้อน IV)', status: 'bg-emerald-500' },
-              { label: 'Unplanned CPR', status: 'bg-rose-500' },
-              { label: 'Infection (การติดเชื้อ)', status: 'bg-emerald-500' },
+              { label: 'Fall (พลัดตกหกล้ม)', r: res(21), unit: target(21) },
+              { label: 'PI (แผลกดทับ)', r: res(20), unit: target(20) },
+              { label: 'Med Error (ความคลาดเคลื่อนยา)', r: res(18), unit: target(18) },
+              { label: 'IV (ภาวะแทรกซ้อน IV)', r: ivAny.length ? { value: NaN, pass: ivAny.every((x) => x.pass) } : null, unit: 'Phlebitis · Extravasation · Infiltration', text: iv.map((x, i) => `${['P', 'E', 'I'][i]} ${x ? fmt(x.value) : '–'}`).join(' · ') },
+              { label: 'Unplanned CPR', r: null, unit: '', none: true },
+              { label: 'Infection (การติดเชื้อ)', r: res(23), unit: target(23) },
             ].map((q, idx) => (
               <div key={idx} className="bg-gray-50 p-4 rounded-xl border border-gray-100 flex flex-col items-center text-center gap-2">
                 <span className="text-xs font-semibold text-gray-600">{q.label}</span>
-                <span className={`w-4 h-4 rounded-full ${q.status} shadow-sm`}></span>
+                <span className={`w-4 h-4 rounded-full ${passDot(q.r)} shadow-sm`}></span>
+                <span className="text-sm font-bold text-gray-800">{loading && !q.none ? '…' : q.r === null ? '—' : q.text ?? fmt(q.r.value)}</span>
+                <span className="text-[10px] text-gray-400">{q.none ? 'ยังไม่มีข้อมูลในระบบ' : q.r === null ? `ยังไม่มีผลปี ${year}` : q.unit}</span>
               </div>
             ))}
           </div>

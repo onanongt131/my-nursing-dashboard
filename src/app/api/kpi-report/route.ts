@@ -3,6 +3,7 @@ import { currentUser, db, fail, unexpected } from '@/lib/audits/chartServer';
 import { monthlyProductivity, type DailyProductivity } from '@/lib/productivityReport';
 import { aggregateNursingAudits, reportPercent } from '@/lib/audits/report';
 import { aggregateIvCare, ivPercent } from '@/lib/ivCareReport';
+import { isRevisitUnit } from '@/lib/revisitUnits';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,7 +28,7 @@ const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.lengt
 /** ค่าอัตโนมัติ (ปีงบ 2570) ของตัวชี้วัดที่ระบบมีข้อมูลอยู่แล้ว · key = kpis.id */
 async function autoValues(): Promise<Record<number, { value: number; note: string; operator?: string }>> {
   const approved = (q: any) => q.eq('status', 'approved');
-  const [np, audits, wp, ivSum, ivInc, fallInc, fallSum, psSum, psInc, raInc, raSum] = await Promise.all([
+  const [np, audits, wp, ivSum, ivInc, fallInc, fallSum, psSum, psInc, raInc, raSum, depts] = await Promise.all([
     safe(readAll('daily_staffing', 'id,department_id,date,np', (q) => q.gte('date', START).lt('date', END))),
     safe(readAll('nursing_chart_audits', '*', (q) => approved(q).gte('audit_month', START_M).lt('audit_month', END_M))),
     safe(readAll('wp_qa_records', 'id,total_evaluated,total_practiced', (q) => approved(q).gte('audit_month', START_M).lt('audit_month', END_M))),
@@ -39,7 +40,10 @@ async function autoValues(): Promise<Record<number, { value: number; note: strin
     safe(readAll('pressure_sore_incident_records', 'id,wound_level', (q) => approved(q).gte('wound_found_date', START).lt('wound_found_date', END))),
     safe(readAll('readmit_incident_records', 'id,department_id,admit_date', (q) => approved(q).gte('admit_date', START).lt('admit_date', END))),
     safe(readAll('readmit_monthly_summary', 'id,department_id,fiscal_year,month,prev_month_discharges', (q) => approved(q).in('fiscal_year', [FY - 1, FY]))),
+    safe(readAll('departments', 'id,Department', (q) => q)),
   ]);
+  // หอวิกฤต CCU/MICU/NICU/PICU/RCU/SICU รายงานเป็น Revisit จึงไม่นับใน Re-admit
+  const revisitIds = new Set((depts ?? []).filter((d) => isRevisitUnit(d.Department)).map((d) => String(d.id)));
   const out: Record<number, { value: number; note: string; operator?: string }> = {};
   const put = (id: number, v: number | null, note: string, operator?: string) => { const r = round(v); if (r !== null) out[id] = { value: r, note, operator }; };
 
@@ -85,10 +89,10 @@ async function autoValues(): Promise<Record<number, { value: number; note: strin
   // Re-admit: จำนวนราย ÷ จำหน่ายเดือนก่อน × 100 (เฉพาะเดือนที่มีตัวหาร)
   if (raSum?.length) {
     const den = new Map<string, number>();
-    for (const r of raSum) { const p = `${Number(r.fiscal_year) - 543}-${String(r.month).padStart(2, '0')}`; if (p >= START_M && p < END_M && Number(r.prev_month_discharges) > 0) den.set(`${r.department_id}|${p}`, Number(r.prev_month_discharges)); }
+    for (const r of raSum) { if (revisitIds.has(String(r.department_id))) continue; const p = `${Number(r.fiscal_year) - 543}-${String(r.month).padStart(2, '0')}`; if (p >= START_M && p < END_M && Number(r.prev_month_discharges) > 0) den.set(`${r.department_id}|${p}`, Number(r.prev_month_discharges)); }
     const total = [...den.values()].reduce((a, b) => a + b, 0);
     const cases = (raInc ?? []).filter((r) => den.has(`${r.department_id}|${String(r.admit_date).slice(0, 7)}`)).length;
-    if (total > 0) put(161, (cases / total) * 100, `${cases} ราย / จำหน่าย ${total}`);
+    if (total > 0) put(161, (cases / total) * 100, `${cases} ราย / จำหน่าย ${total} (ไม่รวม Revisit ICU)`);
   }
   return out;
 }

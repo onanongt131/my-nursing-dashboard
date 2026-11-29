@@ -36,10 +36,12 @@ export async function GET(_r:NextRequest,c:Context){try{const x=await context(c)
 export async function PATCH(r:NextRequest,c:Context){try{
  const x=await context(c);if(x.error)return x.error;const {table,id,item,dept}=x as Required<typeof x>;const body=await r.json().catch(()=>null);if(!isRecord(body)||!isRecord(body.changes)||!isRecord(body.original))return fail('ข้อมูลแก้ไขไม่ถูกต้อง');
  const manualFall=table==='fall_monthly_summary'&&await isDialysisDepartment(dept);
- const writable=fields[table].filter(k=>k in item),changes:Record<string,any>={};
+ const writable=[...fields[table].filter(k=>k in item),...(table==='nursing_chart_audits'&&'audit_na_keys' in item?['audit_na_keys']:[])],changes:Record<string,any>={};
  for(const [key,value] of Object.entries(body.changes)){
   if(!writable.includes(key)||derivedFor(table,item,manualFall).includes(key))return fail('ไม่อนุญาตให้แก้ช่องนี้');
   if(JSON.stringify(body.original[key])!==JSON.stringify(item[key]))return fail('ข้อมูลเปลี่ยนแล้ว กรุณาปิดและเปิดแก้ไขใหม่',409);
+  // Audit เวชระเบียน: ข้อที่ไม่ประเมิน (NA) เก็บเป็นรายการรหัสข้อ
+  if(key==='audit_na_keys'){if(value!==null&&(!Array.isArray(value)||value.length>100||value.some(v=>typeof v!=='string'||!/^s[1-5]_[a-z0-9_]{1,12}$/.test(v))))return fail('ข้อที่ไม่ประเมินไม่ถูกต้อง');changes[key]=value;continue;}
   if(key==='answers'||key==='contributing_factors'){if(!isRecord(value)||JSON.stringify(value).length>60000)return fail('ข้อมูลปัจจัย/คำตอบไม่ถูกต้อง');changes[key]=value;continue;}
   if(numeric.has(key)||/^s\d_/.test(key)&&!key.endsWith('notes')){if(value===null&&item[key]===null){changes[key]=null;continue;}if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0)return fail(`กรุณากรอก ${labels[key]||key} เป็นจำนวนเต็มตั้งแต่ 0`);if((/^s\d_/.test(key)||key==='grade')&&![1,2,3,4].includes(value))return fail('คะแนนต้องเป็น 1–4');}
   else {if(value!==null&&(typeof value!=='string'||value.length>6000))return fail('ข้อความไม่ถูกต้อง');if(key.endsWith('date')&&value&&!validDate(value))return fail('วันที่ไม่ถูกต้อง');if(key==='audit_month'&&(typeof value!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)))return fail('เดือนผิดรูปแบบ');}

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import PendingRecordEditor from '@/components/PendingRecordEditor';
+import AuditRecordEditor from '@/components/AuditRecordEditor';
+import { AUDIT_SECTIONS, auditNotes, auditScore } from '@/lib/auditChartItems';
 import { fields, labels } from '@/lib/review/fields';
 
 type Rec = Record<string, any> & { id: string | number; status?: string };
@@ -46,10 +48,10 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 const canEdit = (r: Rec, approver: boolean) => r.status === 'pending' || r.status === 'draft' || (r.status === 'approved' && approver);
 
 // Audit เวชระเบียน: แสดงชื่อหัวข้อแทนรหัส (s2_1_e → "2.1 E : …")
-const AUDIT_SECTIONS: Record<string, string> = { '1': 'ส่วนที่ 1: การบันทึกแรกรับ', '2': 'ส่วนที่ 2: การบันทึกต่อเนื่อง', '3': 'ส่วนที่ 3: การวางแผนจำหน่าย', '4': 'ส่วนที่ 4: การบันทึกวันจำหน่าย', '5': 'ส่วนที่ 5: การให้สารน้ำ/ยาทางหลอดเลือดดำ' };
+const AUDIT_SECTION_TITLES: Record<string, string> = { '1': 'ส่วนที่ 1: การบันทึกแรกรับ', '2': 'ส่วนที่ 2: การบันทึกต่อเนื่อง', '3': 'ส่วนที่ 3: การวางแผนจำหน่าย', '4': 'ส่วนที่ 4: การบันทึกวันจำหน่าย', '5': 'ส่วนที่ 5: การให้สารน้ำ/ยาทางหลอดเลือดดำ' };
 function fieldLabel(key: string) {
   const n = /^s(\d)_notes$/.exec(key);
-  if (n) return `หมายเหตุ ${AUDIT_SECTIONS[n[1]] ?? 'ส่วนที่ ' + n[1]}`;
+  if (n) return `หมายเหตุ ${AUDIT_SECTION_TITLES[n[1]] ?? 'ส่วนที่ ' + n[1]}`;
   const base = labels[key];
   if (!base) return key;
   if (/^\d/.test(base)) return base;
@@ -57,6 +59,38 @@ function fieldLabel(key: string) {
   return sub ? `${sub[1]}.${sub[2]} ${base}` : sec ? `${sec[1]} ${base}` : base;
 }
 const readableNotes = (text: string) => text.replace(/\bs\d_[a-z0-9_]+(?=\s*:)/g, (code) => fieldLabel(code));
+
+/** มุมมองอ่านอย่างเดียวของ Audit เวชระเบียน: เรียงส่วนที่ 1–5 ทีละข้อ พร้อมคะแนนและหมายเหตุ */
+function AuditView({ r }: { r: Rec }) {
+  const notes = auditNotes(r);
+  const scoreCls = (v: string) => (v === '' ? 'bg-slate-100 text-slate-400' : v === 'NA' ? 'bg-slate-200 text-slate-600' : v === '4' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700');
+  return (
+    <div className="space-y-3 text-xs">
+      <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-4">
+        {[['วันที่ประเมิน', r.audit_date], ['HN', r.patient_hn], ['โรค', r.disease], ['ผู้ประเมิน', r.auditor_name]].map(([k, v]) => <div key={k}><dt className="font-semibold text-slate-500">{k}</dt><dd className="text-slate-800">{t(v) || '—'}</dd></div>)}
+        {t(r.notes) && <div className="sm:col-span-2 lg:col-span-4"><dt className="font-semibold text-slate-500">หมายเหตุ</dt><dd className="whitespace-pre-line text-slate-800">{t(r.notes)}</dd></div>}
+      </dl>
+      {AUDIT_SECTIONS.map((sec) => (
+        <section key={sec.no} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <h4 className="bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-900">{sec.title}</h4>
+          {sec.groups.map((g, gi) => (
+            <div key={gi}>
+              {g.title && <p className="border-t border-slate-100 px-3 pt-2 text-[11px] font-bold text-emerald-800">{g.title}</p>}
+              <ul className="divide-y divide-slate-50">
+                {g.items.map((it) => { const v = auditScore(r, it.id); return (
+                  <li key={it.id} className="flex items-start gap-3 px-3 py-1.5">
+                    <span className="min-w-0 flex-1 text-slate-700">{it.label}{notes[it.id] && <span className="mt-0.5 block whitespace-pre-line text-rose-700">⚠️ {notes[it.id]}</span>}</span>
+                    <span className={`w-10 shrink-0 rounded-md py-0.5 text-center font-bold ${scoreCls(v)}`}>{v || '—'}</span>
+                  </li>
+                ); })}
+              </ul>
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
 
 export default function SubmittedRecordsTab({ departmentId, pressureEnabled = false, canApprove = false }: { departmentId: string; pressureEnabled?: boolean; canApprove?: boolean }) {
   const groups = useMemo(() => GROUPS.filter((g) => !g.pressure || pressureEnabled), [pressureEnabled]);
@@ -162,18 +196,21 @@ export default function SubmittedRecordsTab({ departmentId, pressureEnabled = fa
                   </td>
                 </tr>,
                 isOpen && <tr key={id + '-d'} className="bg-slate-50/70"><td colSpan={5} className="px-4 py-3">
+                  {source.table === 'nursing_chart_audits' ? <AuditView r={r} /> : <>
                   <dl className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
                     {source.table === 'wp_qa_records' && r.wp_name && <div className="min-w-0 sm:col-span-2 lg:col-span-3"><dt className="font-semibold text-slate-500">แนวปฏิบัติ (WP)</dt><dd className="font-semibold text-slate-800">{t(r.wp_name)}</dd></div>}
                     {detailKeys.filter((k) => k in r).map((k) => <div key={k} className="min-w-0"><dt className="font-semibold text-slate-500">{fieldLabel(k)}</dt><dd className="whitespace-pre-line break-words text-slate-800">{(/_notes$/.test(k) ? readableNotes(t(r[k])) : t(r[k])) || '—'}</dd></div>)}
                   </dl>
-                  {(fields[source.table] ?? []).some((k) => k === 'answers' || k === 'contributing_factors') && <p className="mt-2 text-[11px] text-slate-400">คะแนนรายข้อ / ปัจจัยที่ส่งผล ดูได้ในหน้าต่างแก้ไข (รายการรออนุมัติ)</p>}
+                  {(fields[source.table] ?? []).some((k) => k === 'answers' || k === 'contributing_factors') && <p className="mt-2 text-[11px] text-slate-400">ปัจจัยที่ส่งผล ดูได้ในหน้าต่างแก้ไข</p>}
+                  </>}
                 </td></tr>,
               ];
             })}</tbody>
           </table></div>}
       </section>
 
-      {editing && <PendingRecordEditor title={editing.status === 'approved' ? 'แก้ไขรายการที่อนุมัติแล้ว' : undefined} table={source.table} id={editing.id} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReloadKey((k) => k + 1); }} />}
+      {editing && source.table === 'nursing_chart_audits' && <AuditRecordEditor id={editing.id} title={editing.status === 'approved' ? 'แก้ไขรายการที่อนุมัติแล้ว' : 'แก้ไขรายการก่อนอนุมัติ'} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReloadKey((k) => k + 1); }} />}
+      {editing && source.table !== 'nursing_chart_audits' && <PendingRecordEditor title={editing.status === 'approved' ? 'แก้ไขรายการที่อนุมัติแล้ว' : undefined} table={source.table} id={editing.id} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReloadKey((k) => k + 1); }} />}
     </div>
   );
 }

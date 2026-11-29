@@ -1,7 +1,30 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { DashboardHeader } from '@/components/DashboardHeader';
+import { fetchKpis } from '@/lib/kpiReportClient';
+import { calculateYearlySummary, checkStatus } from '@/utils/kpiCalculations';
+
+// ยุทธศาสตร์ตาม "KPI ตามแผน" (kpis.strategic_id)
+const STRATEGIES = [
+  { id: '1', name: 'Service Excellence' },
+  { id: '2', name: 'Medical and Wellness Tourism Model' },
+  { id: '3', name: 'PP&P Excellence' },
+  { id: '4', name: 'Personnel Excellence' },
+  { id: '5', name: 'Governance Excellence' },
+];
+type Perf = { total: number; withData: number; passed: number; score: number | null };
+function performance(kpis: any[], year: number): Perf {
+  let withData = 0, passed = 0;
+  for (const k of kpis) {
+    const avg = calculateYearlySummary(k.kpi_entries || [], year, k.Type);
+    if (avg === '-' || avg === '' || !Number.isFinite(Number(avg))) continue;
+    withData++;
+    if (checkStatus(Number(avg), k.target_value, k.operator)) passed++;
+  }
+  return { total: kpis.length, withData, passed, score: withData ? Math.round((passed / withData) * 100) : null };
+}
+const dot = (v: number | null) => (v === null ? 'bg-gray-300' : v >= 80 ? 'bg-emerald-500' : v >= 60 ? 'bg-amber-400' : 'bg-rose-500');
 
 export default function NursingExecutiveDashboard() {
   // State สำหรับ Filter เบื้องต้น
@@ -9,6 +32,19 @@ export default function NursingExecutiveDashboard() {
   const [month, setMonth] = useState('all');
   const [group, setGroup] = useState('all');
   const [department, setDepartment] = useState('all');
+  const [kpis, setKpis] = useState<any[] | null>(null);
+  const [kpiError, setKpiError] = useState('');
+  useEffect(() => { fetchKpis().then(({ data, error }) => { setKpis(data ?? []); setKpiError(error?.message ?? ''); }); }, []);
+  const year = Number(fiscalYear);
+  const strategic = useMemo(() => {
+    const list = (kpis ?? []).filter((k) => STRATEGIES.some((s) => s.id === String(k.strategic_id ?? '')));
+    return {
+      rows: STRATEGIES.map((s) => ({ ...s, ...performance(list.filter((k) => String(k.strategic_id) === s.id), year) })),
+      all: performance(list, year),
+      prev: performance(list, year - 1),
+    };
+  }, [kpis, year]);
+  const strategicChange = strategic.all.score !== null && strategic.prev.score !== null ? strategic.all.score - strategic.prev.score : null;
 
   return (
     <div className="min-h-screen bg-gray-100/60 pb-12">
@@ -23,7 +59,6 @@ export default function NursingExecutiveDashboard() {
                 onChange={(e) => setFiscalYear(e.target.value)}
                 className="bg-transparent font-semibold text-gray-800 focus:outline-none cursor-pointer"
               >
-                <option value="2570">2570</option>
                 <option value="2570">2570</option>
                 <option value="2569">2569</option>
                 <option value="2568">2568</option>
@@ -90,7 +125,7 @@ export default function NursingExecutiveDashboard() {
         {/* 2. TOP METRICS CARDS (5 ด้าน) */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           {[
-            { title: 'Strategic KPI', val: '88%', change: '▲ 3%', status: 'bg-emerald-500' },
+            { title: 'Strategic KPI', val: kpis === null ? '…' : strategic.all.score === null ? '—' : `${strategic.all.score}%`, change: strategicChange === null ? '' : `${strategicChange >= 0 ? '▲' : '▼'} ${Math.abs(strategicChange)}%`, status: dot(strategic.all.score), note: strategic.all.withData ? `ผ่าน ${strategic.all.passed}/${strategic.all.withData} ตัวชี้วัด · เทียบปี ${year - 1}` : 'KPI ตามแผน ยังไม่มีผลปีนี้' },
             { title: 'Action Plan', val: '82%', change: '▲ 5%', status: 'bg-emerald-500' },
             { title: 'Quality & Safety', val: '91%', change: '▲ 2%', status: 'bg-emerald-500' },
             { title: 'Workforce', val: '76%', change: '▼ 4%', status: 'bg-rose-500' },
@@ -104,34 +139,33 @@ export default function NursingExecutiveDashboard() {
                   <span className={`w-3 h-3 rounded-full ${item.status}`}></span>
                 </div>
               </div>
-              <span className={`text-xs font-semibold mt-3 ${item.change.includes('▲') ? 'text-emerald-600' : 'text-rose-600'}`}>
+              {'note' in item ? <span className="mt-3 text-xs font-semibold text-gray-500">{item.change && <span className={item.change.includes('▲') ? 'text-emerald-600' : 'text-rose-600'}>{item.change} </span>}{item.note as string}</span>
+                : <span className={`text-xs font-semibold mt-3 ${item.change.includes('▲') ? 'text-emerald-600' : 'text-rose-600'}`}>
                 {item.change} จากเดือนก่อน
-              </span>
+              </span>}
             </div>
           ))}
         </div>
 
         {/* 3. 5 STRATEGIC PERFORMANCE */}
         <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200">
-          <h3 className="text-base font-bold text-gray-800 mb-4 pb-2 border-b border-gray-100">5 STRATEGIC PERFORMANCE</h3>
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-100 pb-2">
+            <h3 className="text-base font-bold text-gray-800">5 STRATEGIC PERFORMANCE</h3>
+            <span className="text-xs text-gray-500">ร้อยละ KPI ตามแผนที่ผ่านเป้า ปีงบ {year} (เฉพาะตัวที่มีผล)</span>
+          </div>
+          {kpiError && <p role="alert" className="mb-3 text-sm text-red-700">{kpiError}</p>}
           <div className="space-y-4">
-            {[
-              { code: 'ยุทธศาสตร์ 1', name: 'Clinical Excellence', score: 91, status: 'bg-emerald-500' },
-              { code: 'ยุทธศาสตร์ 2', name: 'Medical & Wellness', score: 78, status: 'bg-amber-400' },
-              { code: 'ยุทธศาสตร์ 3', name: 'PP&P Excellence', score: 86, status: 'bg-emerald-500' },
-              { code: 'ยุทธศาสตร์ 4', name: 'People Excellence', score: 68, status: 'bg-rose-500' },
-              { code: 'ยุทธศาสตร์ 5', name: 'Governance Excellence', score: 92, status: 'bg-emerald-500' },
-            ].map((st, i) => (
+            {strategic.rows.map((r) => ({ code: `ยุทธศาสตร์ ${r.id}`, name: r.name, score: r.score, status: dot(r.score), detail: !r.total ? 'ยังไม่มี KPI ในยุทธศาสตร์นี้' : !r.withData ? `ยังไม่มีผล (${r.total} ตัวชี้วัด)` : `ผ่าน ${r.passed}/${r.withData}${r.total > r.withData ? ` · ยังไม่มีผล ${r.total - r.withData}` : ''}` })).map((st, i) => (
               <div key={i} className="flex flex-col md:flex-row md:items-center justify-between gap-2">
                 <div className="flex items-center gap-3 w-72">
-                  <span className="text-xs font-bold px-2.5 py-1 bg-gray-100 text-gray-600 rounded-lg">{st.code}</span>
-                  <span className="text-sm font-semibold text-gray-700">{st.name}</span>
+                  <span className="shrink-0 whitespace-nowrap text-xs font-bold px-2.5 py-1 bg-gray-100 text-gray-600 rounded-lg">{st.code}</span>
+                  <span className="min-w-0"><span className="block text-sm font-semibold text-gray-700">{st.name}</span><span className="block text-[11px] text-gray-400">{kpis === null ? 'กำลังโหลด…' : st.detail}</span></span>
                 </div>
                 <div className="flex-1 flex items-center gap-4">
                   <div className="flex-1 bg-gray-100 h-3 rounded-full overflow-hidden">
-                    <div className="bg-emerald-700 h-full rounded-full" style={{ width: `${st.score}%` }}></div>
+                    <div className="bg-emerald-700 h-full rounded-full" style={{ width: `${st.score ?? 0}%` }}></div>
                   </div>
-                  <span className="text-sm font-bold text-gray-800 w-12 text-right">{st.score}%</span>
+                  <span className="text-sm font-bold text-gray-800 w-12 text-right">{st.score === null ? '—' : `${st.score}%`}</span>
                   <span className={`w-3 h-3 rounded-full ${st.status}`}></span>
                 </div>
               </div>

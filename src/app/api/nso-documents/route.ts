@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser, db, fail, isRecord, unexpected, type AuditUser } from '@/lib/audits/chartServer';
 import { SWOT_SEED, type SwotDoc } from '@/lib/swotSeed';
+import { PLAN_SEED, type PlanDoc } from '@/lib/planSeed';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 // เอกสาร NSO (supabase/nso_documents.sql) · อ่านได้ทุกคนที่เข้าสู่ระบบ · แก้ไขได้เฉพาะ admin / หัวหน้าพยาบาล
-const SEEDS: Record<string, unknown> = { swot: SWOT_SEED };
+const SEEDS: Record<string, unknown> = { swot: SWOT_SEED, plan: PLAN_SEED };
 const editor = (u: AuditUser) => u.role === 'admin' || u.role === 'head_nurse';
 const missingTable = (e: unknown) => ['42P01', 'PGRST205'].includes(String((e as { code?: string })?.code));
 const MAX_BYTES = 300_000;
@@ -17,6 +18,15 @@ function validSwot(c: unknown): c is SwotDoc {
   return c.items.every((i) => isRecord(i) && str(i.code, 10) && ['S', 'W', 'O', 'T'].includes(String(i.kind)) && str(i.text) && (i.note === undefined || str(i.note)))
     && c.tows.every((t) => isRecord(t) && str(t.code, 10) && ['SO', 'ST', 'WO', 'WT'].includes(String(t.quadrant)) && str(t.title, 500) && str(t.detail) && Array.isArray(t.factors) && t.factors.every((f) => str(f, 10)) && Array.isArray(t.strategies) && t.strategies.every((s) => /^[1-5]$/.test(String(s))))
     && c.issues.every((i) => isRecord(i) && Number.isInteger(i.no) && str(i.title, 500) && str(i.detail) && /^[1-5]$/.test(String(i.strategy)));
+}
+
+function validPlan(c: unknown): c is PlanDoc {
+  const str = (v: unknown, max = 4000) => typeof v === 'string' && v.length <= max;
+  const strs = (v: unknown) => Array.isArray(v) && v.length <= 30 && v.every((x) => str(x, 2000));
+  if (!isRecord(c) || !str(c.vision) || !strs(c.mission) || !str(c.values, 500) || !strs(c.focus) || !strs(c.flagship) || !strs(c.principles) || !strs(c.considerations) || !Array.isArray(c.strategies)) return false;
+  return c.strategies.every((s) => isRecord(s) && Number.isInteger(s.no) && str(s.name, 200) && str(s.hospGoal) && str(s.nurseTitle, 500) && str(s.nurseGoal) && Array.isArray(s.subs)
+    && s.subs.every((u) => isRecord(u) && str(u.code, 10) && str(u.name, 1000) && (u.link === undefined || str(u.link, 500)) && Array.isArray(u.kpis)
+      && u.kpis.every((k) => isRecord(k) && str(k.name, 1000) && str(k.target, 200) && (k.kpiIds === undefined || (Array.isArray(k.kpiIds) && k.kpiIds.every((i) => Number.isSafeInteger(i) && i > 0))))));
 }
 
 export async function GET(request: NextRequest) {
@@ -46,6 +56,7 @@ export async function PUT(request: NextRequest) {
     if (!isRecord(b) || !(String(b.key) in SEEDS)) return fail('ไม่พบเอกสาร', 404);
     if (!['draft', 'approved'].includes(String(b.status))) return fail('สถานะไม่ถูกต้อง');
     if (b.key === 'swot' && !validSwot(b.content)) return fail('รูปแบบข้อมูล SWOT ไม่ถูกต้อง');
+    if (b.key === 'plan' && !validPlan(b.content)) return fail('รูปแบบข้อมูลแผนยุทธศาสตร์ไม่ถูกต้อง');
     const row = { key: String(b.key), content: b.content, status: String(b.status), updated_at: new Date().toISOString(), updated_by: user.id };
     const { error } = await db().from('nso_documents').upsert(row, { onConflict: 'key' });
     if (error) return missingTable(error) ? fail('ยังไม่มีตารางเอกสาร — รัน supabase/nso_documents.sql ก่อน', 409) : unexpected(error);

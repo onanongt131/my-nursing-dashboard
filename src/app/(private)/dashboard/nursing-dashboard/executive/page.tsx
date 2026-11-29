@@ -283,15 +283,19 @@ export default function NursingExecutiveDashboard() {
               { label: 'Fall (พลัดตกหกล้ม)', r: res(21), unit: target(21) },
               { label: 'PI (แผลกดทับ)', r: res(20), unit: target(20) },
               { label: 'Med Error (ความคลาดเคลื่อนยา)', r: res(18), unit: target(18) },
-              { label: 'IV (ภาวะแทรกซ้อน IV)', r: ivAny.length ? { value: NaN, pass: ivAny.every((x) => x.pass) } : null, unit: 'Phlebitis · Extravasation · Infiltration', text: iv.map((x, i) => `${['P', 'E', 'I'][i]} ${x ? fmt(x.value) : '–'}`).join(' · ') },
+              { label: 'IV (ภาวะแทรกซ้อน IV)', r: ivAny.length ? { value: NaN, pass: ivAny.every((x) => x.pass) } : null, unit: '', lines: iv.map((x, i) => ({ name: ['Phlebitis', 'Extravasation', 'Infiltration'][i], value: x ? fmt(x.value) : '–', fail: x ? !x.pass : false })) },
               { label: 'Unplanned CPR', r: null, unit: '', none: true },
               { label: 'Infection (การติดเชื้อ)', r: res(23), unit: target(23) },
             ].map((q, idx) => (
               <div key={idx} className="bg-gray-50 p-4 rounded-xl border border-gray-100 flex flex-col items-center text-center gap-2">
                 <span className="text-xs font-semibold text-gray-600">{q.label}</span>
                 <span className={`w-4 h-4 rounded-full ${passDot(q.r)} shadow-sm`}></span>
-                <span className="text-sm font-bold text-gray-800">{loading && !q.none ? '…' : q.r === null ? '—' : q.text ?? fmt(q.r.value)}</span>
-                <span className="text-[10px] text-gray-400">{q.none ? 'ยังไม่มีข้อมูลในระบบ' : q.r === null ? `ยังไม่มีผลปี ${year}` : q.unit}</span>
+                {q.lines && q.r !== null && !loading ? (
+                  <span className="w-full space-y-0.5 text-xs">
+                    {q.lines.map((l) => <span key={l.name} className="flex justify-between gap-2"><span className="text-gray-500">{l.name}</span><span className={`font-bold ${l.fail ? 'text-rose-600' : 'text-gray-800'}`}>{l.value}</span></span>)}
+                  </span>
+                ) : <span className="text-sm font-bold text-gray-800">{loading && !q.none ? '…' : q.r === null ? '—' : fmt(q.r.value)}</span>}
+                {(q.none || q.r === null || q.unit) && <span className="text-[10px] text-gray-400">{q.none ? 'ยังไม่มีข้อมูลในระบบ' : q.r === null ? `ยังไม่มีผลปี ${year}` : q.unit}</span>}
               </div>
             ))}
           </div>

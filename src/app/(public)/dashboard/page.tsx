@@ -6,6 +6,15 @@ import AddEntryForm from '@/components/AddEntryForm';
 import KpiCard from "@/components/KpiCard";
 import { getButtonStyle } from "@/utils/kpiCalculations";
 import { CheckCircleIcon as IconCheck, XCircleIcon as XIcon } from '@heroicons/react/24/solid';
+import Link from 'next/link';
+import { PLAN_2567_SEED, PLAN_EDITIONS, type PlanDoc } from '@/lib/planSeed';
+import { fetchKpis } from '@/lib/kpiReportClient';
+import { performance } from '@/lib/kpiPerformance';
+
+const VISION_OFFSET = ['translate-x-0', 'translate-x-4 md:translate-x-6', 'translate-x-8 md:translate-x-12'];
+const STRATEGY_TONE = ['', 'border-violet-200 bg-violet-50/60', 'border-orange-200 bg-orange-50/60', 'border-green-200 bg-green-50/60', 'border-cyan-200 bg-cyan-50/60', 'border-pink-200 bg-pink-50/60'];
+const periodStart = (p: string) => Number(String(p).match(/\d{4}/)?.[0] ?? 0);
+const currentFiscalYear = () => { const d = new Date(); return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); };
 
 export const categories = [
   { id: 1, name: "หมวด 1 ผลลัพธ์ด้านการนำองค์กร", icon: "🏛️" },
@@ -64,6 +73,26 @@ export default function DashboardPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const [userDisplayName, setUserDisplayName] = useState<string>('');
+  // แผนยุทธศาสตร์ฉบับที่รับรองแล้ว (ล่าสุด) จาก NSO · ยังไม่เข้าสู่ระบบ = แสดงฉบับใช้อยู่ที่ติดมากับระบบ
+  const [plan, setPlan] = useState<PlanDoc>(PLAN_2567_SEED);
+  const [planKpis, setPlanKpis] = useState<any[] | null>(null);
+  useEffect(() => {
+    Promise.all(PLAN_EDITIONS.map((e) => fetch(`/api/nso-documents?key=${e.key}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
+      .then((docs) => {
+        const approved = docs.filter((d) => d?.status === 'approved' && d.content).map((d) => d.content as PlanDoc).sort((a, b) => periodStart(b.period) - periodStart(a.period));
+        if (approved[0]) setPlan(approved[0]);
+      });
+    fetchKpis().then(({ data }) => setPlanKpis(data));
+  }, []);
+  const strategyCards = useMemo(() => {
+    const byId = new Map((planKpis ?? []).map((k: any) => [Number(k.id), k]));
+    const year = currentFiscalYear();
+    return plan.strategies.map((s) => {
+      const ids = [...new Set(s.subs.flatMap((u) => u.kpis.flatMap((k) => k.kpiIds ?? [])))];
+      const perf = planKpis ? performance(ids.map((id) => byId.get(id)).filter(Boolean), year) : null;
+      return { ...s, subCount: s.subs.length, kpiCount: s.subs.reduce((t, u) => t + u.kpis.length, 0), perf, year };
+    });
+  }, [plan, planKpis]);
   
   const uniqueGroups = useMemo(() => Array.from(new Set(departments.map(d => d.group_name))), [departments]);
   const filteredDepartments = useMemo(() => departments.filter(d => d.group_name === selectedGroup), [departments, selectedGroup]);
@@ -129,15 +158,9 @@ export default function DashboardPage() {
 
               {/* คอลัมน์ขวา: ข้อความ 3 บรรทัด จัดเยื้อง layer */}
               <div className="p-3 flex flex-col justify-center space-y-2 text-center md:text-left">
-                <p className="text-lg md:text-xl font-extrabold text-amber-100 tracking-wide translate-x-0">
-                  องค์กรพยาบาลที่เป็นเลิศ
-                </p>
-                <p className="text-lg md:text-xl font-extrabold text-amber-100 tracking-wide translate-x-4 md:translate-x-6">
-                  บุคลากรเก่ง ดี มีสุข
-                </p>
-                <p className="text-lg md:text-xl font-extrabold text-amber-100 tracking-wide translate-x-8 md:translate-x-12">
-                  ประชาชนเชื่อมั่นในบริการพยาบาล
-                </p>
+                {plan.vision.split('\n').filter(Boolean).map((line, i) => (
+                  <p key={i} className={`text-lg md:text-xl font-extrabold text-amber-100 tracking-wide ${VISION_OFFSET[Math.min(i, 2)]}`}>{line}</p>
+                ))}
               </div>
 
             </div>
@@ -172,26 +195,12 @@ export default function DashboardPage() {
             </div>
             
             <div className="space-y-3 text-sm md:text-base text-gray-700 flex-1">
-              <div>
-                <span className="font-extrabold text-emerald-800 tracking-wide">N - Nursing Excellence</span>
-                <p className="text-gray-600 pl-4 font-normal mt-0.5">: สร้างมาตรฐานเพื่อมุ่งสู่ความเป็นเลิศด้านการพยาบาล</p>
-              </div>
-              <div>
-                <span className="font-extrabold text-emerald-800 tracking-wide">U - Understanding Patient Safety</span>
-                <p className="text-gray-600 pl-4 font-normal mt-0.5">: ความเข้าใจ และตระหนักถึงความปลอดภัยของผู้ป่วยเป็นหัวใจสำคัญ</p>
-              </div>
-              <div>
-                <span className="font-extrabold text-emerald-800 tracking-wide">R - Responsibility with Ethics</span>
-                <p className="text-gray-600 pl-4 font-normal mt-0.5">: ความรับผิดชอบต่อวิชาชีพ ควบคู่กับคุณธรรมและจริยธรรม</p>
-              </div>
-              <div>
-                <span className="font-extrabold text-emerald-800 tracking-wide">S - Skilled and Satisfied Staff</span>
-                <p className="text-gray-600 pl-4 font-normal mt-0.5">: บุคลากรมีความรู้ ทักษะ และมีความสุขในการทำงาน</p>
-              </div>
-              <div>
-                <span className="font-extrabold text-emerald-800 tracking-wide">E - Engaging Public Trust</span>
-                <p className="text-gray-600 pl-4 font-normal mt-0.5">: สร้างความเชื่อมั่นของประชาชนในบริการพยาบาล</p>
-              </div>
+              {plan.mission.map((m) => (
+                <div key={m.code + m.title}>
+                  <span className="font-extrabold text-emerald-800 tracking-wide">{m.code} - {m.title}</span>
+                  <p className="text-gray-600 pl-4 font-normal mt-0.5">: {m.detail}</p>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -204,184 +213,44 @@ export default function DashboardPage() {
             </div>
 
             <ol className="space-y-3 text-sm md:text-base text-gray-700 list-decimal list-inside flex-1 font-medium">
-              <li className="leading-relaxed">
-                พัฒนาระบบการพยาบาลให้มีคุณภาพตามมาตรฐานวิชาชีพ เพื่อมุ่งสู่ความเป็นเลิศด้านบริการพยาบาล
-              </li>
-              <li className="leading-relaxed">
-                สร้างวัฒนธรรมความปลอดภัยในองค์กร ส่งเสริมให้พยาบาลมีความตระหนัก และปฏิบัติตามแนวทางความปลอดภัยของผู้ป่วยอย่างเคร่งครัด
-              </li>
-              <li className="leading-relaxed">
-                เสริมสร้างจริยธรรมและความรับผิดชอบในการปฏิบัติงานของพยาบาล เพื่อคงไว้ซึ่งความไว้วางใจในวิชาชีพ
-              </li>
-              <li className="leading-relaxed">
-                พัฒนาศักยภาพของพยาบาล และสร้างสภาพแวดล้อมการทำงานที่มีความสุข
-              </li>
-              <li className="leading-relaxed">
-                ยกระดับมาตรฐานบริการพยาบาล มุ่งหวังผลลัพธ์ที่มีคุณภาพ และตอบสนองความต้องการของผู้รับบริการอย่างต่อเนื่อง
-              </li>
+              {(plan.goals ?? []).map((g, i) => <li key={i} className="leading-relaxed">{g}</li>)}
             </ol>
           </div>
 
         </div>
       </div>
 
-      {/* --- แผนยุทธศาสตร์ พ.ศ. 2567 - 2571 และจุดเน้น --- */}
+      {/* --- แผนยุทธศาสตร์ (สรุป) · ฉบับเต็มอยู่ที่ บริหารยุทธศาสตร์ NSO → แผนยุทธศาสตร์ --- */}
       <div className="bg-white rounded-2xl shadow-md border border-emerald-200 overflow-hidden">
         <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-amber-700 px-6 py-4 flex flex-col md:flex-row justify-between items-center text-white gap-3 shadow-inner">
           <div className="flex items-center gap-2">
             <div className="w-2 h-6 bg-amber-400 rounded-full"></div>
-            <h2 className="text-lg md:text-xl font-extrabold tracking-wide text-amber-100">แผนยุทธศาสตร์ พ.ศ. 2567 - 2571</h2>
+            <h2 className="text-lg md:text-xl font-extrabold tracking-wide text-amber-100">แผนยุทธศาสตร์ พ.ศ. {plan.period.replace('–', ' - ')}</h2>
           </div>
-          
-          <div className="bg-gradient-to-r from-amber-400 to-amber-500 text-emerald-950 px-4 py-1.5 rounded-full text-xs md:text-lg font-black tracking-wider uppercase shadow-md border border-amber-300 flex items-center gap-1.5">
-            <span>🔥 จุดเน้น : 3P Safety / SMART NURSE</span>
-          </div>
+          {plan.focus.length > 0 && (
+            <div className="bg-gradient-to-r from-amber-400 to-amber-500 text-emerald-950 px-4 py-1.5 rounded-full text-xs md:text-lg font-black tracking-wider uppercase shadow-md border border-amber-300 flex items-center gap-1.5">
+              <span>🔥 จุดเน้น : {plan.focus.join(' / ')}</span>
+            </div>
+          )}
         </div>
-
-        {/* ตารางแผนยุทธศาสตร์ */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm md:text-base table-fixed">
-            <thead>
-              <tr className="bg-emerald-50/80 border-b border-emerald-200 text-emerald-950 font-extrabold">
-                <th className="p-4 w-[25%] border-r border-emerald-200">ยุทธศาสตร์</th>
-                <th className="p-4 w-[37.5%] border-r border-emerald-200">กลยุทธ์</th>
-                <th className="p-4 w-[37.5%]">ตัวชี้วัด (KPI)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-emerald-100 text-gray-700">
-              
-              {/* ยุทธศาสตร์ที่ 1 */}
-              <tr className="hover:bg-emerald-50/30 transition-colors">
-                <td className="p-4 font-bold text-emerald-900 border-r border-emerald-200 align-top">
-                  ยุทธศาสตร์ที่ 1 : พัฒนาระบบบริการพยาบาลให้มีคุณภาพ มุ่งสู่องค์กรพยาบาลที่เป็นเลิศ (Service Excellence)
-                </td>
-                <td className="p-4 border-r border-emerald-200 align-top">
-                  <ol className="space-y-2 list-decimal list-inside font-normal">
-                    <li>พัฒนาระบบบริการพยาบาลตามมาตรฐานวิชาชีพ</li>
-                    <li>พัฒนาระบบความปลอดภัยของผู้ป่วย (Patient Safety & HRO)</li>
-                    <li>พัฒนาระบบการพยาบาลผู้ป่วยโรคสำคัญ (Service Plan Nursing)</li>
-                    <li>พัฒนาระบบการดูแลผู้ป่วยแบบไร้รอยต่อ (Seamless Care)</li>
-                    <li>พัฒนาคุณภาพบริการด้วยนวัตกรรมและข้อมูลสารสนเทศ (Digital Nursing & Innovation)</li>
-                  </ol>
-                </td>
-                <td className="p-4 align-top">
-                  <ol className="space-y-2 list-decimal list-inside font-normal">
-                    <li>ร้อยละการปฏิบัติตาม Clinical Nursing Practice Guideline (CNPG)</li>
-                    <li>ร้อยละความสมบูรณ์ของการบันทึกทางการพยาบาล</li>
-                    <li>จำนวนอุบัติการณ์การระบุตัวผู้ป่วยผิดพลาด</li>
-                    <li>อัตราการเกิด Pressure Sore ระดับ 2 ขึ้นไป</li>
-                    <li>อุบัติการณ์การพลัดตกหกล้ม ระดับ E ขึ้นไป</li>
-                    <li>อุบัติการณ์ท่อช่วยหายใจเลื่อนหลุดจากการเฝ้าระวังไม่เหมาะสม</li>
-                    <li>อัตราการเกิดภาวะแทรกซ้อนจากการสารน้ำ/ ยา/ เลือด</li>
-                    <li>อัตรา Medication Error ระดับ E ขึ้นไป</li>
-                    <li>อัตราการติดเชื้อ</li>
-                    <li>ร้อยละผู้ป่วยโรคสำคัญได้รับการดูแลตามเกณฑ์ Fast Track / Sepsis Bundle / EWS</li>
-                    <li>ร้อยละผู้ป่วยได้รับ Discharge Planning ครบถ้วน</li>
-                  </ol>
-                </td>
-              </tr>
-
-              {/* ยุทธศาสตร์ที่ 2 */}
-              <tr className="hover:bg-emerald-50/30 transition-colors">
-                <td className="p-4 font-bold text-emerald-900 border-r border-emerald-200 align-top">
-                  ยุทธศาสตร์ที่ 2 : พัฒนาระบบบริการพยาบาลด้าน Medical & Wellness เพื่อยกระดับประสบการณ์และการเข้าถึงบริการที่เป็นเลิศ
-                </td>
-                <td className="p-4 border-r border-emerald-200 align-top">
-                  <ol className="space-y-2 list-decimal list-inside font-normal">
-                    <li>พัฒนาระบบบริการพยาบาลเพื่อเพิ่มการเข้าถึงบริการ (Accessibility & Equity)</li>
-                    <li>พัฒนาระบบบริการพยาบาลด้าน Medical & Wellness และการดูแลแบบองค์รวม</li>
-                    <li>พัฒนาประสบการณ์ผู้รับบริการ (Patient Experience & Hospitality Nursing)</li>
-                    <li>พัฒนาระบบบริการพยาบาลสำหรับผู้รับบริการต่างชาติและสังคมพหุวัฒนธรรม</li>
-                    <li>พัฒนาระบบการวางแผนจำหน่ายและการดูแลต่อเนื่อง</li>
-                  </ol>
-                </td>
-                <td className="p-4 align-top">
-                  <ol className="space-y-2 list-decimal list-inside font-normal">
-                    <li>ระยะเวลารอคอยรับบริการพยาบาลตามเกณฑ์ที่กำหนด</li>
-                    <li>ร้อยละผู้ป่วยได้รับการประเมินความต้องการด้านสุขภาพแบบองค์รวม</li>
-                    <li>ระดับความพึงพอใจของผู้รับบริการด้านการพยาบาล</li>
-                    <li>ร้อยละผู้ป่วยต่างชาติได้รับการประเมินด้านภาษาและวัฒนธรรม</li>
-                  </ol>
-                </td>
-              </tr>
-
-              {/* ยุทธศาสตร์ที่ 3 */}
-              <tr className="hover:bg-emerald-50/30 transition-colors">
-                <td className="p-4 font-bold text-emerald-900 border-r border-emerald-200 align-top">
-                  ยุทธศาสตร์ที่ 3 : ส่งเสริมสุขภาพและป้องกันโรคเชิงรุกด้วยระบบการพยาบาลที่มีคุณภาพ (PP&P Excellence)
-                </td>
-                <td className="p-4 border-r border-emerald-200 align-top">
-                  <ol className="space-y-2 list-decimal list-inside font-normal">
-                    <li>พัฒนาระบบการคัดกรองและประเมินความเสี่ยงของประชาชนและผู้ป่วยกลุ่มเสี่ยง</li>
-                    <li>ส่งเสริมสุขภาพและปรับเปลี่ยนพฤติกรรมสุขภาพ (Health Promotion & Health Coaching)</li>
-                    <li>พัฒนาระบบการพยาบาลสำหรับผู้ป่วยโรคเรื้อรังและโรคสำคัญ</li>
-                    <li>พัฒนาระบบการดูแลต่อเนื่องและการเชื่อมโยงเครือข่ายสุขภาพ</li>
-                    <li>พัฒนาศักยภาพพยาบาลและเครือข่ายในการส่งเสริมสุขภาพและป้องกันโรค</li>
-                  </ol>
-                </td>
-                <td className="p-4 align-top">
-                  <ol className="space-y-2 list-decimal list-inside font-normal">
-                    <li>ร้อยละผู้รับบริการได้รับการคัดกรองความเสี่ยงตามเกณฑ์ (NCD, Mental Health)</li>
-                    <li>ร้อยละผู้ป่วย NCD ได้รับ Health Coaching / Lifestyle Modification</li>
-                    <li>ระดับความรอบรู้ด้านสุขภาพ (Health Literacy) ของกลุ่มเป้าหมาย</li>
-                    <li>อัตราการมาตามนัดของผู้ป่วยโรคเรื้อรัง</li>
-                  </ol>
-                </td>
-              </tr>
-
-              {/* ยุทธศาสตร์ที่ 4 */}
-              <tr className="hover:bg-emerald-50/30 transition-colors">
-                <td className="p-4 font-bold text-emerald-900 border-r border-emerald-200 align-top">
-                  ยุทธศาสตร์ที่ 4 : บริหารและพัฒนาศักยภาพบุคลากรทางการพยาบาลสู่ความเป็นเลิศ (People Excellence)
-                </td>
-                <td className="p-4 border-r border-emerald-200 align-top">
-                  <ol className="space-y-2 list-decimal list-inside font-normal">
-                    <li>พัฒนาสมรรถนะบุคลากรตาม Nursing Competency Framework</li>
-                    <li>พัฒนาภาวะผู้นำและเตรียมความพร้อมผู้บริหารทางการพยาบาล</li>
-                    <li>พัฒนาทักษะวิชาชีพผ่านระบบนิเทศทางการพยาบาล (Clinical Nursing Supervision)</li>
-                    <li>ส่งเสริมองค์กรแห่งการเรียนรู้ การจัดการความรู้ วิจัย และนวัตกรรม</li>
-                    <li>บริหารอัตรากำลังและระบบกำลังคนตามภาระงาน (Workforce Management)</li>
-                    <li>ส่งเสริมสุขภาวะ ความปลอดภัย และความผูกพันของบุคลากร</li>
-                  </ol>
-                </td>
-                <td className="p-4 align-top">
-                  <ol className="space-y-2 list-decimal list-inside font-normal">
-                    <li>ร้อยละบุคลากรผ่านการประเมิน Competency ตามเกณฑ์</li>
-                    <li>ร้อยละการนิเทศทางการพยาบาลเป็นไปตามแผน</li>
-                    <li>จำนวนผลงาน CQI/R2R/นวัตกรรมที่นำไปใช้จริง</li>
-                    <li>Nursing Productivity อยู่ในเกณฑ์ 90-110%</li>
-                    <li>คะแนนความสุขในการทำงาน (Happinometer) และความผูกพัน (Engagement Score)</li>
-                  </ol>
-                </td>
-              </tr>
-
-              {/* ยุทธศาสตร์ที่ 5 */}
-              <tr className="hover:bg-emerald-50/30 transition-colors">
-                <td className="p-4 font-bold text-emerald-900 border-r border-emerald-200 align-top">
-                  ยุทธศาสตร์ที่ 5 : บริหารองค์กรพยาบาลตามหลักธรรมาภิบาลและนวัตกรรม สู่ความเป็นเลิศ (Governance Excellence)
-                </td>
-                <td className="p-4 border-r border-emerald-200 align-top">
-                  <ol className="space-y-2 list-decimal list-inside font-normal">
-                    <li>พัฒนาระบบ Nursing Governance และ Clinical Governance</li>
-                    <li>พัฒนาระบบบริหารคุณภาพและการบริหารความเสี่ยง (Quality & Risk Management)</li>
-                    <li>พัฒนาระบบ Digital Nursing และการบริหารจัดการด้วยข้อมูล (Management by Fact)</li>
-                    <li>พัฒนาระบบบริหารองค์กรด้วยหลักธรรมาภิบาล (Good Governance)</li>
-                    <li>ส่งเสริมการพัฒนาองค์กรสู่ความยั่งยืน (Green & Sustainable Organization)</li>
-                    <li>พัฒนาระบบเครือข่ายและการสื่อสารองค์กร</li>
-                  </ol>
-                </td>
-                <td className="p-4 align-top">
-                  <ol className="space-y-2 list-decimal list-inside font-normal">
-                    <li>ร้อยละหน่วยงานผ่านการประเมินมาตรฐานการพยาบาล</li>
-                    <li>ร้อยละเหตุการณ์ความเสี่ยงได้รับการทบทวนตามระยะเวลาที่กำหนด</li>
-                    <li>ร้อยละหน่วยงานใช้ Dashboard ในการติดตามตัวชี้วัด</li>
-                    <li>ร้อยละหน่วยงานผ่านเกณฑ์ Green Office/Green Hospital</li>
-                  </ol>
-                </td>
-              </tr>
-
-            </tbody>
-          </table>
+        <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-5">
+          {strategyCards.map((s) => (
+            <div key={s.no} className={`flex flex-col rounded-xl border p-4 ${STRATEGY_TONE[s.no] ?? 'border-emerald-200 bg-emerald-50/60'}`}>
+              <span className="text-xs font-bold text-emerald-800">ยุทธศาสตร์ที่ {s.no} · {s.name}</span>
+              <p className="mt-1 flex-1 text-sm font-bold leading-snug text-emerald-950">{s.nurseTitle}</p>
+              <p className="mt-3 text-xs text-gray-600">{s.subCount} กลยุทธ์ · {s.kpiCount} ตัวชี้วัด</p>
+              {s.perf && (
+                <div className="mt-2">
+                  <div className="flex items-baseline justify-between text-xs"><span className="text-gray-600">ผ่านเป้า ปีงบ {s.year}</span><span className="font-extrabold text-emerald-900">{s.perf.score === null ? '—' : `${s.perf.score}%`}</span></div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white"><div className={`h-full rounded-full ${s.perf.score === null ? 'bg-gray-300' : s.perf.score >= 80 ? 'bg-emerald-600' : s.perf.score >= 60 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ width: `${s.perf.score ?? 0}%` }} /></div>
+                  <p className="mt-1 text-[11px] text-gray-500">{s.perf.withData ? `ผ่าน ${s.perf.passed}/${s.perf.withData} ตัวที่มีผล` : 'ยังไม่มีผลปีนี้'}</p>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="flex justify-end border-t border-emerald-100 px-4 py-3">
+          <Link href="/dashboard/nso-strategy/plan" className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-900">ดูแผนยุทธศาสตร์ฉบับเต็ม →</Link>
         </div>
       </div>
     </main>

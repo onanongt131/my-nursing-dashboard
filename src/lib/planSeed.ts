@@ -1,4 +1,4 @@
-// ร่างแผนยุทธศาสตร์ฝ่ายการพยาบาล 2570–2574 (ถ่ายทอดจากแผนยุทธศาสตร์ 5 ปี โรงพยาบาลวชิระภูเก็ต)
+// แผนยุทธศาสตร์ฝ่ายการพยาบาล: ฉบับใช้อยู่ 2567–2571 (PLAN_2567_SEED) และร่างฉบับใหม่ 2570–2574 (PLAN_SEED)
 // kpiIds = ตัวชี้วัดที่มีอยู่แล้วในระบบ (kpis.id) ใช้ดึงผลจริงมาแสดง · ไม่มี = ตัวชี้วัดใหม่ที่ต้องกำหนด
 
 export type PlanKpi = { name: string; target: string; kpiIds?: number[] };
@@ -6,22 +6,34 @@ export type PlanSub = { code: string; name: string; link?: string; kpis: PlanKpi
 export type PlanStrategy = { no: number; name: string; hospGoal: string; nurseTitle: string; nurseGoal: string; subs: PlanSub[] };
 export type PlanMission = { code: string; title: string; detail: string };
 export type PlanDoc = {
-  title: string; period: string; vision: string; mission: PlanMission[]; values: string; focus: string[]; flagship: string[];
+  title: string; period: string; vision: string; mission: PlanMission[]; goals: string[]; values: string; focus: string[]; flagship: string[];
   principles: string[]; strategies: PlanStrategy[]; considerations: string[];
 };
 
-export const PLAN_SEED: PlanDoc = {
-  title: 'แผนยุทธศาสตร์ฝ่ายการพยาบาล โรงพยาบาลวชิระภูเก็ต',
-  period: '2570–2574',
-  vision: 'องค์กรพยาบาลที่เป็นเลิศ ปลอดภัย ไร้รอยต่อ สนับสนุนการเป็นศูนย์การแพทย์ชั้นนำและการสาธารณสุขระดับนานาชาติ',
-  // พันธกิจ NURSE ของกลุ่มภารกิจด้านการพยาบาล
-  mission: [
+// วิสัยทัศน์ พันธกิจ (NURSE) และเป้าหมาย ของกลุ่มภารกิจด้านการพยาบาล (ใช้ร่วมกันทุกฉบับ · ขึ้นบรรทัดใหม่ = แสดงคนละบรรทัด)
+export const VISION = 'องค์กรพยาบาลที่เป็นเลิศ\nบุคลากรเก่ง ดี มีสุข\nประชาชนเชื่อมั่นในบริการพยาบาล';
+export const MISSION: PlanMission[] = [
     { code: 'N', title: 'Nursing Excellence', detail: 'สร้างมาตรฐานเพื่อมุ่งสู่ความเป็นเลิศด้านการพยาบาล' },
     { code: 'U', title: 'Understanding Patient Safety', detail: 'ความเข้าใจ และตระหนักถึงความปลอดภัยของผู้ป่วยเป็นหัวใจสำคัญ' },
     { code: 'R', title: 'Responsibility with Ethics', detail: 'ความรับผิดชอบต่อวิชาชีพ ควบคู่กับคุณธรรมและจริยธรรม' },
     { code: 'S', title: 'Skilled and Satisfied Staff', detail: 'บุคลากรมีความรู้ ทักษะ และมีความสุขในการทำงาน' },
     { code: 'E', title: 'Engaging Public Trust', detail: 'สร้างความเชื่อมั่นของประชาชนในบริการพยาบาล' },
-  ],
+  ];
+export const GOALS = [
+  'พัฒนาระบบการพยาบาลให้มีคุณภาพตามมาตรฐานวิชาชีพ เพื่อมุ่งสู่ความเป็นเลิศด้านบริการพยาบาล',
+  'สร้างวัฒนธรรมความปลอดภัยในองค์กร ส่งเสริมให้พยาบาลมีความตระหนัก และปฏิบัติตามแนวทางความปลอดภัยของผู้ป่วยอย่างเคร่งครัด',
+  'เสริมสร้างจริยธรรมและความรับผิดชอบในการปฏิบัติงานของพยาบาล เพื่อคงไว้ซึ่งความไว้วางใจในวิชาชีพ',
+  'พัฒนาศักยภาพของพยาบาล และสร้างสภาพแวดล้อมการทำงานที่มีความสุข',
+  'ยกระดับมาตรฐานบริการพยาบาล มุ่งหวังผลลัพธ์ที่มีคุณภาพ และตอบสนองความต้องการของผู้รับบริการอย่างต่อเนื่อง',
+];
+
+/** ร่างแผนฉบับใหม่ 2570–2574 */
+export const PLAN_SEED: PlanDoc = {
+  title: 'แผนยุทธศาสตร์ฝ่ายการพยาบาล โรงพยาบาลวชิระภูเก็ต',
+  period: '2570–2574',
+  vision: VISION,
+  mission: MISSION,
+  goals: GOALS,
   values: 'ทุกคน คือ คนสำคัญ',
   focus: ['3P Safety', 'Smart Hospital', 'Smart Governance'],
   flagship: ['ESB', 'Patient Identification'],
@@ -142,3 +154,48 @@ export const PLAN_SEED: PlanDoc = {
     'เมื่อแผนได้รับการรับรอง ให้ปรับกลยุทธ์ย่อยและการจัดกลุ่มตัวชี้วัดในหน้า Strategic Dashboard ให้ตรงกับแผนฉบับนี้',
   ],
 };
+
+const k = (name: string, kpiIds?: number[]): PlanKpi => ({ name, target: 'ตามเกณฑ์ที่กำหนด', ...(kpiIds ? { kpiIds } : {}) });
+const subs = (no: number, names: string[]): Omit<PlanSub, 'kpis'>[] => names.map((name, i) => ({ code: `${no}.${i + 1}`, name }));
+/** ตัวชี้วัดของแผน 2567–2571 อยู่ระดับยุทธศาสตร์ จึงแสดงไว้ที่กลยุทธ์แรกของแต่ละยุทธศาสตร์ */
+const withKpis = (list: Omit<PlanSub, 'kpis'>[], kpis: PlanKpi[]): PlanSub[] => list.map((u, i) => ({ ...u, kpis: i === 0 ? kpis : [] }));
+
+/** แผนฉบับที่ใช้อยู่ 2567–2571 (ย้ายมาจากหน้าหลัก) */
+export const PLAN_2567_SEED: PlanDoc = {
+  title: 'แผนยุทธศาสตร์ฝ่ายการพยาบาล โรงพยาบาลวชิระภูเก็ต',
+  period: '2567–2571',
+  vision: VISION, mission: MISSION, goals: GOALS, values: '',
+  focus: ['3P Safety', 'SMART NURSE'], flagship: [], principles: [], considerations: [],
+  strategies: [
+    { no: 1, name: 'Service Excellence', hospGoal: '', nurseTitle: 'พัฒนาระบบบริการพยาบาลให้มีคุณภาพ มุ่งสู่องค์กรพยาบาลที่เป็นเลิศ', nurseGoal: '',
+      subs: withKpis(subs(1, ['พัฒนาระบบบริการพยาบาลตามมาตรฐานวิชาชีพ', 'พัฒนาระบบความปลอดภัยของผู้ป่วย (Patient Safety & HRO)', 'พัฒนาระบบการพยาบาลผู้ป่วยโรคสำคัญ (Service Plan Nursing)', 'พัฒนาระบบการดูแลผู้ป่วยแบบไร้รอยต่อ (Seamless Care)', 'พัฒนาคุณภาพบริการด้วยนวัตกรรมและข้อมูลสารสนเทศ (Digital Nursing & Innovation)']), [
+        k('ร้อยละการปฏิบัติตาม Clinical Nursing Practice Guideline (CNPG)'), k('ร้อยละความสมบูรณ์ของการบันทึกทางการพยาบาล', [157]), k('จำนวนอุบัติการณ์การระบุตัวผู้ป่วยผิดพลาด', [16]),
+        k('อัตราการเกิด Pressure Sore ระดับ 2 ขึ้นไป', [20]), k('อุบัติการณ์การพลัดตกหกล้ม ระดับ E ขึ้นไป', [21]), k('อุบัติการณ์ท่อช่วยหายใจเลื่อนหลุดจากการเฝ้าระวังไม่เหมาะสม', [22]),
+        k('อัตราการเกิดภาวะแทรกซ้อนจากการสารน้ำ/ ยา/ เลือด', [158, 159, 160]), k('อัตรา Medication Error ระดับ E ขึ้นไป', [18]), k('อัตราการติดเชื้อ', [23]),
+        k('ร้อยละผู้ป่วยโรคสำคัญได้รับการดูแลตามเกณฑ์ Fast Track / Sepsis Bundle / EWS'), k('ร้อยละผู้ป่วยได้รับ Discharge Planning ครบถ้วน'),
+      ]) },
+    { no: 2, name: 'Medical & Wellness Excellence', hospGoal: '', nurseTitle: 'พัฒนาระบบบริการพยาบาลด้าน Medical & Wellness เพื่อยกระดับประสบการณ์และการเข้าถึงบริการที่เป็นเลิศ', nurseGoal: '',
+      subs: withKpis(subs(2, ['พัฒนาระบบบริการพยาบาลเพื่อเพิ่มการเข้าถึงบริการ (Accessibility & Equity)', 'พัฒนาระบบบริการพยาบาลด้าน Medical & Wellness และการดูแลแบบองค์รวม', 'พัฒนาประสบการณ์ผู้รับบริการ (Patient Experience & Hospitality Nursing)', 'พัฒนาระบบบริการพยาบาลสำหรับผู้รับบริการต่างชาติและสังคมพหุวัฒนธรรม', 'พัฒนาระบบการวางแผนจำหน่ายและการดูแลต่อเนื่อง']), [
+        k('ระยะเวลารอคอยรับบริการพยาบาลตามเกณฑ์ที่กำหนด'), k('ร้อยละผู้ป่วยได้รับการประเมินความต้องการด้านสุขภาพแบบองค์รวม'), k('ระดับความพึงพอใจของผู้รับบริการด้านการพยาบาล'), k('ร้อยละผู้ป่วยต่างชาติได้รับการประเมินด้านภาษาและวัฒนธรรม'),
+      ]) },
+    { no: 3, name: 'PP&P Excellence', hospGoal: '', nurseTitle: 'ส่งเสริมสุขภาพและป้องกันโรคเชิงรุกด้วยระบบการพยาบาลที่มีคุณภาพ', nurseGoal: '',
+      subs: withKpis(subs(3, ['พัฒนาระบบการคัดกรองและประเมินความเสี่ยงของประชาชนและผู้ป่วยกลุ่มเสี่ยง', 'ส่งเสริมสุขภาพและปรับเปลี่ยนพฤติกรรมสุขภาพ (Health Promotion & Health Coaching)', 'พัฒนาระบบการพยาบาลสำหรับผู้ป่วยโรคเรื้อรังและโรคสำคัญ', 'พัฒนาระบบการดูแลต่อเนื่องและการเชื่อมโยงเครือข่ายสุขภาพ', 'พัฒนาศักยภาพพยาบาลและเครือข่ายในการส่งเสริมสุขภาพและป้องกันโรค']), [
+        k('ร้อยละผู้รับบริการได้รับการคัดกรองความเสี่ยงตามเกณฑ์ (NCD, Mental Health)'), k('ร้อยละผู้ป่วย NCD ได้รับ Health Coaching / Lifestyle Modification'), k('ระดับความรอบรู้ด้านสุขภาพ (Health Literacy) ของกลุ่มเป้าหมาย'), k('อัตราการมาตามนัดของผู้ป่วยโรคเรื้อรัง'),
+      ]) },
+    { no: 4, name: 'People Excellence', hospGoal: '', nurseTitle: 'บริหารและพัฒนาศักยภาพบุคลากรทางการพยาบาลสู่ความเป็นเลิศ', nurseGoal: '',
+      subs: withKpis(subs(4, ['พัฒนาสมรรถนะบุคลากรตาม Nursing Competency Framework', 'พัฒนาภาวะผู้นำและเตรียมความพร้อมผู้บริหารทางการพยาบาล', 'พัฒนาทักษะวิชาชีพผ่านระบบนิเทศทางการพยาบาล (Clinical Nursing Supervision)', 'ส่งเสริมองค์กรแห่งการเรียนรู้ การจัดการความรู้ วิจัย และนวัตกรรม', 'บริหารอัตรากำลังและระบบกำลังคนตามภาระงาน (Workforce Management)', 'ส่งเสริมสุขภาวะ ความปลอดภัย และความผูกพันของบุคลากร']), [
+        k('ร้อยละบุคลากรผ่านการประเมิน Competency ตามเกณฑ์', [7, 8, 9]), k('ร้อยละการนิเทศทางการพยาบาลเป็นไปตามแผน'), k('จำนวนผลงาน CQI/R2R/นวัตกรรมที่นำไปใช้จริง'),
+        k('Nursing Productivity อยู่ในเกณฑ์ 90-110%', [144]), k('คะแนนความสุขในการทำงาน (Happinometer) และความผูกพัน (Engagement Score)', [12, 10]),
+      ]) },
+    { no: 5, name: 'Governance Excellence', hospGoal: '', nurseTitle: 'บริหารองค์กรพยาบาลตามหลักธรรมาภิบาลและนวัตกรรม สู่ความเป็นเลิศ', nurseGoal: '',
+      subs: withKpis(subs(5, ['พัฒนาระบบ Nursing Governance และ Clinical Governance', 'พัฒนาระบบบริหารคุณภาพและการบริหารความเสี่ยง (Quality & Risk Management)', 'พัฒนาระบบ Digital Nursing และการบริหารจัดการด้วยข้อมูล (Management by Fact)', 'พัฒนาระบบบริหารองค์กรด้วยหลักธรรมาภิบาล (Good Governance)', 'ส่งเสริมการพัฒนาองค์กรสู่ความยั่งยืน (Green & Sustainable Organization)', 'พัฒนาระบบเครือข่ายและการสื่อสารองค์กร']), [
+        k('ร้อยละหน่วยงานผ่านการประเมินมาตรฐานการพยาบาล'), k('ร้อยละเหตุการณ์ความเสี่ยงได้รับการทบทวนตามระยะเวลาที่กำหนด'), k('ร้อยละหน่วยงานใช้ Dashboard ในการติดตามตัวชี้วัด'), k('ร้อยละหน่วยงานผ่านเกณฑ์ Green Office/Green Hospital'),
+      ]) },
+  ],
+};
+
+/** ฉบับของแผน (key ใน nso_documents) · สถานะตั้งต้นเมื่อยังไม่มีการบันทึก */
+export const PLAN_EDITIONS = [
+  { key: 'plan_2567', label: 'ฉบับใช้อยู่ 2567–2571', seed: PLAN_2567_SEED, defaultStatus: 'approved' },
+  { key: 'plan', label: 'ร่างฉบับใหม่ 2570–2574', seed: PLAN_SEED, defaultStatus: 'draft' },
+] as const;

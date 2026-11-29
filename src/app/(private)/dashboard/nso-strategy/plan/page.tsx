@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { fetchKpis } from '@/lib/kpiReportClient';
 import { fmtNum, kpiResult } from '@/lib/kpiPerformance';
-import type { PlanDoc, PlanKpi, PlanStrategy, PlanSub } from '@/lib/planSeed';
+import type { PlanDoc, PlanKpi, PlanMission, PlanStrategy, PlanSub } from '@/lib/planSeed';
 
 const COLORS = ['', 'bg-violet-700', 'bg-orange-600', 'bg-green-700', 'bg-cyan-700', 'bg-pink-700'];
 const YEARS = [2570, 2569, 2568, 2567, 2566, 2565];
@@ -102,8 +102,12 @@ export default function PlanPage() {
             </div>
           </div>
           <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm lg:col-span-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-700">พันธกิจ</h2>
-            <ol className="mt-2 space-y-2">{doc.mission.map((m, i) => <li key={i} className="flex gap-3 text-sm text-gray-800"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#083334] text-xs font-bold text-white">{i + 1}</span><span className="pt-0.5">{m}</span></li>)}</ol>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-700">พันธกิจ (Mission)</h2>
+            <ol className="mt-2 space-y-2.5">{doc.mission.map((m, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#083334] text-base font-black text-amber-300">{m.code}</span>
+                <span><span className="block font-bold text-emerald-900">{m.title}</span><span className="block text-sm text-gray-700">{m.detail}</span></span>
+              </li>))}</ol>
           </div>
         </section>
 
@@ -174,7 +178,7 @@ function Editor({ edit, doc, saving, error, onClose, onSave }: { edit: Edit; doc
   const sub = edit.type === 'sub' && edit.code ? strategy!.subs.find((u) => u.code === edit.code)! : null;
   const nextSubCode = strategy ? `${strategy.no}.${Math.max(0, ...strategy.subs.map((u) => Number(u.code.split('.')[1]) || 0)) + 1}` : '';
   const [f, setF] = useState<Record<string, string>>((): Record<string, string> => {
-    if (edit.type === 'direction') return { vision: doc.vision, mission: doc.mission.join('\n'), values: doc.values, focus: doc.focus.join(', '), flagship: doc.flagship.join(', ') };
+    if (edit.type === 'direction') return { vision: doc.vision, mission: doc.mission.map((m) => [m.code, m.title, m.detail].join(' | ')).join('\n'), values: doc.values, focus: doc.focus.join(', '), flagship: doc.flagship.join(', ') };
     if (edit.type === 'strategy') return { hospGoal: strategy!.hospGoal, nurseTitle: strategy!.nurseTitle, nurseGoal: strategy!.nurseGoal };
     if (edit.type === 'sub') return { code: sub?.code ?? nextSubCode, name: sub?.name ?? '', link: sub?.link ?? '', kpis: sub ? kpiLinesText(sub.kpis) : '' };
     return { considerations: doc.considerations.join('\n') };
@@ -189,8 +193,10 @@ function Editor({ edit, doc, saving, error, onClose, onSave }: { edit: Edit; doc
   const submit = () => {
     setLocalErr('');
     if (edit.type === 'direction') {
-      if (!f.vision.trim() || !lines(f.mission).length) return setLocalErr('กรุณาระบุวิสัยทัศน์และพันธกิจ');
-      return onSave({ ...doc, vision: f.vision.trim(), mission: lines(f.mission), values: f.values.trim(), focus: csv(f.focus), flagship: csv(f.flagship) });
+      const mission: PlanMission[] = lines(f.mission).map((l) => { const [code = '', title = '', detail = ''] = l.split('|').map((x) => x.trim()); return { code, title, detail }; });
+      if (!f.vision.trim() || !mission.length) return setLocalErr('กรุณาระบุวิสัยทัศน์และพันธกิจ');
+      if (mission.some((m) => !m.code || !m.title)) return setLocalErr('พันธกิจแต่ละบรรทัดต้องมี อักษร | ชื่อ | คำอธิบาย');
+      return onSave({ ...doc, vision: f.vision.trim(), mission, values: f.values.trim(), focus: csv(f.focus), flagship: csv(f.flagship) });
     }
     if (edit.type === 'strategy') return onSave(withStrategy((s) => ({ ...s, hospGoal: f.hospGoal.trim(), nurseTitle: f.nurseTitle.trim(), nurseGoal: f.nurseGoal.trim() })));
     if (edit.type === 'sub') {
@@ -214,7 +220,7 @@ function Editor({ edit, doc, saving, error, onClose, onSave }: { edit: Edit; doc
         <div className="space-y-3 overflow-y-auto px-5 py-4">
           {edit.type === 'direction' && <>
             <label className="block text-xs font-semibold text-gray-600">วิสัยทัศน์<textarea rows={2} value={f.vision} onChange={set('vision')} className={input} /></label>
-            <label className="block text-xs font-semibold text-gray-600">พันธกิจ <span className="font-normal text-gray-400">(บรรทัดละ 1 ข้อ)</span><textarea rows={5} value={f.mission} onChange={set('mission')} className={input} /></label>
+            <label className="block text-xs font-semibold text-gray-600">พันธกิจ <span className="font-normal text-gray-400">(บรรทัดละ 1 ข้อ: อักษร | ชื่อ | คำอธิบาย)</span><textarea rows={5} value={f.mission} onChange={set('mission')} className={input} /></label>
             <label className="block text-xs font-semibold text-gray-600">ค่านิยม<input value={f.values} onChange={set('values')} className={input} /></label>
             <label className="block text-xs font-semibold text-gray-600">จุดเน้น <span className="font-normal text-gray-400">(คั่นด้วยจุลภาค)</span><input value={f.focus} onChange={set('focus')} className={input} /></label>
             <label className="block text-xs font-semibold text-gray-600">โครงการสำคัญ <span className="font-normal text-gray-400">(คั่นด้วยจุลภาค)</span><input value={f.flagship} onChange={set('flagship')} className={input} /></label>

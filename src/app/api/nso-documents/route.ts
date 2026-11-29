@@ -23,7 +23,7 @@ function validSwot(c: unknown): c is SwotDoc {
 function validPlan(c: unknown): c is PlanDoc {
   const str = (v: unknown, max = 4000) => typeof v === 'string' && v.length <= max;
   const strs = (v: unknown) => Array.isArray(v) && v.length <= 30 && v.every((x) => str(x, 2000));
-  if (!isRecord(c) || !str(c.vision) || !strs(c.mission) || !str(c.values, 500) || !strs(c.focus) || !strs(c.flagship) || !strs(c.principles) || !strs(c.considerations) || !Array.isArray(c.strategies)) return false;
+  if (!isRecord(c) || !str(c.vision) || !Array.isArray(c.mission) || c.mission.length > 20 || !c.mission.every((m) => isRecord(m) && str(m.code, 10) && str(m.title, 300) && str(m.detail, 2000)) || !str(c.values, 500) || !strs(c.focus) || !strs(c.flagship) || !strs(c.principles) || !strs(c.considerations) || !Array.isArray(c.strategies)) return false;
   return c.strategies.every((s) => isRecord(s) && Number.isInteger(s.no) && str(s.name, 200) && str(s.hospGoal) && str(s.nurseTitle, 500) && str(s.nurseGoal) && Array.isArray(s.subs)
     && s.subs.every((u) => isRecord(u) && str(u.code, 10) && str(u.name, 1000) && (u.link === undefined || str(u.link, 500)) && Array.isArray(u.kpis)
       && u.kpis.every((k) => isRecord(k) && str(k.name, 1000) && str(k.target, 200) && (k.kpiIds === undefined || (Array.isArray(k.kpiIds) && k.kpiIds.every((i) => Number.isSafeInteger(i) && i > 0))))));

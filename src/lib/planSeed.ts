@@ -4,8 +4,9 @@
 export type PlanKpi = { name: string; target: string; kpiIds?: number[] };
 export type PlanSub = { code: string; name: string; link?: string; kpis: PlanKpi[] };
 export type PlanStrategy = { no: number; name: string; hospGoal: string; nurseTitle: string; nurseGoal: string; subs: PlanSub[] };
+export type PlanMission = { code: string; title: string; detail: string };
 export type PlanDoc = {
-  title: string; period: string; vision: string; mission: string[]; values: string; focus: string[]; flagship: string[];
+  title: string; period: string; vision: string; mission: PlanMission[]; values: string; focus: string[]; flagship: string[];
   principles: string[]; strategies: PlanStrategy[]; considerations: string[];
 };
 
@@ -13,11 +14,13 @@ export const PLAN_SEED: PlanDoc = {
   title: 'แผนยุทธศาสตร์ฝ่ายการพยาบาล โรงพยาบาลวชิระภูเก็ต',
   period: '2570–2574',
   vision: 'องค์กรพยาบาลที่เป็นเลิศ ปลอดภัย ไร้รอยต่อ สนับสนุนการเป็นศูนย์การแพทย์ชั้นนำและการสาธารณสุขระดับนานาชาติ',
+  // พันธกิจ NURSE ของกลุ่มภารกิจด้านการพยาบาล
   mission: [
-    'จัดบริการพยาบาลระดับตติยภูมิและเฉพาะทาง ที่มีคุณภาพและปลอดภัย',
-    'จัดบริการพยาบาลด้านส่งเสริมสุขภาพ ป้องกันโรค และฟื้นฟูสภาพ ร่วมกับภาคีเครือข่ายและภาคประชาชน',
-    'พัฒนาบุคลากรพยาบาลให้มีสมรรถนะ และเป็นแหล่งฝึกปฏิบัติทางการพยาบาล',
-    'บริหารองค์กรพยาบาลด้วยข้อมูลดิจิทัลและหลักธรรมาภิบาล',
+    { code: 'N', title: 'Nursing Excellence', detail: 'สร้างมาตรฐานเพื่อมุ่งสู่ความเป็นเลิศด้านการพยาบาล' },
+    { code: 'U', title: 'Understanding Patient Safety', detail: 'ความเข้าใจ และตระหนักถึงความปลอดภัยของผู้ป่วยเป็นหัวใจสำคัญ' },
+    { code: 'R', title: 'Responsibility with Ethics', detail: 'ความรับผิดชอบต่อวิชาชีพ ควบคู่กับคุณธรรมและจริยธรรม' },
+    { code: 'S', title: 'Skilled and Satisfied Staff', detail: 'บุคลากรมีความรู้ ทักษะ และมีความสุขในการทำงาน' },
+    { code: 'E', title: 'Engaging Public Trust', detail: 'สร้างความเชื่อมั่นของประชาชนในบริการพยาบาล' },
   ],
   values: 'ทุกคน คือ คนสำคัญ',
   focus: ['3P Safety', 'Smart Hospital', 'Smart Governance'],

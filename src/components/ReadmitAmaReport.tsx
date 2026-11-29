@@ -6,7 +6,7 @@ import {ExecutiveSummary,ReportViewSwitch} from '@/components/ExecutiveSummary';
 import CaseIssueTable from '@/components/CaseIssueTable';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {isRevisitUnit,REVISIT_UNITS} from '@/lib/revisitUnits';
+import {isRevisitUnit} from '@/lib/revisitUnits';
 import {buildCells,fiscalMonths,summaryMonth,total,type Incident,type ReportKind,type Summary} from '@/lib/readmitAmaReport';
 
 type Data={fiscal_year:number;departments:{id:number|string;name:string}[];readmit:Incident[];ama:Incident[];readmitSummaries:Summary[];amaSummaries:Summary[]};
@@ -91,7 +91,7 @@ export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
     <div className="mt-1 text-xs text-slate-500">อนุมัติแล้ว {approved}{pending>0&&<span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">รออนุมัติ {pending}</span>}</div></button>;})}</section>}
   {split&&<section aria-label="เลือกส่วนรายงาน" className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:hidden">{PARTS.map(p=>{const list=(data?.readmit||[]).filter(i=>partOf.get(String(i.department_id))===p.key),pending=list.filter(i=>i.status==='pending').length,approved=list.filter(i=>i.status==='approved').length,active=part===p.key;
    return <button key={p.key} type="button" aria-pressed={active} onClick={()=>setPart(p.key)} className={`rounded-2xl border p-4 text-left shadow-sm transition ${active?'border-teal-600 bg-teal-50 ring-2 ring-teal-600/20':'border-slate-200 bg-white hover:border-teal-300'}`}>
-    <div className="text-sm font-bold text-slate-800">{p.title}</div><div className="mt-0.5 text-[11px] text-slate-500">{p.key==='revisit'?REVISIT_UNITS.join(', '):'หอผู้ป่วยทั่วไป (ไม่รวม '+REVISIT_UNITS.join(', ')+')'}</div><div className="mt-1 text-2xl font-extrabold text-teal-800">{approved+(includePending?pending:0)} <span className="text-sm font-semibold text-slate-500">ราย</span></div>
+    <div className="text-sm font-bold text-slate-800">{p.title}</div><div className="mt-1 text-2xl font-extrabold text-teal-800">{approved+(includePending?pending:0)} <span className="text-sm font-semibold text-slate-500">ราย</span></div>
     <div className="mt-1 text-xs text-slate-500">อนุมัติแล้ว {approved}{pending>0&&<span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">รออนุมัติ {pending}</span>}</div></button>;})}</section>}
   {loading?<p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">กำลังโหลด…</p>:
   <ReportViewSwitch summary={<><ExecutiveSummary metric={meta.rateLabel} unit="%" good={TARGETS[kind].good} goodLabel={TARGETS[kind].label} lines={TARGETS[kind].lines} badness={v=>v}

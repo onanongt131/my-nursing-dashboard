@@ -1,6 +1,6 @@
 import pressureMonthly from '@/lib/pressureSoreMonthly2569.json';
 import {NextRequest, NextResponse} from 'next/server';
-import {db,currentUser,canRead,fail,unexpected} from '@/lib/audits/chartServer';
+import {db,currentUser,fail,unexpected} from '@/lib/audits/chartServer';
 import pressureHistory from '@/lib/pressureSoreHistory.json';
 import {normalizeWard,isInspectionWard} from '@/lib/inspectionWards';
 
@@ -26,7 +26,8 @@ export async function GET(request:NextRequest){
    const ward=normalizeWard(name);
    return ward!=='ห้องคลอด'&&(fiscalYear>=2569||!['พิเศษอายุรกรรม5','พิเศษอายุรกรรม6'].includes(ward));
   });
-  const allowed=(await Promise.all(wards.map(async ward=>await canRead(user,Number(ward.id))?ward:null))).filter(ward=>ward!==null);
+  // รายงานภาพรวม (ตัวเลขรวม ไม่มีข้อมูลระบุตัวผู้ป่วย) ผู้ใช้ทุกคนดูได้ทุกหน่วยงาน
+  const allowed=wards;
   if(pressure&&[2567,2568,2569].includes(fiscalYear)){
    const history=new Map(Object.entries(pressureHistory).map(([name,value])=>[normalizeWard(name).toLowerCase(),value]));
    const monthly=new Map(Object.entries(pressureMonthly).map(([name,value])=>[normalizeWard(name).toLowerCase(),value as Record<string,{cases:number|null;days:number|null;riskDays:number|null;pending:boolean}>]));

@@ -5,6 +5,6 @@ export const NSO_MENU = [
   { label: 'แผนยุทธศาสตร์ 5 ด้าน', href: '/dashboard/nso-strategy/plan', desc: 'ยุทธศาสตร์ → กลยุทธ์ → ตัวชี้วัด → ค่าเป้าหมาย', ready: true },
   { label: 'Strategy Map', href: '/dashboard/nso-strategy/strategy-map', desc: 'แผนที่ยุทธศาสตร์แบบ Balanced Scorecard', ready: true },
   { label: 'KPI Dictionary', href: '/dashboard/nso-strategy/kpi', desc: 'นิยาม สูตร แหล่งข้อมูล ผู้รับผิดชอบ และเป้าหมายของตัวชี้วัด', ready: true },
-  { label: 'Action Plan', href: '/dashboard/nso-strategy/action-plan', desc: 'โครงการภายใต้กลยุทธ์ งบประมาณ ผู้รับผิดชอบ และความคืบหน้า' },
+  { label: 'Action Plan', href: '/dashboard/nso-strategy/action-plan', desc: 'โครงการภายใต้กลยุทธ์ งบประมาณ ผู้รับผิดชอบ และความคืบหน้า', ready: true },
   { label: 'บันทึกและรับรองผล KPI', href: '/dashboard/nso-strategy/monitoring', desc: 'บันทึกผลรายไตรมาส/รายปี และรับรองโดยหัวหน้าพยาบาล' },
 ] as { label: string; href: string; desc: string; ready?: boolean }[];

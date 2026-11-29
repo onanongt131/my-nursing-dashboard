@@ -24,6 +24,8 @@ export type ExecSummaryProps = {
   monthly: (number | null)[];
   /** กราฟแท่งคู่ (เช่น แผลกดทับ: ต่อวันนอนทั้งหมด vs ต่อวันนอนกลุ่มเสี่ยง) */
   compare?: { monthly: (number | null)[]; label: string; mainLabel: string };
+  /** ค่าที่ใช้วาดกราฟ (ถ้าต่างจาก monthly ที่ใช้กับการ์ดสรุป) */
+  chartMonthly?: (number | null)[];
   /** ปุ่มควบคุมเพิ่มเติมที่หัวกราฟ */
   chartControls?: ReactNode;
   rows: ExecRow[];
@@ -63,7 +65,7 @@ export function ExecutiveSummary(p: ExecSummaryProps) {
   if (noData > 0) findings.push(<>ยังไม่มีข้อมูลทั้งปี <b>{noData}</b> {rowLabel}</>);
   if (p.pendingCount) findings.push(<span className="text-amber-800">มีข้อมูลรออนุมัติ {p.pendingCount} รายการ — ตัวเลขอาจเปลี่ยนเมื่ออนุมัติ</span>);
 
-  const values = [...p.monthly, ...(p.compare?.monthly ?? [])].filter(isNum);
+  const values = [...(p.chartMonthly ?? p.monthly), ...(p.compare?.monthly ?? [])].filter(isNum);
   const max = Math.max(1e-9, ...values, ...(p.lines ?? [])) * 1.1;
 
   return (
@@ -96,7 +98,7 @@ export function ExecutiveSummary(p: ExecSummaryProps) {
           </div>}{p.chartControls}</div>
           <div className="mt-3 flex h-44 items-end gap-1.5 border-b border-slate-200 relative" role="img" aria-label={`กราฟแนวโน้มรายเดือน ${p.metric}`}>
             {(p.lines ?? []).map((l) => <div key={l} className="pointer-events-none absolute inset-x-0 border-t border-dashed border-amber-500" style={{ bottom: `${(l / max) * 100}%` }}><span className="absolute -top-4 right-0 text-[10px] font-semibold text-amber-700">{l}</span></div>)}
-            {p.monthly.map((v, i) => {
+            {(p.chartMonthly ?? p.monthly).map((v, i) => {
               const bars = p.compare ? [v, p.compare.monthly[i]] : [v];
               return (
                 <div key={i} className="flex h-full flex-1 items-end justify-center gap-0.5">

@@ -1,482 +1,315 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { createClient } from '@/utils/supabase/client';
+import React, { useEffect, useMemo, useState } from 'react';
+import { fetchKpis, fetchSubStrategies, kpiEntries, type SubStrategy } from '@/lib/kpiReportClient';
+import { fmtNum, kpiResult, lowerIsBetter, performance, targetLabel, type KpiResult } from '@/lib/kpiPerformance';
 
-export default function StrategicDashboardPage() {
-  const supabase = createClient();
-  const [loading, setLoading] = useState(true);
-  const [strategicData, setStrategicData] = useState<any[]>([]);
-  const [selectedTab, setSelectedTab] = useState<number | 'all'>('all');
-  const [selectedSubTabs, setSelectedSubTabs] = useState<{ [key: number]: string }>({});
+// ยุทธศาสตร์ตาม "KPI ตามแผน" (kpis.strategic_id) · กลยุทธ์ย่อยจาก kpis.sub_strategy + ตาราง kpi_sub_strategies
+const STRATEGIES = [
+  { id: '1', title: 'ยุทธศาสตร์ที่ 1 : พัฒนาระบบบริการพยาบาลให้มีคุณภาพ มุ่งสู่องค์กรพยาบาลที่เป็นเลิศ', subTitle: 'Service Excellence & High Reliability Organization (HRO)' },
+  { id: '2', title: 'ยุทธศาสตร์ที่ 2 : ต้นแบบการท่องเที่ยวเชิงสุขภาพระดับนานาชาติ', subTitle: 'Medical and Wellness Tourism Model' },
+  { id: '3', title: 'ยุทธศาสตร์ที่ 3 : ส่งเสริมสุขภาพและป้องกันโรคเชิงรุก สอดคล้องกับบริบทสังคมเมือง', subTitle: 'PP&P Excellence' },
+  { id: '4', title: 'ยุทธศาสตร์ที่ 4 : พัฒนาทรัพยากรบุคคล สมรรถนะ ภาวะผู้นำ และสุขภาวะ', subTitle: 'People & Workforce Excellence' },
+  { id: '5', title: 'ยุทธศาสตร์ที่ 5 : บริหารองค์กรพยาบาลเป็นเลิศด้วยหลักธรรมภิบาล', subTitle: 'Governance Excellence & Digital Management' },
+];
+const YEARS = [2565, 2566, 2567, 2568, 2569, 2570];
+const NONE = '__none';
 
-  const mockStrategies = [
-    {
-      id: 1,
-      code: 'Strategy 1',
-      title: 'ยุทธศาสตร์ที่ 1 : พัฒนาระบบบริการพยาบาลให้มีคุณภาพ มุ่งสู่องค์กรพยาบาลที่เป็นเลิศ',
-      subTitle: 'Service Excellence & High Reliability Organization (HRO)',
-      progress: 91,
-      target: '>= 80%',
-      status: 'บรรลุเป้าหมาย',
-      color: 'bg-emerald-600',
-      kpiSummary: 'KPI ผ่านเกณฑ์ภาพรวม',
-      warningText: '⚠️ มีตัวชี้วัดบางรายการต้องเฝ้าระวัง',
-      subStrategies: [
-        {
-          code: '1.1',
-          name: 'พัฒนาระบบบริการพยาบาลตามมาตรฐานวิชาชีพ',
-          progress: 92,
-          kpis: [
-            { name: 'ร้อยละหน่วยงานที่มี CNPG/Care Map ครอบคลุมโรคหรือกระบวนการสำคัญ', target: '100%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [90, 93, 96, 98, 100] },
-            { name: 'ร้อยละการปฏิบัติตาม CNPG/Care Map', target: '>=90%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [82, 85, 89, 92, 94.2] },
-            { name: 'ร้อยละความสมบูรณ์ของบันทึกทางการพยาบาลตามเกณฑ์ 4C', target: '>90%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [84, 87, 88, 90, 91.5] },
-            { name: 'ร้อยละหน่วยงานที่ผ่านการตรวจประเมินคุณภาพบริการพยาบาลภายใน', target: '>90%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [85, 88, 90, 91, 92.0] }
-          ]
-        },
-        {
-          code: '1.2',
-          name: 'พัฒนาระบบความปลอดภัยของผู้ป่วย (Patient Safety & HRO)',
-          progress: 88,
-          kpis: [
-            { name: 'ร้อยละผู้ป่วยได้รับการประเมิน NEWS/EWS ครบถ้วนตามเกณฑ์', target: '>=95%', status: 'เฝ้าระวัง', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [85, 88, 90, 91, 92.5] },
-            { name: 'ร้อยละผู้ป่วยที่มีคะแนนเตือนผิดปกติได้รับการรายงานและตอบสนอง', target: '>=90%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [82, 85, 88, 90, 92.0] },
-            { name: 'จำนวน Medication error ระดับ E–I', target: '0 ครั้ง', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [5, 3, 2, 1, 0] },
-            { name: 'อัตราการเกิดแผลกดทับระดับ 2-4 ในโรงพยาบาล', target: '<2', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [3.5, 2.8, 2.2, 1.8, 1.2] }
-          ]
-        },
-        {
-          code: '1.3',
-          name: 'พัฒนาระบบการพยาบาลผู้ป่วยโรคสำคัญ (Service Plan Nursing)',
-          progress: 89,
-          kpis: [
-            { name: 'ร้อยละตัวชี้วัดด้านความรวดเร็วในการเข้าถึงหรือได้รับการรักษา', target: '>=80%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [72, 76, 80, 84, 88.0] },
-            { name: 'ร้อยละตัวชี้วัดด้านการคัดกรองและเฝ้าระวังผู้ป่วยโรคสำคัญ', target: '>=80%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [75, 78, 82, 85, 89.0] }
-          ]
-        },
-        {
-          code: '1.4',
-          name: 'พัฒนาระบบการดูแลผู้ป่วยแบบไร้รอยต่อ (Seamless Care)',
-          progress: 90,
-          kpis: [
-            { name: 'ร้อยละผู้ป่วยได้รับการวางแผนจำหน่ายตาม D-METHOD ครบถ้วน', target: '>=90%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [80, 83, 86, 89, 91.2] },
-            { name: 'อัตรา Unplanned readmission ภายใน 28 วัน', target: '<=2%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [3.2, 2.8, 2.4, 2.1, 1.8] }
-          ]
-        },
-        {
-          code: '1.5',
-          name: 'พัฒนาคุณภาพบริการด้วยนวัตกรรมและข้อมูลสารสนเทศ (Digital Nursing)',
-          progress: 85,
-          kpis: [
-            { name: 'ร้อยละหน่วยงานที่บันทึกและส่งข้อมูลตัวชี้วัดครบถ้วน', target: '>=95%', status: 'เฝ้าระวัง', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [86, 89, 92, 94, 94.5] },
-            { name: 'ร้อยละหน่วยงานที่มี CQI, R2R หรือนวัตกรรมอย่างน้อย 1 เรื่อง/ปี', target: '100%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [80, 88, 94, 98, 100] }
-          ]
-        }
-      ]
-    },
-    {
-      id: 2,
-      code: 'Strategy 2',
-      title: 'ยุทธศาสตร์ที่ 2 : ต้นแบบการท่องเที่ยวเชิงสุขภาพระดับนานาชาติ',
-      subTitle: 'Medical and Wellness Tourism Model',
-      progress: 88,
-      target: '>= 90%',
-      status: 'กำลังดำเนินการ',
-      color: 'bg-teal-600',
-      kpiSummary: 'ระบบบริการนานาชาติ',
-      warningText: 'ℹ️ อยู่ระหว่างประเมินความพร้อมหน่วยบริการเป้าหมาย',
-      subStrategies: [
-        {
-          code: '2.1',
-          name: 'พัฒนาต้นแบบระบบบริการพยาบาลตามมาตรฐานสากล',
-          progress: 87,
-          kpis: [
-            { name: 'หน่วยบริการเป้าหมายมี Nursing Service Model', target: '100%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [50, 60, 75, 90, 100] }
-          ]
-        }
-      ]
-    },
-    {
-      id: 3,
-      code: 'Strategy 3',
-      title: 'ยุทธศาสตร์ที่ 3 : ส่งเสริมสุขภาพและป้องกันโรคเชิงรุก สอดคล้องกับบริบทสังคมเมือง',
-      subTitle: 'PP&P Excellence',
-      progress: 85,
-      target: '>= 90%',
-      status: 'บรรลุเป้าหมาย',
-      color: 'bg-cyan-600',
-      kpiSummary: 'คัดกรองและป้องกันโรคเชิงรุก',
-      warningText: '⚠️ ติดตามกลุ่มเสี่ยงโรคเรื้อรังในชุมชน',
-      subStrategies: [
-        {
-          code: '3.1',
-          name: 'พัฒนาระบบคัดกรองและประเมินความเสี่ยง',
-          progress: 91,
-          kpis: [
-            { name: 'ประชาชนกลุ่มเป้าหมายได้รับการคัดกรองสุขภาพ', target: '>=90%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [75, 80, 85, 88, 91] }
-          ]
-        }
-      ]
-    },
-    {
-      id: 4,
-      code: 'Strategy 4',
-      title: 'ยุทธศาสตร์ที่ 4 : พัฒนาทรัพยากรบุคคล สมรรถนะ ภาวะผู้นำ และสุขภาวะ',
-      subTitle: 'People & Workforce Excellence',
-      progress: 86,
-      target: '>= 80%',
-      status: 'บรรลุเป้าหมาย',
-      color: 'bg-blue-600',
-      kpiSummary: 'สมรรถนะ อัตรากำลัง และสุขภาวะ',
-      warningText: '✅ อัตรากำลังและสมรรถนะผ่านเกณฑ์',
-      subStrategies: [
-        {
-          code: '4.1',
-          name: 'พัฒนาสมรรถนะบุคลากรตาม Nursing Competency Framework',
-          progress: 85,
-          kpis: [
-            { name: 'บุคลากรผ่านเกณฑ์ Core & Functional Competency', target: '>=80%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [72, 76, 80, 82.5, 85] }
-          ]
-        }
-      ]
-    },
-    {
-      id: 5,
-      code: 'Strategy 5',
-      title: 'ยุทธศาสตร์ที่ 5 : บริหารองค์กรพยาบาลเป็นเลิศด้วยหลักธรรมภิบาล',
-      subTitle: 'Governance Excellence & Digital Management',
-      progress: 90,
-      target: '>= 90%',
-      status: 'บรรลุเป้าหมาย',
-      color: 'bg-indigo-600',
-      kpiSummary: 'ธรรมาภิบาลและความโปร่งใส',
-      warningText: '✅ ระบบจัดการความเสี่ยงและข้อมูลถูกต้องครบถ้วน',
-      subStrategies: [
-        {
-          code: '5.1',
-          name: 'พัฒนาระบบ Nursing Governance และ Clinical Governance',
-          progress: 92,
-          kpis: [
-            { name: 'หน่วยงานถ่ายทอดยุทธศาสตร์และติดตาม KPI ครบถ้วน', target: '>=90%', status: 'ผ่าน', years: [2565, 2566, 2567, 2568, 2569, 2570], history: [78, 82, 86, 90, 92] }
-          ]
-        }
-      ]
-    }
-  ];
+type Row = { k: any; r: KpiResult | null; prev: KpiResult | null; latest: { year: number; r: KpiResult } | null; worse: boolean };
+
+function rowOf(k: any, year: number): Row {
+  const r = kpiResult(k, year), prev = kpiResult(k, year - 1);
+  let latest: Row['latest'] = null;
+  for (const y of [...YEARS].reverse()) { if (y > year) continue; const x = kpiResult(k, y); if (x) { latest = { year: y, r: x }; break; } }
+  const worse = !!(r && prev && (lowerIsBetter(k) ? r.value > prev.value : r.value < prev.value));
+  return { k, r, prev, latest, worse };
+}
+// ไม่ผ่านก่อน → ยังไม่มีผล → ผ่าน
+const rank = (x: Row) => (x.r === null ? 1 : x.r.pass ? 2 : 0);
+const scoreTone = (v: number | null) => (v === null ? 'bg-gray-100 text-gray-600' : v >= 80 ? 'bg-emerald-100 text-emerald-800' : v >= 60 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800');
+const scoreBar = (v: number | null) => (v === null ? 'bg-gray-300' : v >= 80 ? 'bg-emerald-600' : v >= 60 ? 'bg-amber-500' : 'bg-rose-500');
+const scoreText = (v: number | null) => (v === null ? 'ยังไม่มีผล' : v >= 80 ? 'บรรลุเป้าหมาย' : v >= 60 ? 'ต้องเฝ้าระวัง' : 'ต่ำกว่าเป้าหมาย');
+const yy = (y: number) => String(y).slice(-2);
+
+function StatusBadge({ r }: { r: KpiResult | null }) {
+  const [cls, text] = r === null ? ['bg-gray-100 text-gray-500', 'ยังไม่มีผล'] : r.pass ? ['bg-emerald-100 text-emerald-800', 'ผ่าน'] : ['bg-rose-100 text-rose-700', 'ไม่ผ่าน'];
+  return <span className={`shrink-0 whitespace-nowrap rounded px-2 py-0.5 text-[10px] font-semibold ${cls}`}>{text}</span>;
+}
+
+export default function StrategicDashboard() {
+  const [kpis, setKpis] = useState<any[] | null>(null);
+  const [error, setError] = useState('');
+  const [subs, setSubs] = useState<SubStrategy[]>([]);
+  const [subsMissing, setSubsMissing] = useState(false);
+  const [canEdit, setCanEdit] = useState(false);
+  const [year, setYear] = useState(2570);
+  const [tab, setTab] = useState<string>('all');
+  const [subTab, setSubTab] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState<number | null>(null);
 
   useEffect(() => {
-    setTimeout(() => {
-      setStrategicData(mockStrategies);
-      setLoading(false);
-    }, 300);
+    fetchKpis().then(({ data, error }) => { setKpis(data ?? []); setError(error?.message ?? ''); });
+    fetchSubStrategies().then(({ items, missing }) => { setSubs(items); setSubsMissing(missing); });
+    fetch('/api/session-user', { cache: 'no-store' }).then((r) => r.json()).then((b) => setCanEdit(['admin', 'head_nurse'].includes(b?.user?.role))).catch(() => {});
   }, []);
 
-  const filteredData = selectedTab === 'all' 
-    ? strategicData 
-    : strategicData.filter(item => item.id === selectedTab);
+  const data = useMemo(() => {
+    const list = (kpis ?? []).filter((k) => STRATEGIES.some((s) => s.id === String(k.strategic_id ?? '')));
+    const rows = list.map((k) => rowOf(k, year));
+    const strategies = STRATEGIES.map((s) => {
+      const mine = rows.filter((x) => String(x.k.strategic_id) === s.id);
+      const perf = performance(mine.map((x) => x.k), year);
+      const own = subs.filter((u) => u.strategic_id === s.id);
+      const groups = own.map((u) => ({ code: u.code, name: u.name, rows: mine.filter((x) => x.k.sub_strategy === u.code) }));
+      const orphan = mine.filter((x) => !own.some((u) => u.code === x.k.sub_strategy));
+      if (orphan.length) groups.push({ code: NONE, name: 'ยังไม่ระบุกลยุทธ์', rows: orphan });
+      return { ...s, perf, rows: mine, groups: groups.map((g) => ({ ...g, rows: [...g.rows].sort((a, b) => rank(a) - rank(b)), perf: performance(g.rows.map((x) => x.k), year) })) };
+    });
+    const gap = rows.filter((x) => x.r && !x.r.pass), missing = rows.filter((x) => !x.r), worse = rows.filter((x) => x.worse);
+    const review = new Set([...gap, ...missing, ...worse].map((x) => x.k.id)).size;
+    const org = rows.filter((x) => x.k.departments_id == null).length;
+    const topGap = [...gap].map((x) => ({ ...x, dist: Math.abs(x.r!.value - Number(x.k.target_value)) / Math.max(Math.abs(Number(x.k.target_value)), 1) })).sort((a, b) => b.dist - a.dist).slice(0, 5);
+    return { rows, strategies, gap: gap.length, missing: missing.length, worse: worse.length, review, org, topGap };
+  }, [kpis, subs, year]);
 
-  const handleSubTabChange = (strategyId: number, subCode: string) => {
-    setSelectedSubTabs(prev => ({
-      ...prev,
-      [strategyId]: subCode
-    }));
+  const assign = async (k: any, code: string) => {
+    setSaving(k.id);
+    try {
+      await kpiEntries.saveKpiNote(k.id, { sub_strategy: code || null });
+      setKpis((prev) => (prev ?? []).map((x) => (x.id === k.id ? { ...x, sub_strategy: code || null } : x)));
+    } catch (e) { alert(e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ'); }
+    setSaving(null);
   };
+
+  const loading = kpis === null;
+  const total = data.rows.length;
+  const bars = [
+    { label: 'ไม่ผ่านเป้า (Gap)', n: data.gap, cls: 'bg-rose-600' },
+    { label: 'ยังไม่มีผล / ข้อมูลไม่ครบ', n: data.missing, cls: 'bg-amber-500' },
+    { label: 'แนวโน้มแย่ลงจากปีก่อน', n: data.worse, cls: 'bg-orange-400' },
+  ];
+  const shown = tab === 'all' ? data.strategies : data.strategies.filter((s) => s.id === tab);
+
+  const resultText = (x: Row) => (x.r ? fmtNum(x.r.value) : x.latest ? `— (ล่าสุดปี ${yy(x.latest.year)}: ${fmtNum(x.latest.r.value)})` : '—');
 
   return (
     <div className="min-h-screen bg-gray-50/50 pb-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto space-y-6 pt-4">
-        
-        {/* ส่วนหัวพรีเมียมสไตล์ Strategic Intelligence (ตามภาพอ้างอิง) */}
+        {/* ส่วนหัว */}
         <div className="bg-[#083334] text-white rounded-3xl p-8 shadow-xl relative overflow-hidden flex flex-col lg:flex-row items-center justify-between gap-8">
-          
-          {/* ฝั่งซ้าย: ข้อความพาดหัวและคำอธิบาย */}
           <div className="space-y-4 max-w-2xl z-10">
             <div className="inline-flex items-center gap-2 bg-emerald-800/60 px-3 py-1 rounded-full text-emerald-200 text-xs font-semibold tracking-wide border border-emerald-700/50">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              STRATEGY INTELLIGENCE • FY 2570
+              STRATEGY INTELLIGENCE • FY
+              <select aria-label="ปีงบประมาณ" value={year} onChange={(e) => setYear(Number(e.target.value))} className="bg-transparent font-bold text-emerald-100 focus:outline-none cursor-pointer">
+                {[...YEARS].reverse().map((y) => <option key={y} value={y} className="text-gray-900">{y}</option>)}
+              </select>
             </div>
             <h1 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight text-white">
               จากแผนยุทธศาสตร์<br />สู่ตัวชี้วัดที่มองเห็นช่องว่าง
             </h1>
             <p className="text-sm text-emerald-100/80 leading-relaxed">
-              สำรวจ เปรียบเทียบ และทบทวน KPI ตามยุทธศาสตร์และกลยุทธ์ พร้อมแยกะดับติดตามให้ตัดสินใจได้ชัดเจนขึ้น
+              สำรวจ เปรียบเทียบ และทบทวน KPI ตามยุทธศาสตร์และกลยุทธ์ พร้อมแยกระดับติดตามให้ตัดสินใจได้ชัดเจนขึ้น
             </p>
           </div>
-
-          {/* ฝั่งขวา: การ์ดประเด็นที่ต้องพิจารณา (Live Review Card) */}
           <div className="bg-white text-gray-900 p-6 rounded-2xl shadow-lg w-full lg:w-[380px] space-y-4 z-10 border border-gray-100">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">ประเด็นที่ควรพิจารณา</span>
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span> LIVE REVIEW
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span> ปีงบ {year}
               </span>
             </div>
-            
             <div className="flex items-baseline gap-2">
-              <span className="text-4xl font-black text-gray-900">15</span>
-              <span className="text-xs font-semibold text-gray-600">รายการต้องทบทวนก่อนรับรองแผน</span>
+              <span className="text-4xl font-black text-gray-900">{loading ? '…' : data.review}</span>
+              <span className="text-xs font-semibold text-gray-600">ตัวชี้วัดที่ควรทบทวน จาก {total}</span>
             </div>
-
-            {/* แถบสถานะย่อย */}
             <div className="space-y-2.5 pt-1 text-xs">
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px] text-gray-600 font-medium">
-                  <span>ข้อมูลไม่ครบ</span>
-                  <span className="font-bold text-gray-800">8</span>
+              {bars.map((b) => (
+                <div key={b.label} className="space-y-1">
+                  <div className="flex justify-between text-[11px] text-gray-600 font-medium">
+                    <span>{b.label}</span>
+                    <span className="font-bold text-gray-800">{loading ? '…' : b.n}</span>
+                  </div>
+                  <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
+                    <div className={`${b.cls} h-full rounded-full`} style={{ width: `${total ? (b.n / total) * 100 : 0}%` }}></div>
+                  </div>
                 </div>
-                <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                  <div className="bg-emerald-700 h-full rounded-full" style={{ width: '55%' }}></div>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px] text-gray-600 font-medium">
-                  <span>ช่องว่าง (Gap)</span>
-                  <span className="font-bold text-gray-800">4</span>
-                </div>
-                <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                  <div className="bg-amber-600 h-full rounded-full" style={{ width: '30%' }}></div>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px] text-gray-600 font-medium">
-                  <span>ซ้ำ/ใกล้เคียง</span>
-                  <span className="font-bold text-gray-800">3</span>
-                </div>
-                <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
-                  <div className="bg-rose-600 h-full rounded-full" style={{ width: '20%' }}></div>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>
 
-        {/* แถบตัวเลขสรุปสถิติด้านล่าง Banner (Metric Counters) */}
+        {/* ตัวเลขสรุป */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-[#083334] text-white p-6 rounded-2xl shadow-md border border-white/10">
-          <div className="border-r border-white/10 last:border-none pr-4">
-            <span className="text-2xl sm:text-3xl font-black text-white">30</span>
-            <p className="text-xs text-emerald-200 mt-0.5">5 ยุทธศาสตร์ ตัวชี้วัดทั้งหมด</p>
-          </div>
-          <div className="border-r border-white/10 last:border-none px-4">
-            <span className="text-2xl sm:text-3xl font-black text-white">21</span>
-            <p className="text-xs text-emerald-200 mt-0.5">70% ของทั้งหมด ระดับองค์กร</p>
-          </div>
-          <div className="border-r border-white/10 last:border-none px-4">
-            <span className="text-2xl sm:text-3xl font-black text-white">9</span>
-            <p className="text-xs text-emerald-200 mt-0.5">ใช้ติดตามหน้างาน ระดับหน่วยงาน</p>
-          </div>
-          <div className="pl-4">
-            <span className="text-2xl sm:text-3xl font-black text-amber-400">10</span>
-            <p className="text-xs text-emerald-200 mt-0.5">ข้อมูลไม่ครบหรือซ้ำ ต้องทบทวน</p>
-          </div>
+          {[
+            { n: total, text: '5 ยุทธศาสตร์ ตัวชี้วัดทั้งหมด', cls: 'text-white' },
+            { n: data.org, text: `${total ? Math.round((data.org / total) * 100) : 0}% ของทั้งหมด ระดับองค์กร`, cls: 'text-white' },
+            { n: total - data.org, text: 'ใช้ติดตามหน้างาน ระดับหน่วยงาน', cls: 'text-white' },
+            { n: data.gap + data.missing, text: 'ไม่ผ่านเป้าหรือยังไม่มีผล ต้องทบทวน', cls: 'text-amber-400' },
+          ].map((c, i) => (
+            <div key={i} className={i < 3 ? 'md:border-r border-white/10 pr-4' : 'pl-0 md:pl-4'}>
+              <span className={`text-2xl sm:text-3xl font-black ${c.cls}`}>{loading ? '…' : c.n}</span>
+              <p className="text-xs text-emerald-200 mt-0.5">{c.text}</p>
+            </div>
+          ))}
         </div>
 
-        {/* Main Tabs */}
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {subsMissing && canEdit && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            ยังไม่มีตารางกลยุทธ์ย่อย — รันไฟล์ <code className="font-mono">supabase/kpi_sub_strategy.sql</code> ใน Supabase SQL Editor แล้วรีเฟรชหน้านี้
+          </p>
+        )}
+
+        {/* Top Gap */}
+        {!loading && data.topGap.length > 0 && (
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-base font-bold text-gray-900">TOP GAP — ห่างจากเป้ามากที่สุด</h3>
+              <span className="text-xs text-gray-500">ปีงบ {year} · ทุกยุทธศาสตร์</span>
+            </div>
+            <ol className="space-y-2">
+              {data.topGap.map((x, i) => (
+                <li key={x.k.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-rose-100 bg-rose-50/40 p-3 text-sm">
+                  <span className="flex items-start gap-2">
+                    <span className="mt-0.5 shrink-0 rounded bg-rose-600 px-1.5 text-[11px] font-bold text-white">{i + 1}</span>
+                    <span><span className="font-medium text-gray-800">{x.k.name}</span><span className="block text-[11px] text-gray-500">ยุทธศาสตร์ {x.k.strategic_id}{x.k.sub_strategy ? ` · กลยุทธ์ ${x.k.sub_strategy}` : ''}</span></span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-3 text-xs">
+                    <span className="text-gray-500">เป้าหมาย: <strong className="text-gray-700">{targetLabel(x.k)}</strong></span>
+                    <span className="rounded border border-rose-200 bg-white px-2 py-0.5 font-bold text-rose-700">ผลงาน: {fmtNum(x.r!.value)}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {/* แท็บยุทธศาสตร์ */}
         <div className="bg-white p-2 rounded-xl shadow-sm border border-gray-100 flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setSelectedTab('all')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-              selectedTab === 'all' 
-                ? 'bg-emerald-800 text-white shadow-sm' 
-                : 'text-gray-600 hover:bg-gray-100'
-            }`}
-          >
-            แสดงทุกยุทธศาสตร์ (All)
-          </button>
-          {strategicData.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setSelectedTab(item.id)}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                selectedTab === item.id 
-                  ? 'bg-emerald-800 text-white shadow-sm' 
-                  : 'text-gray-600 hover:bg-gray-100'
-              }`}
-            >
-              ยุทธศาสตร์ที่ {item.id}
+          {[{ id: 'all', label: 'แสดงทุกยุทธศาสตร์ (All)' }, ...STRATEGIES.map((s) => ({ id: s.id, label: `ยุทธศาสตร์ที่ ${s.id}` }))].map((t) => (
+            <button key={t.id} onClick={() => setTab(t.id)} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${tab === t.id ? 'bg-emerald-800 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'}`}>
+              {t.label}
             </button>
           ))}
         </div>
 
-        {/* Content */}
         {loading ? (
           <div className="text-center py-12 text-gray-400">กำลังโหลดข้อมูลยุทธศาสตร์และกลยุทธ์ย่อย...</div>
         ) : (
           <div className="grid grid-cols-1 gap-6">
-            {filteredData.map((item) => {
-              const currentSubTab = selectedSubTabs[item.id] || 'all';
-              
-              const displayedSubStrategies = currentSubTab === 'all'
-                ? (item.subStrategies || [])
-                : (item.subStrategies || []).filter((sub: any) => sub.code === currentSubTab);
-
+            {shown.map((s) => {
+              const cur = subTab[s.id] || 'all';
+              const groups = cur === 'all' ? s.groups : s.groups.filter((g) => g.code === cur);
+              const failed = s.perf.withData - s.perf.passed, noData = s.perf.total - s.perf.withData;
               return (
-                <div key={item.id} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-md transition-shadow space-y-4">
-                  
-                  {/* Main Strategy Header */}
+                <div key={s.id} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 space-y-5">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full">
-                          {item.code}
-                        </span>
-                        <span className="text-xs text-gray-500 font-medium">{item.kpiSummary}</span>
+                        <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">Strategy {s.id}</span>
+                        <span className="text-xs text-gray-500">ร้อยละ KPI ที่ผ่านเป้า (เฉพาะตัวที่มีผล)</span>
                       </div>
-                      <h3 className="text-lg font-bold text-gray-900 mt-2">{item.title}</h3>
-                      <p className="text-xs text-gray-500">{item.subTitle}</p>
+                      <h3 className="text-lg font-bold text-gray-900 mt-2">{s.title}</h3>
+                      <p className="text-xs text-gray-500">{s.subTitle}</p>
                     </div>
-                    <div className="flex items-center gap-3 self-start md:self-center">
-                      <span className={`px-3 py-1 rounded-full text-xs font-bold ${
-                        item.status === 'บรรลุเป้าหมาย' ? 'bg-emerald-100 text-emerald-800' :
-                        item.status === 'ต้องเฝ้าระวัง' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'
-                      }`}>
-                        {item.status}
-                      </span>
-                      <span className="text-xl font-extrabold text-emerald-900">{item.progress}%</span>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className={`px-3 py-1 rounded-full text-xs font-bold ${scoreTone(s.perf.score)}`}>{scoreText(s.perf.score)}</span>
+                      <span className="text-xl font-extrabold text-emerald-900">{s.perf.score === null ? '—' : `${s.perf.score}%`}</span>
                     </div>
                   </div>
 
-                  {/* Warning Text & Progress Bar */}
                   <div className="space-y-2">
                     <div className="text-xs font-medium text-gray-600 bg-gray-50 px-3 py-1.5 rounded-lg inline-block border border-gray-100">
-                      {item.warningText}
+                      {!s.perf.total ? 'ยังไม่มี KPI ในยุทธศาสตร์นี้' : `ผ่าน ${s.perf.passed}/${s.perf.withData}`}
+                      {failed > 0 && <span className="text-rose-700"> · ⚠️ ไม่ผ่านเป้า {failed} ตัวชี้วัด</span>}
+                      {noData > 0 && <span className="text-amber-700"> · ยังไม่มีผล {noData}</span>}
                     </div>
                     <div className="w-full bg-gray-100 h-3 rounded-full overflow-hidden">
-                      <div 
-                        className={`h-full ${item.color} transition-all duration-500 rounded-full`} 
-                        style={{ width: `${item.progress}%` }}
-                      ></div>
+                      <div className={`h-full ${scoreBar(s.perf.score)} transition-all duration-500 rounded-full`} style={{ width: `${s.perf.score ?? 0}%` }}></div>
                     </div>
                   </div>
 
-                  {/* Sub-Strategy Tabs */}
-                  <div className="bg-emerald-50/40 p-3 rounded-xl border border-emerald-100 flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold text-emerald-900 mr-2">เลือกกลยุทธ์ย่อย:</span>
-                    <button
-                      onClick={() => handleSubTabChange(item.id, 'all')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                        currentSubTab === 'all'
-                          ? 'bg-emerald-800 text-white shadow-sm'
-                          : 'bg-white text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
-                      }`}
-                    >
-                      แสดงทุกกลยุทธ์ย่อย
-                    </button>
-                    {(item.subStrategies || []).map((sub: any) => (
-                      <button
-                        key={sub.code}
-                        onClick={() => handleSubTabChange(item.id, sub.code)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                          currentSubTab === sub.code
-                            ? 'bg-emerald-800 text-white shadow-sm'
-                            : 'bg-white text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
-                        }`}
-                      >
-                        กลยุทธ์ {sub.code}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Condition View: All vs Specific Sub-Strategy */}
-                  {currentSubTab === 'all' ? (
-                    <div className="space-y-4 pt-2">
-                      {displayedSubStrategies.map((sub: any, subIdx: number) => (
-                        <div key={subIdx} className="bg-gray-50/70 rounded-xl p-4 border border-gray-100 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold px-2 py-0.5 bg-emerald-800 text-white rounded">
-                                กลยุทธ์ {sub.code}
-                              </span>
-                              <span className="text-sm font-semibold text-gray-800">{sub.name}</span>
-                            </div>
-                            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-100">
-                              ผลงานเฉลี่ย: {sub.progress}%
-                            </span>
-                          </div>
-
-                          <div className="space-y-2 pl-2 sm:pl-4 border-l-2 border-emerald-200">
-                            {(sub.kpis || []).map((kpi: any, kpiIdx: number) => {
-                              const historyArr = kpi.history || [];
-                              const latestVal = historyArr.length > 0 ? historyArr[historyArr.length - 1] : '-';
-                              return (
-                                <div key={kpiIdx} className="flex flex-col sm:flex-row sm:items-center justify-between bg-white p-3 rounded-lg border border-gray-100 text-sm gap-2">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-emerald-600 text-xs font-bold">•</span>
-                                    <span className="font-medium text-gray-700 text-xs sm:text-sm">{kpi.name}</span>
-                                  </div>
-                                  <div className="flex items-center gap-3 text-xs shrink-0">
-                                    <span className="text-gray-500">เป้าหมาย: <strong className="text-gray-700">{kpi.target}</strong></span>
-                                    <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">ผลงาน (ปี 69): {latestVal}</span>
-                                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                                      kpi.status === 'ผ่าน' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                                    }`}>
-                                      {kpi.status}
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
+                  {s.groups.length > 0 && (
+                    <div className="bg-emerald-50/40 p-3 rounded-xl border border-emerald-100 flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-emerald-900 mr-2">เลือกกลยุทธ์ย่อย:</span>
+                      {[{ code: 'all', label: 'แสดงทุกกลยุทธ์ย่อย' }, ...s.groups.map((g) => ({ code: g.code, label: g.code === NONE ? 'ยังไม่ระบุ' : `กลยุทธ์ ${g.code}` }))].map((b) => (
+                        <button key={b.code} onClick={() => setSubTab((p) => ({ ...p, [s.id]: b.code }))} className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${cur === b.code ? 'bg-emerald-800 text-white shadow-sm' : 'bg-white text-emerald-800 border border-emerald-200 hover:bg-emerald-100'}`}>
+                          {b.label}
+                        </button>
                       ))}
                     </div>
-                  ) : (
-                    /* มุมมองกราฟแท่งแนวโน้มย้อนหลัง 5 ปี (Grid 2-3 คอลัมน์ แบบกระชับ) */
-                    <div className="bg-gray-50/70 rounded-xl p-6 border border-gray-100 space-y-6 animate-fadeIn">
-                      {displayedSubStrategies.map((sub: any, subIdx: number) => (
-                        <div key={subIdx} className="space-y-4">
-                          <div className="flex items-center justify-between border-b pb-3">
-                            <div>
-                              <span className="text-xs font-bold px-2 py-0.5 bg-emerald-800 text-white rounded">
-                                กลยุทธ์ {sub.code}
-                              </span>
-                              <h4 className="text-base font-bold text-gray-900 mt-1">{sub.name}</h4>
-                            </div>
-                            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
-                              ผลงานเฉลี่ยรวม: {sub.progress}%
-                            </span>
-                          </div>
+                  )}
 
+                  <div className={cur === 'all' ? 'space-y-4 pt-2' : 'bg-gray-50/70 rounded-xl p-6 border border-gray-100 space-y-6'}>
+                    {groups.map((g) => (
+                      <div key={g.code} className={cur === 'all' ? 'bg-gray-50/70 rounded-xl p-4 border border-gray-100 space-y-3' : 'space-y-4'}>
+                        <div className={`flex flex-wrap items-center justify-between gap-2 ${cur === 'all' ? '' : 'border-b pb-3'}`}>
+                          <div className="flex items-center gap-2">
+                            <span className={`text-xs font-bold px-2 py-0.5 rounded ${g.code === NONE ? 'bg-gray-500 text-white' : 'bg-emerald-800 text-white'}`}>{g.code === NONE ? 'ยังไม่ระบุ' : `กลยุทธ์ ${g.code}`}</span>
+                            <span className="text-sm font-semibold text-gray-800">{g.name}</span>
+                          </div>
+                          {g.rows.length > 0 && (
+                            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-100">
+                              ผ่านเป้า: {g.perf.score === null ? '—' : `${g.perf.score}% (${g.perf.passed}/${g.perf.withData})`}
+                            </span>
+                          )}
+                        </div>
+
+                        {!g.rows.length && <p className="pl-4 text-xs text-gray-400">ยังไม่มีตัวชี้วัดในกลยุทธ์นี้</p>}
+
+                        {cur === 'all' ? (
+                          <div className="space-y-2 pl-2 sm:pl-4 border-l-2 border-emerald-200">
+                            {g.rows.map((x) => (
+                              <div key={x.k.id} className="flex flex-col lg:flex-row lg:items-center justify-between bg-white p-3 rounded-lg border border-gray-100 text-sm gap-2">
+                                <div className="flex items-start gap-2 min-w-0">
+                                  <span className="text-emerald-600 text-xs font-bold mt-0.5">•</span>
+                                  <span className="font-medium text-gray-700 text-xs sm:text-sm">{x.k.name}</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
+                                  <span className="text-gray-500">เป้าหมาย: <strong className="text-gray-700">{targetLabel(x.k)}</strong></span>
+                                  <span className={`font-bold px-2 py-0.5 rounded border ${x.r && !x.r.pass ? 'text-rose-700 bg-rose-50 border-rose-100' : 'text-emerald-700 bg-emerald-50 border-emerald-100'}`}>
+                                    ผลงาน (ปี {yy(year)}): {resultText(x)}
+                                    {x.r && x.prev && <span className={x.worse ? 'text-rose-600' : 'text-emerald-600'}> {x.r.value === x.prev.value ? '▬' : x.r.value > x.prev.value ? '▲' : '▼'}</span>}
+                                  </span>
+                                  <StatusBadge r={x.r} />
+                                  {canEdit && (
+                                    <select aria-label="กลยุทธ์ย่อย" disabled={saving === x.k.id || subsMissing} value={subs.some((u) => u.code === x.k.sub_strategy) ? x.k.sub_strategy : ''} onChange={(e) => assign(x.k, e.target.value)} className="rounded border border-gray-200 bg-white px-1.5 py-0.5 text-[11px] text-gray-600">
+                                      <option value="">ไม่ระบุกลยุทธ์</option>
+                                      {subs.filter((u) => u.strategic_id === s.id).map((u) => <option key={u.code} value={u.code}>กลยุทธ์ {u.code}</option>)}
+                                    </select>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
                           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
-                            {(sub.kpis || []).map((kpi: any, kpiIdx: number) => {
-                              const historyArr = kpi.history || [];
-                              const latestVal = historyArr.length > 0 ? historyArr[historyArr.length - 1] : 0;
-                              
+                            {g.rows.map((x) => {
+                              const vals = YEARS.map((y) => kpiResult(x.k, y));
+                              const max = Math.max(...vals.map((v) => (v ? Math.abs(v.value) : 0)), Math.abs(Number(x.k.target_value) || 0)) * 1.15 || 1;
                               return (
-                                <div key={kpiIdx} className="bg-white p-4 rounded-xl border border-gray-100 space-y-3 shadow-sm flex flex-col justify-between">
+                                <div key={x.k.id} className="bg-white p-4 rounded-xl border border-gray-100 space-y-3 shadow-sm flex flex-col justify-between">
                                   <div>
-                                    <div className="text-xs font-bold text-gray-800 line-clamp-2 min-h-[32px]" title={kpi.name}>
-                                      {kpi.name}
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="text-xs font-bold text-gray-800 line-clamp-2 min-h-[32px]" title={x.k.name}>{x.k.name}</div>
+                                      <StatusBadge r={x.r} />
                                     </div>
                                     <div className="flex items-center justify-between text-[11px] mt-2 text-gray-500 bg-gray-50 px-2 py-1 rounded">
-                                      <span>เป้าหมาย: <strong className="text-gray-700">{kpi.target}</strong></span>
-                                      <span className="text-emerald-700 font-bold">ล่าสุด: {latestVal}</span>
+                                      <span>เป้าหมาย: <strong className="text-gray-700">{targetLabel(x.k)}</strong></span>
+                                      <span className="text-emerald-700 font-bold">{x.latest ? `ปี ${yy(x.latest.year)}: ${fmtNum(x.latest.r.value)}` : 'ยังไม่มีผล'}</span>
                                     </div>
                                   </div>
-
-                                  <div className="grid grid-cols-6 gap-1.5 pt-2 border-t border-gray-100 items-end h-28 px-1">
-                                    {(kpi.years || [2565, 2566, 2567, 2568, 2569, 2570]).map((yr: number, idx: number) => {
-                                      const val = historyArr[idx];
-                                      const numericTarget = parseFloat(String(kpi.target).replace(/[^0-9.]/g, '')) || 100;
-                                      const heightPercent = Math.min(Math.max(((val ?? 0) / (numericTarget > 0 ? numericTarget * 1.2 : 100)) * 100, 10), 100);
-                                      const isTargetMet = typeof val === 'number' && numericTarget > 0 && val >= numericTarget * 0.9;
-
+                                  <div className="relative grid grid-cols-6 gap-1.5 pt-2 border-t border-gray-100 items-end h-28 px-1">
+                                    {YEARS.map((y, i) => {
+                                      const v = vals[i];
                                       return (
-                                        <div key={idx} className="flex flex-col items-center h-full justify-end gap-1 group">
-                                          <span className="text-[9px] font-bold text-emerald-900 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            {val ?? '—'}
-                                          </span>
+                                        <div key={y} className="flex flex-col items-center h-full justify-end gap-1" title={`ปี ${y}: ${v ? fmtNum(v.value) : 'ไม่มีผล'}`}>
+                                          <span className="text-[9px] font-bold text-gray-700">{v ? fmtNum(v.value) : ''}</span>
                                           <div className="w-full bg-gray-100 rounded-t-md h-full flex items-end overflow-hidden">
-                                            <div 
-                                              className={`w-full rounded-t-md transition-all duration-500 ${
-                                                isTargetMet ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-amber-500 hover:bg-amber-400'
-                                              }`}
-                                              style={{ height: `${val == null ? 0 : heightPercent}%` }}
-                                              title={`ปี ${yr}: ${val}`}
-                                            ></div>
+                                            <div className={`w-full rounded-t-md ${v === null ? '' : v.pass ? 'bg-emerald-600' : 'bg-rose-500'}`} style={{ height: v ? `${Math.max((Math.abs(v.value) / max) * 100, 4)}%` : 0 }}></div>
                                           </div>
-                                          <span className="text-[10px] font-semibold text-gray-500 mt-0.5">{yr.toString().slice(-2)}</span>
+                                          <span className={`text-[10px] mt-0.5 ${y === year ? 'font-bold text-gray-800' : 'font-semibold text-gray-500'}`}>{yy(y)}</span>
                                         </div>
                                       );
                                     })}
@@ -485,17 +318,15 @@ export default function StrategicDashboardPage() {
                               );
                             })}
                           </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               );
             })}
           </div>
         )}
-
       </div>
     </div>
   );

@@ -23,6 +23,16 @@ export const kpiEntries = {
   get: (kpi_id: number, department_id: number | null, year?: number, month?: string) => call('GET', { kpi_id, department_id, year, month }) as Promise<{ analysis: any; entry: any }>,
   saveEntry: (payload: { kpi_id: number; department_id: number | null; year: number; month: string; value: number; numerator: number | null; denominator: number | null }) => call('POST', {}, { action: 'entry', ...payload }),
   save3P: (payload: { kpi_id: number; department_id: number | null; purpose: string; process: string; performance: string }) => call('POST', {}, { action: '3p', ...payload }),
-  saveKpiNote: (kpi_id: number | string, changes: { action_note?: string; comparison?: string }) => call('POST', {}, { action: 'kpi-note', kpi_id, ...changes }),
+  saveKpiNote: (kpi_id: number | string, changes: { action_note?: string; comparison?: string; sub_strategy?: string | null }) => call('POST', {}, { action: 'kpi-note', kpi_id, ...changes }),
   remove: (id: number | string) => call('DELETE', { id }),
 };
+
+export type SubStrategy = { code: string; strategic_id: string; name: string; sort: number };
+/** รายชื่อกลยุทธ์ย่อย · missing = ยังไม่ได้รัน supabase/kpi_sub_strategy.sql */
+export async function fetchSubStrategies(): Promise<{ items: SubStrategy[]; missing: boolean }> {
+  try {
+    const r = await fetch('/api/kpi-sub-strategies', { cache: 'no-store' });
+    const body = await r.json().catch(() => null);
+    return { items: Array.isArray(body?.items) ? body.items : [], missing: !!body?.missing };
+  } catch { return { items: [], missing: false }; }
+}

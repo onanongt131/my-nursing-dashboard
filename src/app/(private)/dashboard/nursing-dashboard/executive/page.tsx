@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { DashboardHeader } from '@/components/DashboardHeader';
 import { fetchKpis } from '@/lib/kpiReportClient';
-import { calculateYearlySummary, checkStatus } from '@/utils/kpiCalculations';
+import { effOp, kpiResult, performance } from '@/lib/kpiPerformance';
 
 // ยุทธศาสตร์ตาม "KPI ตามแผน" (kpis.strategic_id)
 const STRATEGIES = [
@@ -13,26 +13,6 @@ const STRATEGIES = [
   { id: '4', name: 'Personnel Excellence' },
   { id: '5', name: 'Governance Excellence' },
 ];
-type Perf = { total: number; withData: number; passed: number; score: number | null };
-// ไม่ระบุเครื่องหมายและเป้า 0 (เช่น ความคลาดเคลื่อนยา) = ยิ่งน้อยยิ่งดี
-const effOp = (k: any) => k.operator || (Number(k.target_value) === 0 ? '<=' : '>=');
-/** ผลรายปีของตัวชี้วัด 1 ตัว · null = ยังไม่มีผล */
-function kpiResult(k: any | undefined, year: number): { value: number; pass: boolean } | null {
-  if (!k) return null;
-  const avg = calculateYearlySummary(k.kpi_entries || [], year, k.Type);
-  if (avg === '-' || avg === '' || !Number.isFinite(Number(avg))) return null;
-  return { value: Number(avg), pass: !!checkStatus(Number(avg), k.target_value, effOp(k)) };
-}
-function performance(kpis: any[], year: number): Perf {
-  let withData = 0, passed = 0;
-  for (const k of kpis) {
-    const r = kpiResult(k, year);
-    if (!r) continue;
-    withData++;
-    if (r.pass) passed++;
-  }
-  return { total: kpis.length, withData, passed, score: withData ? Math.round((passed / withData) * 100) : null };
-}
 const dot = (v: number | null) => (v === null ? 'bg-gray-300' : v >= 80 ? 'bg-emerald-500' : v >= 60 ? 'bg-amber-400' : 'bg-rose-500');
 const passDot = (r: { pass: boolean } | null) => (r === null ? 'bg-gray-300' : r.pass ? 'bg-emerald-500' : 'bg-rose-500');
 const fmt = (v: number) => Number(v.toFixed(2)).toLocaleString('th-TH', { maximumFractionDigits: 2 });

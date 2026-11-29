@@ -76,6 +76,11 @@ export async function POST(request: NextRequest) {
       if (!orgEditor(user)) return fail('แก้ไขได้เฉพาะผู้ดูแลระบบหรือหัวหน้าพยาบาล', 403);
       const changes: Record<string, string | null> = {};
       for (const key of ['action_note', 'comparison'] as const) if (key in b) { const v = text(b[key], 4000); if (v === undefined) return fail('ข้อความไม่ถูกต้อง'); changes[key] = v; }
+      if ('sub_strategy' in b) {
+        const v = b.sub_strategy === '' || b.sub_strategy == null ? null : String(b.sub_strategy);
+        if (v !== null && !/^\d{1,2}\.\d{1,2}$/.test(v)) return fail('รหัสกลยุทธ์ไม่ถูกต้อง');
+        changes.sub_strategy = v;
+      }
       if (!Object.keys(changes).length) return fail('ไม่มีข้อมูลที่จะบันทึก');
       const { data, error } = await db().from('kpis').update(changes).eq('id', kpiId).select('id');
       if (error) return unexpected(error);

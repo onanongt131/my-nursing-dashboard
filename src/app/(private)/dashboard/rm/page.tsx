@@ -1,4 +1,5 @@
 'use client';
+import { fetchKpis } from '@/lib/kpiReportClient';
 import { useState, useEffect } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import AddEntryForm from '@/components/AddEntryForm';
@@ -98,10 +99,7 @@ export default function RkpRmPage() {
 
   const fetchRmKpis = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('kpis')
-      .select('*, kpi_entries(*)')
-      .eq('kpi_type', 'RM');
+    const { data, error } = await fetchKpis({ kpi_type: 'RM' });
 
     if (data) {
       const parentItems = data.filter((kpi: any) => !kpi.parent_id);

@@ -1,4 +1,5 @@
 'use client';
+import { kpiEntries } from '@/lib/kpiReportClient';
 import {requiresReview,reviewMonth} from '@/lib/review/period';
 import PressureSoreModal from '@/components/PressureSoreModal';
 import PressureSorePendingRows from '@/components/PressureSorePendingRows';
@@ -801,11 +802,7 @@ export default function SingleDepartmentPage() {
                           <button
                             onClick={async () => {
                               if (confirm('คุณต้องการลบข้อมูลรายการนี้ใช่หรือไม่?')) {
-                                const { error } = await supabase
-                                  .from('kpi_entries')
-                                  .delete()
-                                  .eq('id', entry.id)
-                                  .eq('department_id', deptId);
+                                const error = await kpiEntries.remove(entry.id).then(() => null, (e: Error) => e);
                                 if (!error) {
                                   fetchDepartmentData();
                                   setDetailModalData(null);

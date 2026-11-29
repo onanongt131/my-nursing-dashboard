@@ -1,11 +1,10 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
-import { createClient } from '@/utils/supabase/client'; 
+import { kpiEntries } from '@/lib/kpiReportClient';
 
 export default function AddEntryForm({ kpiId, type, deptId, onSuccess }: { 
   kpiId: string, type: string, deptId?: string, onSuccess: () => void 
 }) {
-  const supabase = createClient();
   
   const [isOpen, setIsOpen] = useState(false);
   const [isSavingNum, setIsSavingNum] = useState(false);
@@ -29,47 +28,11 @@ export default function AddEntryForm({ kpiId, type, deptId, onSuccess }: {
       const targetKpiId = Number(kpiId);
       const targetDeptId = deptId ? Number(deptId) : null;
 
-      // 1. ดึงข้อมูล 3P ตาม KPI และ Department (รองรับกรณีเป็นองค์กรคือ NULL)
-      let query3P = supabase
-        .from('kpi_3p_analysis')
-        .select('*')
-        .eq('kpi_id', targetKpiId);
-
-      if (targetDeptId) {
-        query3P = query3P.eq('department_id', targetDeptId);
-      } else {
-        query3P = query3P.is('department_id', null);
-      }
-
-      const { data: data3P } = await query3P.maybeSingle();
-
-      let currentNumerator = '';
-      let currentDenominator = '';
-      let currentValue = '';
-
-      // 2. ดึงข้อมูลตัวเลขรายเดือนตามเงื่อนไข
-      if (formData.year && formData.month) {
-        let queryEntry = supabase
-          .from('kpi_entries')
-          .select('*')
-          .eq('kpi_id', targetKpiId)
-          .eq('year', Number(formData.year))
-          .eq('month', formData.month);
-
-        if (targetDeptId) {
-          queryEntry = queryEntry.eq('department_id', targetDeptId);
-        } else {
-          queryEntry = queryEntry.is('department_id', null);
-        }
-
-        const { data: entryData } = await queryEntry.maybeSingle();
-
-        if (entryData) {
-          currentNumerator = entryData.numerator !== null ? String(entryData.numerator) : '';
-          currentDenominator = entryData.denominator !== null ? String(entryData.denominator) : '';
-          currentValue = entryData.value !== null ? String(entryData.value) : '';
-        }
-      }
+      // อ่านผ่านเซิร์ฟเวอร์ (เดิมอ่านจากเบราว์เซอร์และถูก RLS บล็อก)
+      const { analysis: data3P, entry: entryData } = await kpiEntries.get(targetKpiId, targetDeptId, formData.year ? Number(formData.year) : undefined, formData.month || undefined);
+      const currentNumerator = entryData?.numerator != null ? String(entryData.numerator) : '';
+      const currentDenominator = entryData?.denominator != null ? String(entryData.denominator) : '';
+      const currentValue = entryData?.value != null ? String(entryData.value) : '';
 
       setFormData(prev => ({ 
         ...prev, 
@@ -84,7 +47,7 @@ export default function AddEntryForm({ kpiId, type, deptId, onSuccess }: {
     } catch (err) {
       console.error("Error fetching existing entry:", err);
     }
-  }, [kpiId, deptId, formData.year, formData.month, supabase]);
+  }, [kpiId, deptId, formData.year, formData.month]);
 
   useEffect(() => {
     if (isOpen) {
@@ -127,13 +90,7 @@ export default function AddEntryForm({ kpiId, type, deptId, onSuccess }: {
       };
 
       // ใช้ .upsert() ร่วมกับ onConflict เพื่อจัดการข้อมูลซ้ำซ้อนตามโครงสร้าง Constraint ใหม่
-      const { error } = await supabase
-        .from('kpi_entries')
-        .upsert([payload], {
-          onConflict: 'kpi_id,department_id,year,month'
-        });
-
-      if (error) throw error;
+      await kpiEntries.saveEntry(payload);
       
       alert("บันทึกทับ/อัปเดตผลงานเรียบร้อยแล้ว");
       onSuccess(); 
@@ -163,10 +120,7 @@ export default function AddEntryForm({ kpiId, type, deptId, onSuccess }: {
     };
 
     // ใช้ onConflict ให้ตรงกับ Unique Index ที่ผูกคู่กัน (kpi_id, department_id)
-    const { error } = await supabase.from('kpi_3p_analysis').upsert(
-      payload,
-      { onConflict: 'kpi_id, department_id' }
-    );
+    const error = await kpiEntries.save3P({ kpi_id: payload.kpi_id, department_id: payload.department_id, purpose: payload.purpose, process: payload.process, performance: payload.performance }).then(() => null, (e: Error) => e);
 
     setIsSaving3P(false);
 

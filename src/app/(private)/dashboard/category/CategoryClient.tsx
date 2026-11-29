@@ -1,5 +1,6 @@
 // app/dashboard/category/CategoryClient.tsx
 'use client';
+import { fetchKpis, kpiEntries } from '@/lib/kpiReportClient';
 import { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
@@ -39,10 +40,7 @@ export default function CategoryClient({ category }: { category: string }) {
         userProfile = data;
       }
 
-      const { data: allKpis, error: kpiError } = await supabase
-        .from('kpis')
-        .select('*, kpi_entries(*)')
-        .eq('category', category);
+      const { data: allKpis, error: kpiError } = await fetchKpis({ category });
       
       if (kpiError) {
         console.error("Error fetching KPIs by category:", kpiError.message);
@@ -94,14 +92,11 @@ export default function CategoryClient({ category }: { category: string }) {
     setIsSavingAction(true);
 
     try {
-      const { data, error } = await supabase
-        .from('kpis')
-        .update({ action_note: actionNoteText })
-        .eq('id', currentActionKpi.id)
-        .select();
+      const error = await kpiEntries.saveKpiNote(currentActionKpi.id, { action_note: actionNoteText }).then(() => null, (e: Error) => e);
+      const data = error ? null : [currentActionKpi];
 
       if (error) {
-        console.error('Supabase Update Error:', error);
+        console.error('Save action note failed:', error);
         alert('เกิดข้อผิดพลาดในการบันทึก: ' + error.message);
       } else if (!data || data.length === 0) {
         alert('⚠️ บันทึกไม่สำเร็จ: ไม่พบแถวที่ถูกอัปเดต (อาจติดสิทธิ์ RLS ใน Supabase)');
@@ -118,11 +113,7 @@ export default function CategoryClient({ category }: { category: string }) {
   };
 
   const handleSaveComparison = async (kpiId: string) => {
-    const supabase = createClient();
-    const { error } = await supabase
-      .from('kpis')
-      .update({ comparison: tempComparisonValue })
-      .eq('id', kpiId);
+    const error = await kpiEntries.saveKpiNote(kpiId, { comparison: tempComparisonValue }).then(() => null, (e: Error) => e);
 
     if (error) {
       alert("เกิดข้อผิดพลาดในการบันทึก: " + error.message);
@@ -380,7 +371,7 @@ export default function CategoryClient({ category }: { category: string }) {
                           <button 
                             onClick={async () => {
                               if (confirm(`คุณต้องการลบข้อมูลผลงานเดือน ${entry.month} ปี ${modalData.year} ใช่หรือไม่?`)) {
-                                const { error } = await supabase.from('kpi_entries').delete().eq('id', entry.id);
+                                const error = await kpiEntries.remove(entry.id).then(() => null, (e: Error) => e);
                                 if (!error) {
                                   fetchData();
                                   setIsDetailModalOpen(false);

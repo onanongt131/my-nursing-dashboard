@@ -17,6 +17,9 @@ const tables = [
   'ama_monthly_summary',
 ] as const;
 
+// ตารางที่อ่านรายการทั้งหมดได้ (แท็บ "ข้อมูลที่ส่งแล้ว") = 11 ตารางเดิม + Pressure sore
+const listTables: readonly string[] = [...tables, 'pressure_sore_incident_records', 'pressure_sore_monthly_summaries'];
+
 const noStore = { 'Cache-Control': 'no-store' };
 const pageSize = 1000;
 
@@ -100,7 +103,7 @@ export async function GET(request: NextRequest) {
     if (
       !Number.isSafeInteger(departmentId) || departmentId < 1 ||
       !['', 'context', 'pending-count', 'pending-batch', 'monthly-status'].includes(mode) ||
-      (mode === '' && !tables.includes(table as typeof tables[number])) ||
+      (mode === '' && !listTables.includes(table)) ||
       !Number.isSafeInteger(offset) || offset < 0 || offset > 1000000
     ) return fail('คำขออ่านรายการไม่ถูกต้อง');
 

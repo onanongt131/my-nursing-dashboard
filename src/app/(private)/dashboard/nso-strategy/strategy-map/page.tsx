@@ -115,19 +115,23 @@ export default function StrategyMapPage() {
     <div className="min-h-screen bg-gradient-to-b from-emerald-50/40 via-gray-50 to-amber-50/20 px-4 pb-14 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-5 pt-4">
         <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#062a2b] via-[#083334] to-emerald-900 p-6 text-white shadow-xl sm:p-8">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-emerald-100">แผนยุทธศาสตร์ {plan.period}</span>
-            <span className={`rounded-full px-3 py-1 text-xs font-bold ${meta.status === 'approved' ? 'bg-emerald-400 text-emerald-950' : 'bg-amber-300 text-amber-950'}`}>{meta.status === 'approved' ? '✓ แผนรับรองแล้ว' : 'ร่าง เพื่อพิจารณา'}</span>
-            {canEdit && <button type="button" onClick={() => setEditing(true)} className="rounded-full border border-white/30 px-3 py-1 text-xs font-semibold hover:bg-white/10">แก้ไขแผนผัง</button>}
-          </div>
-          <h1 className="mt-3 text-2xl font-black tracking-tight sm:text-4xl">Strategy Map</h1>
-          <p className="mt-1 max-w-3xl text-sm text-emerald-100/80">แผนที่ยุทธศาสตร์แบบ Balanced Scorecard — กลยุทธ์ 4 มุมมอง เชื่อมกันด้วยความเป็นเหตุและผล จากการพัฒนาบุคลากรและระบบ (ล่าง) สู่ผลลัพธ์องค์กรและวิสัยทัศน์ (บน)</p>
-          <div className="mt-5 flex flex-wrap items-center gap-2">
-            {plan.strategies.map((s) => <span key={s.no} className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-emerald-50"><span className={`h-2.5 w-2.5 rounded-sm ${TONE[s.no]?.chip ?? 'bg-gray-400'}`} />{s.no} {s.name}</span>)}
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-200/70">
-            <span>ลูกศร = ความเป็นเหตุและผล (สีตามยุทธศาสตร์ของต้นเหตุ) · ✓ ผ่านเป้า ✗ ไม่ผ่าน (ผลล่าสุดจาก KPI ในระบบ) · กดกล่องกลยุทธ์เพื่อดูรายละเอียด · {meta.source === 'seed' ? 'การจัดมุมมองและเส้นเชื่อมเป็นร่างตั้งต้น' : 'ปรับแผนผังแล้ว'}</span>
-            <Link href="/dashboard/nso-strategy/plan" className="font-semibold text-amber-300 hover:underline">ดูแผนยุทธศาสตร์ฉบับเต็ม →</Link>
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-emerald-100">แผนยุทธศาสตร์ {plan.period}</span>
+              <span className={`rounded-full px-3 py-1 text-xs font-bold ${meta.status === 'approved' ? 'bg-emerald-400 text-emerald-950' : 'bg-amber-300 text-amber-950'}`}>{meta.status === 'approved' ? '✓ แผนรับรองแล้ว' : 'ร่าง เพื่อพิจารณา'}</span>
+              {canEdit && <button type="button" onClick={() => setEditing(true)} className="rounded-full border border-white/30 px-3 py-1 text-xs font-semibold hover:bg-white/10">แก้ไขแผนผัง</button>}
+            </div>
+              <h1 className="mt-3 text-2xl font-black tracking-tight sm:text-4xl">Strategy Map</h1>
+              <p className="mt-1 max-w-3xl text-sm text-emerald-100/80">แผนที่ยุทธศาสตร์แบบ Balanced Scorecard — กลยุทธ์ 4 มุมมอง เชื่อมกันด้วยความเป็นเหตุและผล จากการพัฒนาบุคลากรและระบบ (ล่าง) สู่ผลลัพธ์องค์กรและวิสัยทัศน์ (บน)</p>
+              <p className="mt-3 text-[11px] text-emerald-200/60">กดกล่องกลยุทธ์เพื่อดูเส้นทางเหตุ–ผลและตัวชี้วัด · {meta.source === 'seed' ? 'การจัดมุมมองและเส้นเชื่อมเป็นร่างตั้งต้น' : 'ปรับแผนผังแล้ว'}</p>
+            </div>
+            <div className="w-full shrink-0 rounded-2xl bg-white p-4 text-xs text-gray-600 shadow-lg lg:w-80">
+              <p className="font-bold text-gray-800">ยุทธศาสตร์</p>
+              <ul className="mt-2 space-y-1.5">{plan.strategies.map((s) => <li key={s.no} className="flex items-center gap-2"><span className={`h-3 w-3 shrink-0 rounded ${TONE[s.no]?.chip ?? 'bg-gray-400'}`} />{s.no} {s.name}</li>)}</ul>
+              <p className="mt-3 text-gray-500">ลูกศร = ความเป็นเหตุและผล (สีตามยุทธศาสตร์ของต้นเหตุ) · ✓ ผ่านเป้า ✗ ไม่ผ่าน (ผลล่าสุดจาก KPI ในระบบ)</p>
+              <Link href="/dashboard/nso-strategy/plan" className="mt-3 inline-block font-semibold text-emerald-700 hover:underline">ดูแผนยุทธศาสตร์ฉบับเต็ม →</Link>
+            </div>
           </div>
         </header>
 
@@ -147,8 +151,8 @@ export default function StrategyMapPage() {
             </svg>
 
             {/* วิสัยทัศน์ */}
-            <div className="relative z-10 flex justify-center pb-2">
-              <div ref={setRef(VISION)} className={`max-w-3xl rounded-2xl bg-gradient-to-r from-[#083334] to-emerald-800 px-6 py-3 text-center text-white shadow-md transition ${dim(VISION) ? 'opacity-30' : ''}`}>
+            <div className="relative z-10 pb-2">
+              <div ref={setRef(VISION)} className={`w-full rounded-2xl bg-gradient-to-r from-[#083334] to-emerald-800 px-6 py-3 text-center text-white shadow-md transition ${dim(VISION) ? 'opacity-30' : ''}`}>
                 <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-amber-300">วิสัยทัศน์</p>
                 <p className="whitespace-pre-line text-sm font-bold leading-snug sm:text-base">{plan.vision}</p>
               </div>

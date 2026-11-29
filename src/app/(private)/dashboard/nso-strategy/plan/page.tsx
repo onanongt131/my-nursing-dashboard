@@ -7,7 +7,6 @@ import { fetchKpis } from '@/lib/kpiReportClient';
 import { fmtNum, kpiResult } from '@/lib/kpiPerformance';
 import { PLAN_EDITIONS, type PlanDoc, type PlanKpi, type PlanMission, type PlanStrategy, type PlanSub } from '@/lib/planSeed';
 
-const COLORS = ['', 'bg-violet-700', 'bg-orange-600', 'bg-green-700', 'bg-cyan-700', 'bg-pink-700'];
 const YEARS = [2570, 2569, 2568, 2567, 2566, 2565];
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 const kpiLinesText = (kpis: PlanKpi[]) => kpis.map((k) => [k.name, k.target, (k.kpiIds ?? []).join(',')].join(' | ').replace(/ \| $/, '')).join('\n');
@@ -29,6 +28,23 @@ type Edit =
   | { type: 'sub'; no: number; code: string | null }
   | { type: 'considerations' };
 
+// โทนสีของยุทธศาสตร์ 1–5 (ตามภาพแผนยุทธศาสตร์โรงพยาบาล)
+const THEME: Record<number, { grad: string; soft: string; ring: string; text: string; dot: string }> = {
+  1: { grad: 'from-violet-800 to-violet-600', soft: 'bg-violet-50', ring: 'border-violet-200', text: 'text-violet-800', dot: 'bg-violet-600' },
+  2: { grad: 'from-orange-700 to-orange-500', soft: 'bg-orange-50', ring: 'border-orange-200', text: 'text-orange-800', dot: 'bg-orange-500' },
+  3: { grad: 'from-green-800 to-green-600', soft: 'bg-green-50', ring: 'border-green-200', text: 'text-green-800', dot: 'bg-green-600' },
+  4: { grad: 'from-cyan-800 to-cyan-600', soft: 'bg-cyan-50', ring: 'border-cyan-200', text: 'text-cyan-800', dot: 'bg-cyan-600' },
+  5: { grad: 'from-pink-800 to-pink-600', soft: 'bg-pink-50', ring: 'border-pink-200', text: 'text-pink-800', dot: 'bg-pink-600' },
+};
+const themeOf = (no: number) => THEME[no] ?? THEME[1];
+type RowStatus = 'pass' | 'fail' | 'nodata' | 'new';
+const STATUS: Record<RowStatus, { label: string; cls: string }> = {
+  pass: { label: 'ผ่านเป้า', cls: 'bg-emerald-100 text-emerald-800' },
+  fail: { label: 'ไม่ผ่าน', cls: 'bg-rose-100 text-rose-700' },
+  nodata: { label: 'ยังไม่มีผล', cls: 'bg-gray-100 text-gray-500' },
+  new: { label: 'ตัวชี้วัดใหม่', cls: 'bg-sky-50 text-sky-700' },
+};
+
 export default function PlanPage() {
   const [doc, setDoc] = useState<PlanDoc | null>(null);
   const [meta, setMeta] = useState({ status: 'draft', updated_at: null as string | null, source: 'seed', ready: true, canEdit: false });
@@ -37,7 +53,8 @@ export default function PlanPage() {
   const [kpis, setKpis] = useState<Map<number, any>>(new Map());
   const [edit, setEdit] = useState<Edit | null>(null);
   const [saving, setSaving] = useState(false);
-  const [edition, setEdition] = useState<string>(PLAN_EDITIONS[0].key);
+  // เปิดที่ร่างแผนฉบับใหม่ก่อน (หน้าหลักแสดงฉบับที่รับรองแล้ว)
+  const [edition, setEdition] = useState<string>('plan');
 
   useEffect(() => {
     setDoc(null); setError('');
@@ -63,124 +80,210 @@ export default function PlanPage() {
     } catch (e) { setError(e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ'); return false; } finally { setSaving(false); }
   };
 
-  // ผลล่าสุดของตัวชี้วัดที่ผูกกับระบบ
-  const results = (ids: number[] = []) => ids.map((id) => {
-    const k = kpis.get(id);
-    if (!k) return { id, text: kpis.size ? `#${id} ไม่พบในระบบ` : '…', tone: 'text-gray-400' };
-    const hit = YEARS.map((y) => ({ y, r: kpiResult(k, y) })).find((x) => x.r);
-    return hit ? { id, text: `${fmtNum(hit.r!.value)} (ปี ${String(hit.y).slice(-2)})`, tone: hit.r!.pass ? 'text-emerald-700' : 'text-rose-700' } : { id, text: 'ยังไม่มีผล', tone: 'text-gray-400' };
-  });
+  /** ผลล่าสุดของตัวชี้วัดในแผน (รวมหลายรหัส เช่น IV 3 ตัว) */
+  const rowOf = (k: PlanKpi) => {
+    if (!k.kpiIds?.length) return { status: 'new' as RowStatus, values: [] as { text: string; pass: boolean }[], year: null as number | null };
+    const hits = k.kpiIds.map((id) => { const s = kpis.get(id); return s ? YEARS.map((y) => ({ y, r: kpiResult(s, y) })).find((x) => x.r) ?? null : null; }).filter(Boolean) as { y: number; r: { value: number; pass: boolean } }[];
+    if (!hits.length) return { status: 'nodata' as RowStatus, values: [], year: null };
+    return { status: (hits.every((h) => h.r.pass) ? 'pass' : 'fail') as RowStatus, values: hits.map((h) => ({ text: fmtNum(h.r.value), pass: h.r.pass })), year: Math.max(...hits.map((h) => h.y)) };
+  };
 
   const editionTabs = (
-    <div role="tablist" aria-label="ฉบับของแผน" className="flex flex-wrap gap-2">
-      {PLAN_EDITIONS.map((e) => <button key={e.key} type="button" role="tab" aria-selected={edition === e.key} onClick={() => setEdition(e.key)} className={`rounded-xl border px-4 py-2 text-sm font-bold ${edition === e.key ? 'border-[#083334] bg-[#083334] text-white' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>{e.label}</button>)}
+    <div role="tablist" aria-label="ฉบับของแผน" className="inline-flex rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
+      {PLAN_EDITIONS.map((e) => <button key={e.key} type="button" role="tab" aria-selected={edition === e.key} onClick={() => setEdition(e.key)} className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${edition === e.key ? 'bg-[#083334] text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}>{e.label}</button>)}
     </div>
   );
   if (!doc) return <div className="mx-auto max-w-7xl space-y-4 px-4 pt-4">{editionTabs}<p className="p-8 text-center text-sm text-gray-400">{error || 'กำลังโหลด…'}</p></div>;
-  const totalKpi = doc.strategies.reduce((t, s) => t + s.subs.reduce((n, u) => n + u.kpis.length, 0), 0);
-  const linked = doc.strategies.reduce((t, s) => t + s.subs.reduce((n, u) => n + u.kpis.filter((k) => k.kpiIds?.length).length, 0), 0);
+
+  const summaries = doc.strategies.map((s) => {
+    const rows = s.subs.flatMap((u) => u.kpis.map(rowOf));
+    const count = (st: RowStatus) => rows.filter((r) => r.status === st).length;
+    const withData = count('pass') + count('fail');
+    return { no: s.no, kpis: rows.length, pass: count('pass'), fail: count('fail'), nodata: count('nodata'), fresh: count('new'), score: withData ? Math.round((count('pass') / withData) * 100) : null };
+  });
+  const sumOf = (no: number) => summaries.find((x) => x.no === no)!;
+  const totalKpi = summaries.reduce((t, s) => t + s.kpis, 0);
+  const totalSubs = doc.strategies.reduce((t, s) => t + s.subs.length, 0);
+  const totalNew = summaries.reduce((t, s) => t + s.fresh, 0);
   const shown = tab === 'all' ? doc.strategies : doc.strategies.filter((s) => s.no === tab);
-  const EditBtn = ({ onClick, label = 'แก้ไข' }: { onClick: () => void; label?: string }) => canEdit ? <button type="button" onClick={onClick} className="rounded px-2 py-0.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">{label}</button> : null;
+  const EditBtn = ({ onClick, label = 'แก้ไข', light = false }: { onClick: () => void; label?: string; light?: boolean }) => canEdit ? <button type="button" onClick={onClick} className={`rounded-md px-2 py-0.5 text-xs font-semibold ${light ? 'bg-white/20 text-white hover:bg-white/30' : 'text-emerald-700 hover:bg-emerald-50'}`}>{label}</button> : null;
+  const approved = meta.status === 'approved';
 
   return (
-    <div className="min-h-screen bg-gray-50/50 px-4 pb-12 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl space-y-5 pt-4">
-        {editionTabs}
-        <div className="rounded-3xl bg-[#083334] p-6 text-white shadow-xl sm:p-8">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-emerald-700/50 bg-emerald-800/60 px-3 py-1 text-xs font-semibold text-emerald-200">บริหารยุทธศาสตร์ NSO · ปีงบประมาณ {doc.period}</span>
-            <span className={`rounded-full px-3 py-1 text-xs font-bold ${meta.status === 'approved' ? 'bg-emerald-400 text-emerald-950' : 'bg-amber-300 text-amber-950'}`}>{meta.status === 'approved' ? 'รับรองแล้ว' : 'ร่าง เพื่อพิจารณา'}</span>
-            {canEdit && <button type="button" disabled={saving} onClick={() => { if (confirm(meta.status === 'approved' ? 'เปลี่ยนกลับเป็นฉบับร่าง?' : 'ยืนยันว่าแผนฉบับนี้ได้รับการรับรองแล้ว?')) void persist(doc, meta.status === 'approved' ? 'draft' : 'approved'); }} className="rounded-full border border-white/30 px-3 py-1 text-xs font-semibold hover:bg-white/10 disabled:opacity-50">{meta.status === 'approved' ? 'เปลี่ยนเป็นร่าง' : 'บันทึกเป็นฉบับรับรอง'}</button>}
-          </div>
-          <h1 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">{doc.title}</h1>
-          <p className="mt-1 text-sm text-emerald-100/80">{edition === 'plan' ? 'ถ่ายทอดจากแผนยุทธศาสตร์ 5 ปี โรงพยาบาลวชิระภูเก็ต · ' : ''}5 ยุทธศาสตร์ · {doc.strategies.reduce((t, s) => t + s.subs.length, 0)} กลยุทธ์ · {totalKpi} ตัวชี้วัด (ผูกกับข้อมูลในระบบ {linked})</p>
-          <p className="mt-3 text-[11px] text-emerald-200/70">{meta.source === 'seed' ? (edition === 'plan' ? 'ร่างตั้งต้นจากเอกสารแผนยุทธศาสตร์ฝ่ายการพยาบาล (ยังไม่มีการแก้ไขในระบบ)' : 'ข้อมูลตั้งต้นจากหน้าหลัก (ยังไม่มีการแก้ไขในระบบ)') : `ปรับปรุงล่าสุด ${meta.updated_at ? new Date(meta.updated_at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}`}</p>
+    <div className="min-h-screen bg-gradient-to-b from-emerald-50/40 via-gray-50 to-amber-50/20 px-4 pb-14 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-6 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {editionTabs}
+          <Link href="/dashboard/nso-strategy/kpi" className="text-xs font-semibold text-emerald-700 hover:underline">นิยามและสูตรตัวชี้วัด → KPI Dictionary</Link>
         </div>
+
+        {/* ส่วนหัว */}
+        <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#062a2b] via-[#083334] to-emerald-900 p-6 text-white shadow-xl sm:p-8">
+          <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-amber-400/10 blur-2xl" />
+          <div className="relative flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-emerald-100">ปีงบประมาณ {doc.period}</span>
+            <span className={`rounded-full px-3 py-1 text-xs font-bold ${approved ? 'bg-emerald-400 text-emerald-950' : 'bg-amber-300 text-amber-950'}`}>{approved ? '✓ รับรองแล้ว' : 'ร่าง เพื่อพิจารณา'}</span>
+            {canEdit && <button type="button" disabled={saving} onClick={() => { if (confirm(approved ? 'เปลี่ยนกลับเป็นฉบับร่าง?' : 'ยืนยันว่าแผนฉบับนี้ได้รับการรับรองแล้ว? หน้าหลักจะแสดงแผนฉบับนี้')) void persist(doc, approved ? 'draft' : 'approved'); }} className="rounded-full border border-white/30 px-3 py-1 text-xs font-semibold hover:bg-white/10 disabled:opacity-50">{approved ? 'เปลี่ยนเป็นร่าง' : 'บันทึกเป็นฉบับรับรอง'}</button>}
+          </div>
+          <h1 className="relative mt-3 text-2xl font-black tracking-tight sm:text-4xl">{doc.title}</h1>
+          {edition === 'plan' && <p className="relative mt-1 text-sm text-emerald-100/80">ถ่ายทอดจากแผนยุทธศาสตร์ 5 ปี โรงพยาบาลวชิระภูเก็ต</p>}
+          <div className="relative mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[['5', 'ยุทธศาสตร์'], [String(totalSubs), 'กลยุทธ์'], [String(totalKpi), 'ตัวชี้วัด'], [String(totalKpi - totalNew), 'มีข้อมูลในระบบ']].map(([n, l]) => (
+              <div key={l} className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3"><div className="text-2xl font-black text-amber-300">{n}</div><div className="text-xs text-emerald-100/80">{l}</div></div>
+            ))}
+          </div>
+          {(doc.focus.length > 0 || doc.flagship.length > 0) && (
+            <div className="relative mt-4 flex flex-wrap items-center gap-2 text-xs">
+              {doc.focus.map((x) => <span key={x} className="rounded-full bg-amber-400 px-3 py-1 font-black uppercase tracking-wide text-emerald-950">🔥 {x}</span>)}
+              {doc.flagship.map((x) => <span key={x} className="rounded-full border border-amber-300/50 px-3 py-1 font-semibold text-amber-100">★ {x}</span>)}
+            </div>
+          )}
+          <p className="relative mt-4 text-[11px] text-emerald-200/60">{meta.source === 'seed' ? (edition === 'plan' ? 'ร่างตั้งต้นจากเอกสารแผนยุทธศาสตร์ฝ่ายการพยาบาล (ยังไม่มีการแก้ไขในระบบ)' : 'ข้อมูลตั้งต้นจากหน้าหลัก (ยังไม่มีการแก้ไขในระบบ)') : `ปรับปรุงล่าสุด ${meta.updated_at ? new Date(meta.updated_at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}`}</p>
+        </header>
 
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {meta.canEdit && !meta.ready && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">ยังไม่มีตารางเอกสาร — รันไฟล์ <code className="font-mono">supabase/nso_documents.sql</code> ใน Supabase SQL Editor แล้วรีเฟรช จึงจะแก้ไขและบันทึกได้</p>}
 
-        {/* ทิศทางองค์กร */}
-        <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm lg:col-span-1">
-            <div className="flex items-center justify-between"><h2 className="text-xs font-bold uppercase tracking-wider text-emerald-700">วิสัยทัศน์</h2><EditBtn onClick={() => setEdit({ type: 'direction' })} /></div>
-            <p className="mt-2 whitespace-pre-line text-lg font-bold leading-snug text-gray-900">{doc.vision}</p>
-            <div className="mt-4 space-y-2 text-sm">
-              {doc.values && <p><span className="font-semibold text-gray-600">ค่านิยม:</span> {doc.values}</p>}
-              {doc.focus.length > 0 && <p className="flex flex-wrap items-center gap-1.5"><span className="font-semibold text-gray-600">จุดเน้น:</span>{doc.focus.map((f) => <span key={f} className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">{f}</span>)}</p>}
-              {doc.flagship.length > 0 && <p className="flex flex-wrap items-center gap-1.5"><span className="font-semibold text-gray-600">โครงการสำคัญ:</span>{doc.flagship.map((f) => <span key={f} className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">{f}</span>)}</p>}
+        {/* วิสัยทัศน์ / พันธกิจ / เป้าหมาย */}
+        <section className="space-y-4">
+          <div className="relative overflow-hidden rounded-2xl border border-amber-200/70 bg-white p-6 shadow-sm">
+            <div aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-amber-400 to-emerald-600" />
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-600">วิสัยทัศน์ · Vision</p>
+                <p className="mt-2 whitespace-pre-line text-xl font-black leading-snug text-emerald-950 sm:text-2xl">{doc.vision}</p>
+                {doc.values && <p className="mt-3 text-sm text-gray-600">ค่านิยมองค์กร: <strong className="text-emerald-900">{doc.values}</strong></p>}
+              </div>
+              <EditBtn onClick={() => setEdit({ type: 'direction' })} label="แก้ไขวิสัยทัศน์ / พันธกิจ / เป้าหมาย" />
             </div>
-            {(doc.goals ?? []).length > 0 && <>
-              <h2 className="mt-5 text-xs font-bold uppercase tracking-wider text-emerald-700">เป้าหมาย (Goals)</h2>
-              <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-gray-700">{doc.goals.map((g, i) => <li key={i}>{g}</li>)}</ol>
-            </>}
           </div>
-          <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm lg:col-span-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-700">พันธกิจ (Mission)</h2>
-            <ol className="mt-2 space-y-2.5">{doc.mission.map((m, i) => (
-              <li key={i} className="flex gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#083334] text-base font-black text-amber-300">{m.code}</span>
-                <span><span className="block font-bold text-emerald-900">{m.title}</span><span className="block text-sm text-gray-700">{m.detail}</span></span>
-              </li>))}</ol>
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">พันธกิจ · Mission</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              {doc.mission.map((m, i) => (
+                <div key={i} className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#083334] to-emerald-700 text-xl font-black text-amber-300">{m.code}</span>
+                  <p className="mt-3 font-bold leading-tight text-emerald-900">{m.title}</p>
+                  <p className="mt-1 text-sm text-gray-600">{m.detail}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+          {(doc.goals ?? []).length > 0 && (
+            <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">เป้าหมาย · Goals</p>
+              <ol className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
+                {doc.goals.map((g, i) => <li key={i} className="flex gap-3 text-sm text-gray-700"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800">{i + 1}</span><span className="pt-0.5">{g}</span></li>)}
+              </ol>
+            </div>
+          )}
+        </section>
+
+        {/* ภาพรวม 5 ยุทธศาสตร์ */}
+        <section>
+          <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-emerald-700">ยุทธศาสตร์ · Strategies</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {doc.strategies.map((s) => {
+              const t = themeOf(s.no), sum = sumOf(s.no), active = tab === s.no;
+              return (
+                <button key={s.no} type="button" onClick={() => setTab(active ? 'all' : s.no)} aria-pressed={active}
+                  className={`group flex flex-col overflow-hidden rounded-2xl border bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${active ? 'ring-2 ring-offset-2 ring-emerald-700' : ''} ${t.ring}`}>
+                  <div className={`bg-gradient-to-r ${t.grad} px-4 py-3 text-white`}>
+                    <p className="text-[11px] font-semibold opacity-80">ยุทธศาสตร์ที่ {s.no}</p>
+                    <p className="font-bold leading-tight">{s.name}</p>
+                  </div>
+                  <div className="flex flex-1 flex-col p-4">
+                    <p className="flex-1 text-sm font-semibold leading-snug text-gray-800">{s.nurseTitle}</p>
+                    <p className="mt-3 text-[11px] text-gray-500">{s.subs.length} กลยุทธ์ · {sum.kpis} ตัวชี้วัด</p>
+                    <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-gray-100" title={`ผ่าน ${sum.pass} · ไม่ผ่าน ${sum.fail} · ยังไม่มีผล ${sum.nodata} · ตัวชี้วัดใหม่ ${sum.fresh}`}>
+                      <span className="bg-emerald-500" style={{ width: `${(sum.pass / Math.max(sum.kpis, 1)) * 100}%` }} />
+                      <span className="bg-rose-400" style={{ width: `${(sum.fail / Math.max(sum.kpis, 1)) * 100}%` }} />
+                      <span className="bg-gray-300" style={{ width: `${(sum.nodata / Math.max(sum.kpis, 1)) * 100}%` }} />
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-gray-500"><span className="font-bold text-emerald-700">ผ่าน {sum.pass}</span> · <span className="font-semibold text-rose-600">ไม่ผ่าน {sum.fail}</span>{sum.fresh ? ` · ใหม่ ${sum.fresh}` : ''}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-gray-500">
+            <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-emerald-500" />ผ่านเป้า</span>
+            <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-rose-400" />ไม่ผ่าน</span>
+            <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-gray-300" />ยังไม่มีผล</span>
+            <span>· ผลล่าสุดจาก KPI ในระบบ · กดการ์ดเพื่อดูเฉพาะยุทธศาสตร์</span>
+            {tab !== 'all' && <button type="button" onClick={() => setTab('all')} className="font-semibold text-emerald-700 hover:underline">แสดงทุกยุทธศาสตร์</button>}
           </div>
         </section>
 
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-100 bg-white p-2 shadow-sm">
-          {([['all', 'ทุกยุทธศาสตร์'], ...doc.strategies.map((s) => [s.no, `ยุทธศาสตร์ที่ ${s.no}`])] as [number | 'all', string][]).map(([k, l]) => (
-            <button key={String(k)} type="button" onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 text-xs font-bold ${tab === k ? 'bg-emerald-800 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>{l}</button>
-          ))}
-        </div>
-
-        {shown.map((s) => (
-          <section key={s.no} className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-            <header className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-white ${COLORS[s.no] ?? 'bg-[#083334]'}`}>
-              <h2 className="font-bold">ยุทธศาสตร์ที่ {s.no} · {s.name}</h2>
-              {canEdit && <button type="button" onClick={() => setEdit({ type: 'strategy', no: s.no })} className="rounded-md bg-white/20 px-2 py-0.5 text-xs font-semibold hover:bg-white/30">แก้ไข</button>}
-            </header>
-            <dl className={`grid grid-cols-1 gap-px bg-gray-100 text-sm ${s.hospGoal || s.nurseGoal ? 'md:grid-cols-3' : ''}`}>
-              {s.hospGoal && <div className="bg-white p-4"><dt className="text-[11px] font-bold uppercase text-gray-500">เป้าหมายโรงพยาบาล</dt><dd className="mt-1 text-gray-700">{s.hospGoal}</dd></div>}
-              <div className="bg-emerald-50/50 p-4"><dt className="text-[11px] font-bold uppercase text-emerald-700">ประเด็นยุทธศาสตร์ฝ่ายการพยาบาล</dt><dd className="mt-1 font-bold text-gray-900">{s.nurseTitle}</dd></div>
-              {s.nurseGoal && <div className="bg-white p-4"><dt className="text-[11px] font-bold uppercase text-gray-500">เป้าประสงค์ฝ่ายการพยาบาล</dt><dd className="mt-1 text-gray-700">{s.nurseGoal}</dd></div>}
-            </dl>
-            <div className="divide-y divide-gray-100">
-              {s.subs.map((u) => (
-                <div key={u.code} className="grid grid-cols-1 gap-3 p-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,5fr)]">
-                  <div>
-                    <p className="text-sm font-bold text-gray-900"><span className="mr-1.5 rounded bg-[#083334] px-1.5 py-0.5 text-xs text-white">กลยุทธ์ {u.code}</span>{u.name}</p>
-                    {u.link && <p className="mt-1 text-[11px] text-gray-500">สอดคล้องกลยุทธ์ รพ.: {u.link}</p>}
-                    <EditBtn onClick={() => setEdit({ type: 'sub', no: s.no, code: u.code })} label="แก้ไขกลยุทธ์ / ตัวชี้วัด" />
-                  </div>
-                  <ul className="space-y-1.5">
-                    {!u.kpis.length && <li className="px-3 py-2 text-xs text-gray-400">ตัวชี้วัดของยุทธศาสตร์นี้อยู่ที่กลยุทธ์ {s.subs.find((x) => x.kpis.length)?.code ?? '—'}</li>}
-                    {u.kpis.map((k, i) => (
-                      <li key={i} className="flex flex-col gap-1 rounded-lg border border-gray-100 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
-                        <span className="text-gray-800">{k.name}</span>
-                        <span className="flex shrink-0 flex-wrap items-center gap-2 text-xs">
-                          <span className="whitespace-nowrap rounded bg-emerald-50 px-2 py-0.5 font-bold text-emerald-800">เป้า {k.target}</span>
-                          {k.kpiIds?.length ? results(k.kpiIds).map((r) => <span key={r.id} title={`KPI #${r.id} · ผลล่าสุด`} className={`whitespace-nowrap font-semibold ${r.tone}`}>{r.text}</span>)
-                            : <span className="whitespace-nowrap rounded bg-gray-100 px-2 py-0.5 text-gray-500">{edition === 'plan' ? 'ตัวชี้วัดใหม่' : 'ยังไม่มีข้อมูลในระบบ'}</span>}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+        {/* รายละเอียดแต่ละยุทธศาสตร์ */}
+        {shown.map((s) => {
+          const t = themeOf(s.no);
+          return (
+            <section key={s.no} id={`strategy-${s.no}`} className={`overflow-hidden rounded-3xl border bg-white shadow-sm ${t.ring}`}>
+              <header className={`flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r ${t.grad} px-6 py-4 text-white`}>
+                <div className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 text-2xl font-black">{s.no}</span>
+                  <div><p className="text-xs opacity-80">ยุทธศาสตร์ที่ {s.no}</p><h2 className="text-lg font-bold leading-tight">{s.name}</h2></div>
                 </div>
-              ))}
-              {canEdit && <div className="px-4 py-2"><EditBtn onClick={() => setEdit({ type: 'sub', no: s.no, code: null })} label="+ เพิ่มกลยุทธ์" /></div>}
-            </div>
-          </section>
-        ))}
+                <EditBtn light onClick={() => setEdit({ type: 'strategy', no: s.no })} />
+              </header>
+              <div className={`grid grid-cols-1 gap-3 p-4 ${s.hospGoal || s.nurseGoal ? 'md:grid-cols-3' : ''} ${t.soft}`}>
+                {s.hospGoal && <div className="rounded-2xl bg-white/80 p-4"><p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">🏥 เป้าหมายโรงพยาบาล</p><p className="mt-1 text-sm text-gray-700">{s.hospGoal}</p></div>}
+                <div className="rounded-2xl bg-white p-4 shadow-sm"><p className={`text-[11px] font-bold uppercase tracking-wide ${t.text}`}>🩺 ประเด็นยุทธศาสตร์ฝ่ายการพยาบาล</p><p className="mt-1 font-bold text-gray-900">{s.nurseTitle}</p></div>
+                {s.nurseGoal && <div className="rounded-2xl bg-white/80 p-4"><p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">🎯 เป้าประสงค์ฝ่ายการพยาบาล</p><p className="mt-1 text-sm text-gray-700">{s.nurseGoal}</p></div>}
+              </div>
+              <div className="space-y-4 p-4 sm:p-5">
+                {s.subs.map((u) => (
+                  <div key={u.code} className="overflow-hidden rounded-2xl border border-gray-100">
+                    <div className="flex flex-wrap items-start justify-between gap-2 bg-gray-50/80 px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="font-bold text-gray-900"><span className={`mr-2 rounded-md px-2 py-0.5 text-xs font-bold text-white ${t.dot}`}>กลยุทธ์ {u.code}</span>{u.name}</p>
+                        {u.link && <p className="mt-1 text-[11px] text-gray-500">สอดคล้องกลยุทธ์โรงพยาบาล: {u.link}</p>}
+                      </div>
+                      <EditBtn onClick={() => setEdit({ type: 'sub', no: s.no, code: u.code })} label="แก้ไข" />
+                    </div>
+                    {u.kpis.length ? (
+                      <table className="w-full text-sm">
+                        <thead className="hidden text-[11px] uppercase tracking-wide text-gray-400 sm:table-header-group"><tr><th className="px-4 py-2 text-left font-semibold">ตัวชี้วัด</th><th className="w-44 px-2 py-2 text-left font-semibold">เป้าหมาย</th><th className="w-44 px-2 py-2 text-left font-semibold">ผลล่าสุด</th><th className="w-28 px-4 py-2 text-right font-semibold">สถานะ</th></tr></thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {u.kpis.map((k, i) => {
+                            const r = rowOf(k);
+                            return (
+                              <tr key={i} className="flex flex-col gap-1 px-4 py-2.5 sm:table-row sm:p-0">
+                                <td className="text-gray-800 sm:px-4 sm:py-2.5">{k.name}</td>
+                                <td className="sm:px-2 sm:py-2.5"><span className="whitespace-nowrap rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800">{k.target}</span></td>
+                                <td className="text-xs sm:px-2 sm:py-2.5">{r.values.length ? <span className="whitespace-nowrap">{r.values.map((v, j) => <span key={j} className={`font-bold ${v.pass ? 'text-emerald-700' : 'text-rose-600'}`}>{j ? ' / ' : ''}{v.text}</span>)}<span className="ml-1 text-gray-400">ปีงบ {r.year}</span></span> : <span className="text-gray-300">—</span>}</td>
+                                <td className="sm:px-4 sm:py-2.5 sm:text-right"><span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS[r.status].cls}`}>{r.status === 'new' && edition !== 'plan' ? 'ยังไม่มีข้อมูลในระบบ' : STATUS[r.status].label}</span></td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    ) : <p className="px-4 py-3 text-xs text-gray-400">ตัวชี้วัดของยุทธศาสตร์นี้อยู่ที่กลยุทธ์ {s.subs.find((x) => x.kpis.length)?.code ?? '—'}</p>}
+                  </div>
+                ))}
+                {canEdit && <EditBtn onClick={() => setEdit({ type: 'sub', no: s.no, code: null })} label="+ เพิ่มกลยุทธ์" />}
+              </div>
+            </section>
+          );
+        })}
 
-        {(doc.principles.length > 0 || doc.considerations.length > 0 || canEdit) && <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {doc.principles.length > 0 && <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-            <h2 className="text-sm font-bold text-gray-900">หลักการจัดทำแผน</h2>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-700">{doc.principles.map((p, i) => <li key={i}>{p}</li>)}</ul>
-          </div>}
-          {(doc.considerations.length > 0 || canEdit) && <div className="rounded-2xl border border-amber-100 bg-amber-50/50 p-5 shadow-sm">
-            <div className="flex items-center justify-between"><h2 className="text-sm font-bold text-amber-900">ประเด็นที่ควรพิจารณาก่อนรับรองแผน</h2><EditBtn onClick={() => setEdit({ type: 'considerations' })} /></div>
-            <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-amber-950">{doc.considerations.map((p, i) => <li key={i}>{p}</li>)}</ol>
-          </div>}
-        </section>}
-        <p className="text-[11px] text-gray-500">ผลล่าสุดดึงจาก KPI ในระบบ (สีเขียว = ผ่านเป้า, สีแดง = ไม่ผ่าน) · นิยามและสูตรของตัวชี้วัดดูได้ที่ <Link href="/dashboard/nso-strategy/kpi" className="font-semibold text-emerald-700 hover:underline">KPI Dictionary</Link></p>
+        {(doc.principles.length > 0 || doc.considerations.length > 0 || canEdit) && (
+          <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {doc.principles.length > 0 && (
+              <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                <h2 className="text-sm font-bold text-gray-900">📐 หลักการจัดทำแผน</h2>
+                <ul className="mt-3 space-y-2 text-sm text-gray-700">{doc.principles.map((p, i) => <li key={i} className="flex gap-2"><span className="text-emerald-600">✓</span><span>{p}</span></li>)}</ul>
+              </div>
+            )}
+            {(doc.considerations.length > 0 || canEdit) && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5 shadow-sm">
+                <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-bold text-amber-900">⚠️ ประเด็นที่ควรพิจารณาก่อนรับรองแผน</h2><EditBtn onClick={() => setEdit({ type: 'considerations' })} /></div>
+                <ol className="mt-3 space-y-2 text-sm text-amber-950">{doc.considerations.map((p, i) => <li key={i} className="flex gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-200 text-[11px] font-bold">{i + 1}</span><span>{p}</span></li>)}</ol>
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
       {edit && createPortal(<Editor edit={edit} doc={doc} saving={saving} error={error} onClose={() => { setEdit(null); setError(''); }} onSave={async (next) => { if (await persist(next)) setEdit(null); }} />, document.body)}

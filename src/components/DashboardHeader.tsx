@@ -1,6 +1,7 @@
  'use client';
 
 import Link from 'next/link';
+import { NSO_MENU } from '@/lib/nsoMenu';
 import MemberApprovalLink from '@/components/MemberApprovalLink';
 import LogoutButton from '@/components/LogoutButton';
 import { usePathname, useRouter } from 'next/navigation';
@@ -114,15 +115,7 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
 
   // Dashboard ส่วนแสดงผล; NSO ส่วนจัดทำแผน; ระบบงานใช้เส้นทางเดิม
   const dashboardItems: NavItem[] = nursingDashboardSubMenus.map(m => ({label: m.label, href: m.path, desc: m.desc}));
-  const nsoItems: NavItem[] = [
-    {label:'ภาพรวมบริหารยุทธศาสตร์', href:'/dashboard/nso-strategy'},
-    {label:'วิเคราะห์ SWOT / TOWS', href:'/dashboard/nso-strategy/swot'},
-    {label:'แผนยุทธศาสตร์ 5 ด้าน', href:'/dashboard/nso-strategy/plan'},
-    {label:'Strategy Map', href:'/dashboard/nso-strategy/strategy-map'},
-    {label:'KPI Dictionary', href:'/dashboard/nso-strategy/kpi'},
-    {label:'Action Plan', href:'/dashboard/nso-strategy/action-plan'},
-    {label:'บันทึกและรับรองผล KPI', href:'/dashboard/nso-strategy/monitoring'},
-  ];
+  const nsoItems: NavItem[] = NSO_MENU.map(m => ({label: m.label, href: m.href, desc: m.desc}));
   const sections: NavSection[] = [
     {title:'หน่วยงานภายใน', items: Object.entries(nursingGroups).flatMap(([g, items]) => [{label:`กลุ่ม: ${g}`}, ...items])},
     {title:'16 กลุ่มงาน', items: nursingBranches.map(b => ({label:b.name, href:b.path}))},

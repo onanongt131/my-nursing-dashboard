@@ -88,7 +88,7 @@ export default function StrategyMapPage() {
     }
     setPaths(out);
   }, [links, nodes]);
-  useLayoutEffect(() => { measure(); }, [measure]);
+  useLayoutEffect(() => { measure(); }, [measure, selected]);
   useEffect(() => {
     const board = boardRef.current; if (!board) return;
     const ro = new ResizeObserver(() => measure()); ro.observe(board);
@@ -107,7 +107,6 @@ export default function StrategyMapPage() {
   };
 
   if (!plan || !map) return <div className="p-8 text-center text-sm text-gray-400">{error || 'กำลังโหลด…'}</div>;
-  const sel = nodes.find((n) => n.code === selected) ?? null;
   const setRef = (code: string) => (el: HTMLElement | null) => { if (el) nodeRefs.current.set(code, el); else nodeRefs.current.delete(code); };
   const dim = (code: string) => related && !related.has(code);
   const canEdit = meta.canEdit && meta.ready;
@@ -123,13 +122,19 @@ export default function StrategyMapPage() {
           </div>
           <h1 className="mt-3 text-2xl font-black tracking-tight sm:text-4xl">Strategy Map</h1>
           <p className="mt-1 max-w-3xl text-sm text-emerald-100/80">แผนที่ยุทธศาสตร์แบบ Balanced Scorecard — กลยุทธ์ 4 มุมมอง เชื่อมกันด้วยความเป็นเหตุและผล จากการพัฒนาบุคลากรและระบบ (ล่าง) สู่ผลลัพธ์องค์กรและวิสัยทัศน์ (บน)</p>
-          <p className="mt-3 text-[11px] text-emerald-200/60">กดกล่องกลยุทธ์เพื่อดูเส้นทางเหตุ–ผลและตัวชี้วัด · {meta.source === 'seed' ? 'การจัดมุมมองและเส้นเชื่อมเป็นร่างตั้งต้น' : 'ปรับแผนผังแล้ว'}</p>
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            {plan.strategies.map((s) => <span key={s.no} className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-emerald-50"><span className={`h-2.5 w-2.5 rounded-sm ${TONE[s.no]?.chip ?? 'bg-gray-400'}`} />{s.no} {s.name}</span>)}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-200/70">
+            <span>ลูกศร = ความเป็นเหตุและผล (สีตามยุทธศาสตร์ของต้นเหตุ) · ✓ ผ่านเป้า ✗ ไม่ผ่าน (ผลล่าสุดจาก KPI ในระบบ) · กดกล่องกลยุทธ์เพื่อดูรายละเอียด · {meta.source === 'seed' ? 'การจัดมุมมองและเส้นเชื่อมเป็นร่างตั้งต้น' : 'ปรับแผนผังแล้ว'}</span>
+            <Link href="/dashboard/nso-strategy/plan" className="font-semibold text-amber-300 hover:underline">ดูแผนยุทธศาสตร์ฉบับเต็ม →</Link>
+          </div>
         </header>
 
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {meta.canEdit && !meta.ready && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">ยังไม่มีตารางเอกสาร — รันไฟล์ <code className="font-mono">supabase/nso_documents.sql</code> แล้วรีเฟรช จึงจะแก้ไขแผนผังได้</p>}
 
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div>
           <div ref={boardRef} className="relative space-y-3 overflow-hidden rounded-3xl border border-gray-100 bg-white p-3 shadow-sm sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
             {/* เส้นเหตุ–ผล */}
             <svg aria-hidden className="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible">
@@ -143,7 +148,7 @@ export default function StrategyMapPage() {
 
             {/* วิสัยทัศน์ */}
             <div className="relative z-10 flex justify-center pb-2">
-              <div ref={setRef(VISION)} className={`max-w-xl rounded-2xl bg-gradient-to-r from-[#083334] to-emerald-800 px-6 py-3 text-center text-white shadow-md transition ${dim(VISION) ? 'opacity-30' : ''}`}>
+              <div ref={setRef(VISION)} className={`max-w-3xl rounded-2xl bg-gradient-to-r from-[#083334] to-emerald-800 px-6 py-3 text-center text-white shadow-md transition ${dim(VISION) ? 'opacity-30' : ''}`}>
                 <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-amber-300">วิสัยทัศน์</p>
                 <p className="whitespace-pre-line text-sm font-bold leading-snug sm:text-base">{plan.vision}</p>
               </div>
@@ -152,18 +157,19 @@ export default function StrategyMapPage() {
             {PERSPECTIVES.map((p) => {
               const list = nodes.filter((n) => n.perspective === p.key);
               return (
-                <section key={p.key} className={`relative grid grid-cols-1 gap-3 rounded-2xl border p-3 md:grid-cols-[150px_minmax(0,1fr)] ${BAND[p.key]}`}>
+                <section key={p.key} className={`relative grid grid-cols-1 gap-3 rounded-2xl border p-3 md:grid-cols-[140px_minmax(0,1fr)] ${BAND[p.key]}`}>
                   <div className="relative z-10">
                     <p className="text-sm font-black text-gray-900">{p.title}</p>
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">{p.en}</p>
                     <p className="mt-1 hidden text-[11px] text-gray-500 md:block">{p.question}</p>
                   </div>
-                  <div className="flex flex-wrap items-stretch justify-center gap-3 py-2">
+                  <div className="flex flex-wrap items-start justify-center gap-3 py-2">
                     {list.length ? list.map((n) => {
                       const pass = n.kpis.filter((x) => x.status === 'pass').length, fail = n.kpis.filter((x) => x.status === 'fail').length;
                       return (
-                        <button key={n.code} ref={setRef(n.code)} type="button" onClick={() => setSelected(selected === n.code ? null : n.code)} aria-pressed={selected === n.code}
-                          className={`relative z-10 w-52 rounded-xl border border-gray-200 border-l-4 bg-white p-3 text-left shadow-sm transition hover:shadow-md ${TONE[n.strategy]?.border ?? ''} ${selected === n.code ? 'ring-2 ring-emerald-700 ring-offset-1' : ''} ${dim(n.code) ? 'opacity-25' : ''}`}>
+                        <React.Fragment key={n.code}>
+                        <button ref={setRef(n.code)} type="button" onClick={() => setSelected(selected === n.code ? null : n.code)} aria-pressed={selected === n.code}
+                          className={`relative z-10 min-h-[118px] w-full rounded-xl sm:w-64 border border-gray-200 border-l-4 bg-white p-3 text-left shadow-sm transition hover:shadow-md ${TONE[n.strategy]?.border ?? ''} ${selected === n.code ? 'ring-2 ring-emerald-700 ring-offset-1' : ''} ${dim(n.code) ? 'opacity-25' : ''}`}>
                           <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${TONE[n.strategy]?.chip ?? 'bg-gray-500'}`}>กลยุทธ์ {n.code}</span>
                           <p className="mt-1.5 line-clamp-3 text-xs font-semibold leading-snug text-gray-800">{n.name}</p>
                           <p className="mt-2 flex items-center gap-1.5 text-[10px] text-gray-500">
@@ -172,6 +178,8 @@ export default function StrategyMapPage() {
                             {fail > 0 && <span className="rounded bg-rose-100 px-1 font-bold text-rose-700">✗{fail}</span>}
                           </p>
                         </button>
+                        {selected === n.code && <Detail node={n} links={links} onSelect={setSelected} />}
+                        </React.Fragment>
                       );
                     }) : <p className="self-center text-xs text-gray-400">ยังไม่มีกลยุทธ์ในมุมมองนี้</p>}
                   </div>
@@ -180,46 +188,35 @@ export default function StrategyMapPage() {
             })}
           </div>
 
-          {/* รายละเอียดกลยุทธ์ที่เลือก */}
-          <aside className="space-y-4 xl:sticky xl:top-4 xl:self-start">
-            {sel ? (
-              <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-                <div className={`px-4 py-3 text-white ${TONE[sel.strategy]?.chip ?? 'bg-gray-600'}`}>
-                  <p className="text-[11px] opacity-90">ยุทธศาสตร์ที่ {sel.strategy} · {sel.strategyName}</p>
-                  <p className="font-bold leading-snug">กลยุทธ์ {sel.code} {sel.name}</p>
-                </div>
-                <div className="space-y-3 p-4 text-sm">
-                  <p className="text-xs text-gray-500">มุมมอง: <strong className="text-gray-800">{PERSPECTIVES.find((p) => p.key === sel.perspective)?.title}</strong></p>
-                  <div>
-                    <p className="text-xs font-bold text-gray-600">ตัวชี้วัด</p>
-                    <ul className="mt-1 space-y-1.5">{sel.kpis.map((x, i) => (
-                      <li key={i} className="rounded-lg border border-gray-100 px-2.5 py-1.5 text-xs">
-                        <p className="text-gray-800">{x.k.name}</p>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-2"><span className="rounded bg-emerald-50 px-1.5 font-bold text-emerald-800">เป้า {x.k.target}</span>
-                          <span className={x.status === 'pass' ? 'font-bold text-emerald-700' : x.status === 'fail' ? 'font-bold text-rose-600' : 'text-gray-400'}>{x.status === 'new' ? 'ตัวชี้วัดใหม่' : x.status === 'nodata' ? 'ยังไม่มีผล' : x.text}</span></p>
-                      </li>))}</ul>
-                  </div>
-                  {[['ได้รับผลจาก (ต้นเหตุ)', links.filter((l) => l[1] === sel.code).map((l) => l[0])], ['ส่งผลต่อ', links.filter((l) => l[0] === sel.code).map((l) => l[1])]].map(([label, list]) => (
-                    <div key={label as string}>
-                      <p className="text-xs font-bold text-gray-600">{label}</p>
-                      <div className="mt-1 flex flex-wrap gap-1.5">{(list as string[]).length ? (list as string[]).map((c) => <button key={c} type="button" onClick={() => c !== VISION && setSelected(c)} className="rounded-md border border-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">{c === VISION ? 'วิสัยทัศน์' : `กลยุทธ์ ${c}`}</button>) : <span className="text-xs text-gray-400">—</span>}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-5 text-sm text-gray-500">กดที่กล่องกลยุทธ์ในแผนผังเพื่อดูตัวชี้วัด ผลล่าสุด และกลยุทธ์ที่เป็นต้นเหตุ/ได้รับผล</div>
-            )}
-            <div className="rounded-2xl border border-gray-100 bg-white p-4 text-xs text-gray-600 shadow-sm">
-              <p className="font-bold text-gray-800">ยุทธศาสตร์</p>
-              <ul className="mt-2 space-y-1.5">{plan.strategies.map((s) => <li key={s.no} className="flex items-center gap-2"><span className={`h-3 w-3 shrink-0 rounded ${TONE[s.no]?.chip ?? 'bg-gray-400'}`} />{s.no} {s.name}</li>)}</ul>
-              <p className="mt-3 text-gray-500">ลูกศร = ความเป็นเหตุและผล (สีตามยุทธศาสตร์ของต้นเหตุ) · ✓ ผ่านเป้า ✗ ไม่ผ่าน (ผลล่าสุดจาก KPI ในระบบ)</p>
-              <Link href="/dashboard/nso-strategy/plan" className="mt-3 inline-block font-semibold text-emerald-700 hover:underline">ดูแผนยุทธศาสตร์ฉบับเต็ม →</Link>
-            </div>
-          </aside>
         </div>
       </div>
       {editing && createPortal(<MapEditor nodes={nodes} map={map} saving={saving} error={error} onClose={() => { setEditing(false); setError(''); }} onSave={save} />, document.body)}
+    </div>
+  );
+}
+
+/** รายละเอียดกลยุทธ์ที่เลือก แสดงข้างกล่องในชั้นเดียวกัน */
+function Detail({ node: sel, links, onSelect }: { node: Node; links: [string, string][]; onSelect: (c: string | null) => void }) {
+  return (
+    <div className="relative z-10 w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg sm:w-[380px]">
+      <div className={`flex items-start justify-between gap-2 px-4 py-2.5 text-white ${TONE[sel.strategy]?.chip ?? 'bg-gray-600'}`}>
+        <div><p className="text-[11px] opacity-90">ยุทธศาสตร์ที่ {sel.strategy} · {sel.strategyName}</p><p className="text-sm font-bold leading-snug">กลยุทธ์ {sel.code} {sel.name}</p></div>
+        <button type="button" aria-label="ปิดรายละเอียด" onClick={() => onSelect(null)} className="rounded-full px-1.5 text-lg leading-none hover:bg-white/20">×</button>
+      </div>
+      <div className="space-y-3 p-3 text-sm">
+        <ul className="space-y-1.5">{sel.kpis.map((x, i) => (
+          <li key={i} className="rounded-lg border border-gray-100 px-2.5 py-1.5 text-xs">
+            <p className="text-gray-800">{x.k.name}</p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-2"><span className="rounded bg-emerald-50 px-1.5 font-bold text-emerald-800">เป้า {x.k.target}</span>
+              <span className={x.status === 'pass' ? 'font-bold text-emerald-700' : x.status === 'fail' ? 'font-bold text-rose-600' : 'text-gray-400'}>{x.status === 'new' ? 'ตัวชี้วัดใหม่' : x.status === 'nodata' ? 'ยังไม่มีผล' : x.text}</span></p>
+          </li>))}</ul>
+        {([['ได้รับผลจาก', links.filter((l) => l[1] === sel.code).map((l) => l[0])], ['ส่งผลต่อ', links.filter((l) => l[0] === sel.code).map((l) => l[1])]] as [string, string[]][]).map(([label, list]) => (
+          <div key={label} className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="font-bold text-gray-600">{label}:</span>
+            {list.length ? list.map((c) => <button key={c} type="button" onClick={() => c !== VISION && onSelect(c)} className="rounded-md border border-gray-200 px-2 py-0.5 font-semibold text-gray-700 hover:bg-gray-50">{c === VISION ? 'วิสัยทัศน์' : `กลยุทธ์ ${c}`}</button>) : <span className="text-gray-400">—</span>}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

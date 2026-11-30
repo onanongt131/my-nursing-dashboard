@@ -78,8 +78,8 @@ export default function DialysisMonthlyStats({ departmentId, entryRequest = 0 }:
     {notice && <p role="status" className="text-emerald-700">{notice}</p>}
     {!data && !error && <p role="status">กำลังโหลดข้อมูล…</p>}
     {data && <><p className="text-sm">NP เดือนนี้ (วันราชการ {workdayRows.filter(row => row.staff > 0).length}/{data.workdays?.length ?? data.dates.length} วันที่บันทึก) {npBadge(totals.staff ? totals.hours / (totals.staff * 7) * 100 : null)} <span className="text-slate-500">· แถวสีเทา = วันหยุด ไม่นำมาคิด NP{data.canEditExisting ? ' · ✏️ แก้ไขข้อมูลที่บันทึกแล้ว' : ''}</span></p>
-      <div className="overflow-x-auto rounded-xl border border-teal-100"><table className="w-full min-w-[960px] table-fixed border-collapse text-sm">
-        <colgroup><col className="w-[140px]"/><col className="w-[92px]"/>{WORKLOAD.map(key => <col key={key}/>)}<col className="w-[92px]"/><col className="w-[84px]"/><col className="w-[84px]"/>{data.editable && <col className="w-[56px]"/>}</colgroup>
+      <div className="max-w-full overflow-x-auto"><div className="mx-auto w-fit overflow-hidden rounded-xl border border-teal-100"><table className={"table-fixed border-collapse text-sm " + (data.editable ? "w-[920px]" : "w-[864px]")}>
+        <colgroup><col className="w-[160px]"/><col className="w-[84px]"/>{WORKLOAD.map(key => <col key={key} className="w-[72px]"/>)}<col className="w-[84px]"/><col className="w-[80px]"/><col className="w-[96px]"/>{data.editable && <col className="w-[56px]"/>}</colgroup>
         <thead className="text-xs">
           <tr className="bg-teal-800 text-white">
             <th rowSpan={2} className="px-3 py-2 text-left font-semibold">วันที่</th>
@@ -90,7 +90,7 @@ export default function DialysisMonthlyStats({ departmentId, entryRequest = 0 }:
             <th rowSpan={2} className="bg-teal-900 px-2 py-2 font-semibold">NP (%)</th>
             {data.editable && <th rowSpan={2} className="px-2 py-2 font-semibold">แก้ไข</th>}
           </tr>
-          <tr className="bg-teal-700 text-teal-50">{WORKLOAD.map(key => <th key={key} className="px-2 py-1.5 font-medium">{LABEL[key]}</th>)}</tr>
+          <tr className="bg-teal-700 text-teal-50">{WORKLOAD.map(key => <th key={key} className="px-1 py-1.5 font-medium leading-tight">{key === 'consults' ? 'ให้คำปรึกษา' : LABEL[key]}</th>)}</tr>
         </thead>
         <tbody>{data.dates.map((date, index) => {
           const row = data.rows.find(item => item.date === date);
@@ -99,7 +99,7 @@ export default function DialysisMonthlyStats({ departmentId, entryRequest = 0 }:
           const cell = (value: number | undefined) => value === undefined ? <span className="text-slate-300">—</span> : value === 0 ? <span className="text-slate-300">0</span> : value;
           return <tr key={date} className={'border-b border-slate-100 text-center tabular-nums ' + (off ? 'bg-slate-100/70 text-slate-500' : index % 2 ? 'bg-teal-50/30' : 'bg-white') + ' hover:bg-amber-50/60'}>
             <th scope="row" className="px-3 py-1.5 text-left font-semibold">
-              <span className="flex items-center gap-2"><span className={'inline-flex h-6 w-12 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ' + (off ? 'bg-slate-200 text-slate-500' : 'bg-teal-100 text-teal-800')}>{weekday(date)}</span><span className={off ? '' : 'text-slate-800'}>{date.slice(8)}/{date.slice(5, 7)}</span></span>
+              <span className="flex items-center gap-2"><span className={'inline-flex h-6 w-12 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ' + (off ? 'bg-slate-200 text-slate-500' : 'bg-teal-100 text-teal-800')}>{weekday(date)}</span><span className={off ? '' : 'text-slate-800'}>{date.slice(8)}/{date.slice(5, 7)}/{String(Number(date.slice(0, 4)) + 543).slice(-2)}</span></span>
               {off && !/^วัน(เสาร์|อาทิตย์)$/.test(off) && <span className="mt-0.5 block truncate text-[10px] font-normal text-rose-500" title={off}>{off}</span>}
             </th>
             <td className="px-2 py-1.5 font-semibold text-slate-800">{cell(row?.patients)}</td>
@@ -125,7 +125,7 @@ export default function DialysisMonthlyStats({ departmentId, entryRequest = 0 }:
             {data.editable && <td/>}
           </tr>
         </tfoot>
-      </table></div>
+      </table></div></div>
       <p className="flex flex-wrap gap-3 text-[11px] text-slate-500"><span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500"/>NP 90–110%</span><span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-amber-400"/>ต่ำกว่า 90%</span><span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-rose-500"/>สูงกว่า 110%</span><span>· NP รวมทั้งเดือนคิดเฉพาะวันราชการ</span></p></>}
     {data && entryDate && createPortal(
       <EntryDialog url={url} data={data} date={entryDate} onClose={() => setEntryDate(null)}

@@ -1,4 +1,4 @@
-import { canCreate, canRead, currentUser, db, fail, isRecord, unexpected, validDate, validDept } from '@/lib/audits/chartServer';
+import { canApprove, canCreate, canRead, currentUser, db, fail, isRecord, unexpected, validDate, validDept } from '@/lib/audits/chartServer';
 import { isDialysisDepartment } from '@/lib/dialysisServer';
 import { dialysisFields } from '@/lib/dialysisStats';
 import { InputError, monthScope } from '@/lib/unitRecords/validation';
@@ -39,6 +39,10 @@ async function handle(request: Request, write: boolean) {
         if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 1000000) return fail('กรุณากรอก ' + label + ' เป็นจำนวนเต็มตั้งแต่ 0');
         values[key] = value;
       }
+      // ข้อมูลที่บันทึกแล้ว แก้ไขได้เฉพาะหัวหน้าหน่วยงาน (และหัวหน้าพยาบาล/admin)
+      const { data: existing, error: findError } = await client.from('dialysis_daily_stats').select('date').eq('department_id', id).eq('date', String(body.date)).maybeSingle();
+      if (findError) throw findError;
+      if (existing && !canApprove(user, id)) return fail('วันที่ ' + body.date + ' บันทึกแล้ว แก้ไขได้เฉพาะหัวหน้าหน่วยงาน', 403);
       const { error } = await client.from('dialysis_daily_stats').upsert(values, { onConflict: 'department_id,date' });
       if (error) throw error;
       return Response.json({ saved: true });
@@ -46,7 +50,7 @@ async function handle(request: Request, write: boolean) {
     const { data, error } = await client.from('dialysis_daily_stats').select('*').eq('department_id', id)
       .gte('date', scope.start).lt('date', scope.end);
     if (error) throw error;
-    return Response.json({ dates, workdays, offDays, rows: data.filter(row => dates.includes(row.date)), editable: canCreate(user, id) });
+    return Response.json({ dates, workdays, offDays, rows: data.filter(row => dates.includes(row.date)), editable: canCreate(user, id), canEditExisting: canApprove(user, id) });
   } catch (error) {
     return error instanceof InputError ? fail(error.message) : unexpected(error);
   }

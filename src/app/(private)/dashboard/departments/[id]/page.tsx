@@ -66,6 +66,7 @@ export default function SingleDepartmentPage() {
 
   // เพิ่ม State สำหรับจัดการสลับ Tab (ระหว่าง KPI เดิม กับ สถิติหอผู้ป่วย)
   const [activeTab, setActiveTab] = useState<'dashboard' | 'kpi' | 'daily_stats' | 'p4p' | 'submitted'>('dashboard');
+  const [dialysisEntry, setDialysisEntry] = useState(0); // เปิดหน้าต่างบันทึกสถิติไตเทียมรายวัน
 
   const [userRole, setUserRole] = useState<string>('staff');
   const [canApprove, setCanApprove] = useState<boolean>(false);
@@ -466,7 +467,7 @@ export default function SingleDepartmentPage() {
             <span>พลัดตกหกล้ม</span>
           </button>
           {isDialysis(departmentData.Department)&&(<button type="button"
-            onClick={() => { setActiveTab('daily_stats'); requestAnimationFrame(() => document.getElementById('department-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}
+            onClick={() => { setActiveTab('daily_stats'); setDialysisEntry(n => n + 1); }}
             className="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer bg-teal-500 text-white hover:bg-teal-400"
           >
             <PlusCircleIcon className="w-4 h-4" />
@@ -537,7 +538,7 @@ export default function SingleDepartmentPage() {
       ) : activeTab === 'p4p' ? (
         <DepartmentP4P key={deptId} departments={[{id:Number(deptId),name:String(departmentData.Department||departmentData.name||deptId)}]} defaultDepartment={Number(deptId)} />
       ) : activeTab === 'daily_stats' ? (
-        isDialysis(departmentData.Department) ? <DialysisMonthlyStats key={deptId} departmentId={deptId} /> : <DepartmentDailyStatsTab departmentId={deptId} />
+        isDialysis(departmentData.Department) ? <DialysisMonthlyStats key={deptId} departmentId={deptId} entryRequest={dialysisEntry} /> : <DepartmentDailyStatsTab departmentId={deptId} />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-12 space-y-6 print-report-container">

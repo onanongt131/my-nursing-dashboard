@@ -9,6 +9,15 @@ type Month = { dates: string[]; workdays?: string[]; offDays?: Record<string, st
 type Draft = Partial<Record<keyof DialysisCounts, string>>;
 const format = (value: number | null, decimals: number) => value === null ? '—' : value.toFixed(decimals);
 const bangkokToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+const WORKLOAD = ['hd', 'dlc', 'perm_cath', 'opd', 'consults'] as const;
+const LABEL = Object.fromEntries(dialysisFields) as Record<keyof DialysisCounts, string>;
+const weekday = (date: string) => new Date(date + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'short' });
+/** NP: 90–110 = เหมาะสม (เขียว) · ต่ำกว่า = เหลือง · สูงกว่า = แดง */
+function npBadge(np: number | null) {
+  if (np === null) return <span className="text-slate-300">—</span>;
+  const cls = np > 110 ? 'bg-rose-100 text-rose-700' : np < 90 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800';
+  return <span className={'inline-block min-w-[52px] rounded-full px-2 py-0.5 text-xs font-bold ' + cls}>{np.toFixed(1)}</span>;
+}
 const thDay = (date: string) => new Date(date + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' });
 
 /**
@@ -52,6 +61,9 @@ export default function DialysisMonthlyStats({ departmentId, entryRequest = 0 }:
   const totals = workdayRows.filter(row => row.staff > 0).reduce((sum, row) => ({
     hours: sum.hours + dialysisMetrics(row).hours, staff: sum.staff + row.staff,
   }), { hours: 0, staff: 0 });
+  const sum = (key: keyof DialysisCounts) => data?.rows.length ? data.rows.reduce((t, row) => t + (Number(row[key]) || 0), 0) : '—';
+  const monthPatients = data?.rows.reduce((t, row) => t + row.patients, 0) ?? 0;
+  const monthNhppd = monthPatients ? (data?.rows.reduce((t, row) => t + dialysisMetrics(row).hours, 0) ?? 0) / monthPatients : null;
   const nextOpen = data?.dates.find(date => date <= bangkokToday() && !data.rows.some(row => row.date === date)) ?? data?.dates[0];
 
   return <section className="space-y-3 rounded-xl border bg-white p-4">
@@ -65,26 +77,56 @@ export default function DialysisMonthlyStats({ departmentId, entryRequest = 0 }:
     {error && <p role="alert" className="text-red-700">{error}</p>}
     {notice && <p role="status" className="text-emerald-700">{notice}</p>}
     {!data && !error && <p role="status">กำลังโหลดข้อมูล…</p>}
-    {data && <><p className="text-sm">NP เดือนนี้ (วันราชการ {workdayRows.filter(row => row.staff > 0).length}/{data.workdays?.length ?? data.dates.length} วันที่บันทึก) <strong>{format(totals.staff ? totals.hours / (totals.staff * 7) * 100 : null, 1)}%</strong> <span className="text-slate-500">· แถวสีเทา = วันหยุด ไม่นำมาคิด NP{data.canEditExisting ? ' · ✏️ แก้ไขข้อมูลที่บันทึกแล้ว' : ''}</span></p>
-      <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-sm">
-        <thead><tr className="bg-slate-100"><th className="p-1.5 text-left">วันที่</th>{dialysisFields.map(([key, label]) => <th key={key} className="p-1.5">{label}</th>)}<th>NHPPD</th><th>NP (%)</th>{data.editable && <th className="w-16">แก้ไข</th>}</tr></thead>
-        <tbody>{data.dates.map(date => {
+    {data && <><p className="text-sm">NP เดือนนี้ (วันราชการ {workdayRows.filter(row => row.staff > 0).length}/{data.workdays?.length ?? data.dates.length} วันที่บันทึก) {npBadge(totals.staff ? totals.hours / (totals.staff * 7) * 100 : null)} <span className="text-slate-500">· แถวสีเทา = วันหยุด ไม่นำมาคิด NP{data.canEditExisting ? ' · ✏️ แก้ไขข้อมูลที่บันทึกแล้ว' : ''}</span></p>
+      <div className="overflow-x-auto rounded-xl border border-teal-100"><table className="w-full min-w-[960px] table-fixed border-collapse text-sm">
+        <colgroup><col className="w-[140px]"/><col className="w-[92px]"/>{WORKLOAD.map(key => <col key={key}/>)}<col className="w-[92px]"/><col className="w-[84px]"/><col className="w-[84px]"/>{data.editable && <col className="w-[56px]"/>}</colgroup>
+        <thead className="text-xs">
+          <tr className="bg-teal-800 text-white">
+            <th rowSpan={2} className="px-3 py-2 text-left font-semibold">วันที่</th>
+            <th rowSpan={2} className="px-2 py-2 font-semibold">ผู้ป่วย<br/>เวรเช้า</th>
+            <th colSpan={WORKLOAD.length} className="border-x border-teal-700 px-2 py-1.5 font-semibold">ภาระงาน (ราย / ครั้ง)</th>
+            <th rowSpan={2} className="px-2 py-2 font-semibold">อัตรากำลัง<br/>(คน)</th>
+            <th rowSpan={2} className="bg-teal-900 px-2 py-2 font-semibold">NHPPD</th>
+            <th rowSpan={2} className="bg-teal-900 px-2 py-2 font-semibold">NP (%)</th>
+            {data.editable && <th rowSpan={2} className="px-2 py-2 font-semibold">แก้ไข</th>}
+          </tr>
+          <tr className="bg-teal-700 text-teal-50">{WORKLOAD.map(key => <th key={key} className="px-2 py-1.5 font-medium">{LABEL[key]}</th>)}</tr>
+        </thead>
+        <tbody>{data.dates.map((date, index) => {
           const row = data.rows.find(item => item.date === date);
           const metrics = row ? dialysisMetrics(row) : null;
           const off = data.offDays?.[date];
-          return <tr key={date} className={'border-b text-center' + (off ? ' bg-slate-100/80 text-slate-500' : '')}>
-            <th scope="row" className="whitespace-nowrap p-1.5 text-left">{date}{off && <span className="ml-1 block text-[10px] font-normal text-slate-500">{off}</span>}</th>
-            {dialysisFields.map(([key]) => <td key={key} className="p-1.5 tabular-nums">{row ? row[key] : <span className="text-slate-300">—</span>}</td>)}
-            <td className="tabular-nums">{format(metrics?.nhppd ?? null, 2)}</td>
-            <td className="tabular-nums">{off ? <span className="text-[11px]">ไม่คิด</span> : format(metrics?.np ?? null, 1)}</td>
-            {data.editable && <td>{row
-              ? (data.canEditExisting && <button type="button" aria-label={'แก้ไขข้อมูล ' + date} title="แก้ไข" onClick={() => setEntryDate(date)} className="rounded-md p-1.5 text-teal-700 hover:bg-teal-50">
+          const cell = (value: number | undefined) => value === undefined ? <span className="text-slate-300">—</span> : value === 0 ? <span className="text-slate-300">0</span> : value;
+          return <tr key={date} className={'border-b border-slate-100 text-center tabular-nums ' + (off ? 'bg-slate-100/70 text-slate-500' : index % 2 ? 'bg-teal-50/30' : 'bg-white') + ' hover:bg-amber-50/60'}>
+            <th scope="row" className="px-3 py-1.5 text-left font-semibold">
+              <span className="flex items-center gap-2"><span className={'inline-flex h-6 w-12 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ' + (off ? 'bg-slate-200 text-slate-500' : 'bg-teal-100 text-teal-800')}>{weekday(date)}</span><span className={off ? '' : 'text-slate-800'}>{date.slice(8)}/{date.slice(5, 7)}</span></span>
+              {off && !/^วัน(เสาร์|อาทิตย์)$/.test(off) && <span className="mt-0.5 block truncate text-[10px] font-normal text-rose-500" title={off}>{off}</span>}
+            </th>
+            <td className="px-2 py-1.5 font-semibold text-slate-800">{cell(row?.patients)}</td>
+            {WORKLOAD.map(key => <td key={key} className="px-2 py-1.5">{cell(row?.[key])}</td>)}
+            <td className="px-2 py-1.5">{cell(row?.staff)}</td>
+            <td className="bg-teal-50/60 px-2 py-1.5 font-medium text-teal-900">{format(metrics?.nhppd ?? null, 2)}</td>
+            <td className="bg-teal-50/60 px-2 py-1.5">{off ? <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] text-slate-500">ไม่คิด</span> : npBadge(metrics?.np ?? null)}</td>
+            {data.editable && <td className="px-1 py-1">{row
+              ? (data.canEditExisting && <button type="button" aria-label={'แก้ไขข้อมูล ' + date} title="แก้ไข" onClick={() => setEntryDate(date)} className="rounded-md p-1.5 text-teal-700 hover:bg-teal-100">
                   <svg aria-hidden viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4"><path d="M13.586 3.586a2 2 0 1 1 2.828 2.828l-.793.793-2.828-2.828.793-.793ZM11.379 5.793 3 14.172V17h2.828l8.38-8.379-2.83-2.828Z"/></svg>
                 </button>)
-              : <button type="button" aria-label={'บันทึก ' + date} title="บันทึก" onClick={() => setEntryDate(date)} className="rounded-md px-1.5 text-lg leading-none text-teal-600 hover:bg-teal-50">+</button>}</td>}
+              : <button type="button" aria-label={'บันทึก ' + date} title="บันทึก" onClick={() => setEntryDate(date)} className="rounded-md px-2 text-lg leading-none text-teal-600 hover:bg-teal-100">+</button>}</td>}
           </tr>;
         })}</tbody>
-      </table></div></>}
+        <tfoot className="text-center tabular-nums">
+          <tr className="bg-amber-50 font-semibold text-amber-950">
+            <th scope="row" className="px-3 py-2 text-left">รวมทั้งเดือน<span className="block text-[10px] font-normal text-amber-800">บันทึก {data.rows.length}/{data.dates.length} วัน</span></th>
+            <td className="px-2 py-2">{sum('patients')}</td>
+            {WORKLOAD.map(key => <td key={key} className="px-2 py-2">{sum(key)}</td>)}
+            <td className="px-2 py-2">{sum('staff')}</td>
+            <td className="px-2 py-2">{format(monthNhppd, 2)}</td>
+            <td className="px-2 py-2">{npBadge(totals.staff ? totals.hours / (totals.staff * 7) * 100 : null)}</td>
+            {data.editable && <td/>}
+          </tr>
+        </tfoot>
+      </table></div>
+      <p className="flex flex-wrap gap-3 text-[11px] text-slate-500"><span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500"/>NP 90–110%</span><span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-amber-400"/>ต่ำกว่า 90%</span><span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-rose-500"/>สูงกว่า 110%</span><span>· NP รวมทั้งเดือนคิดเฉพาะวันราชการ</span></p></>}
     {data && entryDate && createPortal(
       <EntryDialog url={url} data={data} date={entryDate} onClose={() => setEntryDate(null)}
         onSaved={(row) => { setData(previous => previous && { ...previous, rows: [...previous.rows.filter(item => item.date !== row.date), row] }); setNotice('บันทึกแล้ว ' + row.date); setEntryDate(null); }} />, document.body)}

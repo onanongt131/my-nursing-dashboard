@@ -66,6 +66,7 @@ export default function SingleDepartmentPage() {
 
   // เพิ่ม State สำหรับจัดการสลับ Tab (ระหว่าง KPI เดิม กับ สถิติหอผู้ป่วย)
   const [activeTab, setActiveTab] = useState<'dashboard' | 'kpi' | 'daily_stats' | 'p4p' | 'submitted'>('dashboard');
+  const [dialysisEntry, setDialysisEntry] = useState(0); // เปิดหน้าต่างบันทึกสถิติไตเทียมรายวัน
 
   const [userRole, setUserRole] = useState<string>('staff');
   const [canApprove, setCanApprove] = useState<boolean>(false);
@@ -465,6 +466,13 @@ export default function SingleDepartmentPage() {
             <PlusCircleIcon className="w-4 h-4" />
             <span>พลัดตกหกล้ม</span>
           </button>
+          {isDialysis(departmentData.Department)&&(<button type="button"
+            onClick={() => { setActiveTab('daily_stats'); setDialysisEntry(n => n + 1); }}
+            className="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer bg-teal-500 text-white hover:bg-teal-400"
+          >
+            <PlusCircleIcon className="w-4 h-4" />
+            <span>บันทึกสถิติรายวัน</span>
+          </button>)}
           {!isDialysis(departmentData.Department)&&(<button
             onClick={() => setActiveModal('readmit')}
              title={monthlyStatusTitle('readmit')}
@@ -496,7 +504,7 @@ export default function SingleDepartmentPage() {
       {pendingLoadError&&<p role="alert" className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">อ่านรายการรออนุมัติไม่ครบ • {pendingLoadError} <button type="button" className="ml-2 underline" disabled={pendingDetailsLoading} onClick={()=>fetchPendingApproval(deptId)}>ลองโหลดใหม่</button></p>}
       {readmitLoadError&&<p role="alert" className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">{readmitLoadError}</p>}
       {/* แถบสลับ Tab เมนู (ระหว่างตัวชี้วัด และ สถิติหอผู้ป่วย) */}
-      <div className="flex flex-wrap border-b border-slate-200 gap-6 print:hidden">
+      <div id="department-tabs" className="flex flex-wrap border-b border-slate-200 gap-6 print:hidden">
         <button type="button" onClick={()=>setActiveTab('dashboard')} className={`pb-3 font-semibold text-sm border-b-2 ${activeTab==='dashboard'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500'}`}>📊 KPI dashboard</button>
         <button
           onClick={() => setActiveTab('kpi')}
@@ -530,7 +538,7 @@ export default function SingleDepartmentPage() {
       ) : activeTab === 'p4p' ? (
         <DepartmentP4P key={deptId} departments={[{id:Number(deptId),name:String(departmentData.Department||departmentData.name||deptId)}]} defaultDepartment={Number(deptId)} />
       ) : activeTab === 'daily_stats' ? (
-        isDialysis(departmentData.Department) ? <DialysisMonthlyStats key={deptId} departmentId={deptId} /> : <DepartmentDailyStatsTab departmentId={deptId} />
+        isDialysis(departmentData.Department) ? <DialysisMonthlyStats key={deptId} departmentId={deptId} entryRequest={dialysisEntry} /> : <DepartmentDailyStatsTab departmentId={deptId} />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-12 space-y-6 print-report-container">

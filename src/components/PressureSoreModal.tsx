@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import PressureSoreMonthlyForm from '@/components/PressureSoreMonthlyForm';
 import {emptyPressureSore,validatePressureSore,type PressureSoreValues} from '@/lib/pressureSore';
-import {ANALYSIS_SECTIONS,AVOIDABILITY,WOUND_POSITIONS,WOUND_STAGES,analyzeCase,cleanAnalysis,riskFromBraden,woundSite,type Analysis,type FieldDef} from '@/lib/pressureSoreAnalysis';
+import {ANALYSIS_SECTIONS,AVOIDABILITY,WOUND_POSITIONS,WOUND_STAGES,analyzeCase,cleanAnalysis,riskFromBraden,DETAIL_OF,LAB_KEYS,subTitle,woundSite,type Analysis,type FieldDef} from '@/lib/pressureSoreAnalysis';
 type Department={id:number;Department:string};
 const inputCls='mt-0.5 block h-8 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-emerald-600';
 const card='rounded-xl border border-slate-200 bg-white px-4 py-3';
@@ -44,7 +44,13 @@ export default function PressureSoreModal({isOpen,onClose,departmentId,departmen
   const issue=validatePressureSore(payload);if(issue){setMessage(issue.message);root.current?.querySelector(`[data-pressure-field="${issue.field}"]`)?.scrollIntoView({block:'center'});return;}
   saving.current=true;setBusy(true);
   try{const response=await fetch('/api/pressure-sores',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,analysis:cleaned.analysis,department_id:Number(departmentId)})});const body=await response.json().catch(()=>null);if(!response.ok)throw new Error(body?.error||`HTTP ${response.status}`);
-  window.alert('บันทึก Pressure sore สำเร็จ — รออนุมัติ');window.dispatchEvent(new Event('pressure-sore-updated'));setValues({...emptyPressureSore});setAnalysis({});setTouched({risk:false,avoid:false,gap:false});onClose();onSuccess?.();
+  window.dispatchEvent(new Event('pressure-sore-updated'));onSuccess?.();
+  // หลายแผล: บันทึกแผลละ 1 รายการ • แผลถัดไปคงข้อมูลส่วนที่ 1, 3, 4 ไว้ กรอกเฉพาะส่วนที่ 2 และสรุปใหม่
+  if(window.confirm('บันทึกแผลนี้สำเร็จ — รออนุมัติ\n\nผู้ป่วยรายนี้มีแผลอื่นอีกหรือไม่?\nกด OK เพื่อบันทึกแผลถัดไป (คงข้อมูลส่วนที่ 1, 3, 4 ไว้)')){
+   setValues(v=>({...v,wound_found_date:'',found_bs:'',wound_outcome:''}));
+   setAnalysis(a=>{const n={...a};['positions','stage','found_time','wound_site_other','width','length','depth','wound_bed','avoidability','care_gap'].forEach(k=>delete n[k]);return n;});
+   setTouched(t=>({...t,avoid:false,gap:false}));root.current?.querySelector('main')?.scrollTo({top:0});return;}
+  setValues({...emptyPressureSore});setAnalysis({});setTouched({risk:false,avoid:false,gap:false});onClose();
   }catch(e){setMessage(e instanceof Error?e.message:'เชื่อมต่อไม่สำเร็จ กรุณาตรวจสอบรายการก่อนบันทึกซ้ำ');}finally{saving.current=false;setBusy(false);}}
  if(!ready||!isOpen)return null;
  const core=(key:keyof PressureSoreValues,label:string,type:'text'|'number'|'date'='text')=><Label key={key} text={label} required><input data-pressure-field={key} type={type} min={type==='number'?0:undefined} value={values[key]} disabled={busy} maxLength={500} onChange={e=>change(key,e.target.value)} className={inputCls}/></Label>;
@@ -55,6 +61,13 @@ export default function PressureSoreModal({isOpen,onClose,departmentId,departmen
   return <Label key={f.key} text={f.label}><input type={f.type==='number'?'number':f.type} step={f.type==='number'?'any':undefined} min={f.type==='number'?0:undefined} value={analysis[f.key]||''} maxLength={500} disabled={busy} onChange={e=>setA(f.key,e.target.value)} className={inputCls}/></Label>;};
  const grid='grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4';
  const byKey=(sec:{fields:FieldDef[]},k:string)=>field(sec.fields.find(f=>f.key===k)!);
+ const detailKeys=new Set(Object.values(DETAIL_OF).flat());
+ const allFields=new Map(ANALYSIS_SECTIONS.flatMap(sec=>sec.fields).map(f=>[f.key,f]));
+ const smallInput=(key:string)=>{const f=allFields.get(key)!;return <input key={key} aria-label={f.label} placeholder={f.label} type={f.type==='number'?'number':f.type==='date'?'date':'text'} step={f.type==='number'?'any':undefined} min={f.type==='number'?0:undefined} value={analysis[key]||''} maxLength={500} disabled={busy} onChange={e=>setA(key,e.target.value)} className="h-8 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 text-sm"/>;};
+ // ส่วนที่ 3–4 จัดเป็นข้อ: ข้อคำถาม | ตัวเลือก | ระบุ
+ const itemTable=(sec:{fields:FieldDef[]})=>{let n=0;return <table className="w-full table-fixed border-collapse text-sm"><colgroup><col/><col className="w-[260px]"/><col className="w-[30%]"/></colgroup><tbody>{sec.fields.filter(f=>!detailKeys.has(f.key)&&!LAB_KEYS.slice(1).includes(f.key)).map(f=>{n++;
+  if(f.key==='albumin')return <tr key="labs" className="border border-slate-200"><td className="px-2 py-1 align-middle">{n}. ผลตรวจทางห้องปฏิบัติการ</td><td colSpan={2} className="px-2 py-1"><div className="grid grid-cols-3 gap-2">{LAB_KEYS.map(smallInput)}</div></td></tr>;
+  return <tr key={f.key} className="border border-slate-200"><td className="px-2 py-1 align-middle">{n}. {f.label}{f.required&&<span className="ml-1 text-red-500">*</span>}</td><td className="px-2 py-1">{f.type==='choice'?<Chips options={f.options!} value={analysis[f.key]||''} disabled={busy} onChange={v=>setA(f.key,v)}/>:smallInput(f.key)}</td><td className="px-2 py-1">{(DETAIL_OF[f.key]||[]).map(k=><div key={k} className="flex items-center gap-1"><span className="shrink-0 text-xs text-slate-500">ระบุ</span>{smallInput(k)}</div>)}</td></tr>;})}</tbody></table>;};
  const [s1,s2,...rest]=ANALYSIS_SECTIONS;
  return createPortal(<div ref={root} role="dialog" aria-modal="true" aria-label="บันทึก Pressure sore" className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/60 p-3">
  <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"><header className="flex shrink-0 items-center justify-between bg-teal-800 px-4 py-2 text-white"><div><h2 className="text-xl font-bold">บันทึกข้อมูล Pressure sore</h2><p className="mt-1 text-sm text-teal-100">หน่วยงาน: {departmentName || '—'}</p></div><button type="button" disabled={busy} onClick={onClose} aria-label="ปิด" className="flex h-10 w-10 items-center justify-center rounded-lg text-3xl hover:bg-white/10 disabled:opacity-50">×</button></header>
@@ -67,7 +80,7 @@ export default function PressureSoreModal({isOpen,onClose,departmentId,departmen
    {byKey(s1,'skin_check_24h')}{coreChips('admission_pressure_sore','แผลกดทับแรกรับ',['มี','ไม่มี'],true,true)}{byKey(s1,'poa_hapi')}
    {core('admission_bs','Braden Scale แรกรับ (คะแนน)','number')}<div className="sm:col-span-2">{byKey(s1,'admission_braden_level')}</div>
   </div></section>
-  <section className={card}><h3 className={heading}>{s2.title}</h3><div className={grid}>
+  <section className={card}><h3 className={heading}>{s2.title}</h3><p className="-mt-1 mb-2 text-xs text-slate-500">1 รายการ = 1 แผล • ผู้ป่วยมีหลายแผล ให้บันทึกแยกแผลละ 1 รายการ (แต่ละแผลมีระดับ วันที่พบ และผลวิเคราะห์ของตัวเอง)</p><div className={grid}>
    {core('wound_found_date','วันที่พบแผลครั้งแรก','date')}{core('found_bs','Braden วันที่พบแผล (คะแนน)','number')}{byKey(s2,'found_time')}
    <Label text="ห่างจากวันแรกรับ (วัน)"><input readOnly value={daysFromAdmit===null||daysFromAdmit<0?'':daysFromAdmit} className={inputCls+' bg-slate-100'}/></Label>
    <Row text="ตำแหน่งที่เกิดแผล" required><Chips multi options={WOUND_POSITIONS} value={analysis.positions||''} disabled={busy} onChange={v=>setA('positions',v)}/></Row>
@@ -78,7 +91,8 @@ export default function PressureSoreModal({isOpen,onClose,departmentId,departmen
    <Row text="สถานะการจำหน่าย"><Chips options={['ยังไม่จำหน่าย','จำหน่าย','ย้าย']} value={values.discharge_status||'ยังไม่จำหน่าย'} disabled={busy} onChange={v=>change('discharge_status',v==='ยังไม่จำหน่าย'?'':v)}/></Row>
    {values.discharge_status==='ย้าย'&&<div className="sm:col-span-2"><Label text="หน่วยงานที่รับย้าย" required><select data-pressure-field="transfer_department_id" value={values.transfer_department_id} onChange={e=>change('transfer_department_id',e.target.value)} disabled={busy} className={inputCls}><option value="">— เลือก —</option>{departments.map(d=><option key={d.id} value={d.id}>{d.Department}</option>)}</select></Label></div>}
   </div></section>
-  {rest.map(s=><section key={s.title} className={card}><h3 className={heading}>{s.title}</h3><div className={grid}>{s.fields.map(field)}</div></section>)}
+  <section className={card}><h3 className={heading}>ส่วนที่ 3: ทบทวนการดูแลย้อนหลัง 72 ชม.ก่อนพบแผล</h3>{rest.slice(0,3).map(sec=><div key={sec.title} className="mb-2 last:mb-0"><h4 className="mb-1 text-sm font-semibold text-slate-700">{subTitle(sec.title)}</h4>{itemTable(sec)}</div>)}</section>
+  {rest[3]&&<section className={card}><h3 className={heading}>{rest[3].title}</h3>{itemTable(rest[3])}</section>}
   <section className={card+' border-teal-300'}><h3 className={heading}>ส่วนที่ 5: บทสรุปผลการทบทวนเคส (Case Conclusion)</h3>
    <div className="rounded-xl bg-teal-50 p-3 text-sm text-slate-700"><p className="font-bold text-teal-900">ผลวิเคราะห์อัตโนมัติจากส่วนที่ 1–4{auto.suggestion?` → แนะนำ: ${auto.suggestion}`:' (ตอบส่วนที่ 3–4 อย่างน้อย 4 ข้อเพื่อสรุป)'}</p>
     {merged.poa_hapi==='POA'&&<p className="mt-1 text-amber-800">แผลเกิดก่อนเข้ารับการรักษา (POA)</p>}

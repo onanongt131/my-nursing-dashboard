@@ -105,3 +105,7 @@ export function toCaseReview(a:Analysis,core:Record<string,string>){
   found_date:core.wound_found_date,found_bs:core.found_bs,discharge_status:core.discharge_status,transfer_department_id:core.transfer_department_id,wound_outcome:core.wound_outcome,recorded_from:'dashboard'};
 }
 export const woundSite=(a:Analysis)=>a.positions.split('|').map(p=>p==='อื่นๆ'&&a.wound_site_other?`อื่นๆ: ${a.wound_site_other}`:p).join(', ').slice(0,500);
+/** ส่วนที่ 3–4 แบบตาราง: ข้อคำถาม | ตัวเลือก | ช่องระบุรายละเอียดที่คู่กัน (ชุดเดียวกับ VNDR) */
+export const DETAIL_OF:Record<string,string[]>={turning:['turning_gap'],medical_limit:['medical_limit_detail'],air_mattress:['air_mattress_date'],nutrition_assessed:['nutrition_score'],nutrition_target:['nutrition_gap'],vasopressor_steroid:['vasopressor_detail']};
+export const LAB_KEYS=['albumin','hb','glucose'];
+export const subTitle=(title:string)=>(title.split('— ')[1]||title).replace(/^(\d)\.\s*/,'3.$1 ');

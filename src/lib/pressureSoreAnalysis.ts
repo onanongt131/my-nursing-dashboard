@@ -27,8 +27,8 @@ export const ANALYSIS_SECTIONS:{title:string;fields:FieldDef[]}[]=[
   {key:'medical_limit_detail',label:'ระบุ (เช่น ความดันตก, NPO/ผ่าตัดนาน, ใส่เครื่องช่วยหายใจ/นอนคว่ำ)',type:'text',when:a=>a.medical_limit==='มี'},
   {key:'micro_shift',label:'หากพลิกตัวปกติไม่ได้ ได้ทำ Micro-shifts / อุปกรณ์ลดแรงกดเฉพาะจุด',type:'choice',options:['ทำ','ไม่ได้ทำ','ไม่เกี่ยวข้อง']},
   {key:'air_mattress',label:'ได้รับที่นอนลดแรงกดทับ (เช่น ที่นอนลม)',type:'choice',options:['ไม่ได้รับ','ได้รับ']},
-  {key:'air_mattress_date',label:'ได้รับตั้งแต่วันที่',type:'date',when:a=>a.air_mattress==='ได้รับ'},
-  {key:'air_mattress_check',label:'ตรวจการทำงานของเครื่องทุกเวร',type:'choice',options:['ตรวจ','ไม่ได้ตรวจ'],when:a=>a.air_mattress==='ได้รับ'},
+  {key:'air_mattress_date',label:'วันที่เริ่มใช้ที่นอนลม',type:'date',when:a=>a.air_mattress==='ได้รับ'},
+  {key:'air_mattress_check',label:'ตรวจเครื่องทุกเวร',type:'choice',options:['ตรวจ','ไม่ได้ตรวจ'],when:a=>a.air_mattress==='ได้รับ'},
  ]},
  {title:'ส่วนที่ 3 (ต่อ) — 2. การจัดการความเปียกชื้นและผิวหนัง',fields:[
   {key:'incontinence',label:'ภาวะกลั้นขับถ่ายไม่ได้ หรือท้องเสีย',type:'choice',options:['ไม่มี','มี']},
@@ -106,6 +106,7 @@ export function toCaseReview(a:Analysis,core:Record<string,string>){
 }
 export const woundSite=(a:Analysis)=>a.positions.split('|').map(p=>p==='อื่นๆ'&&a.wound_site_other?`อื่นๆ: ${a.wound_site_other}`:p).join(', ').slice(0,500);
 /** ส่วนที่ 3–4 แบบตาราง: ข้อคำถาม | ตัวเลือก | ช่องระบุรายละเอียดที่คู่กัน (ชุดเดียวกับ VNDR) */
-export const DETAIL_OF:Record<string,string[]>={turning:['turning_gap'],medical_limit:['medical_limit_detail'],air_mattress:['air_mattress_date'],nutrition_assessed:['nutrition_score'],nutrition_target:['nutrition_gap'],vasopressor_steroid:['vasopressor_detail']};
+export const DETAIL_OF:Record<string,string[]>={turning:['turning_gap'],medical_limit:['medical_limit_detail'],air_mattress:['air_mattress_date','air_mattress_check'],nutrition_assessed:['nutrition_score'],nutrition_target:['nutrition_gap'],vasopressor_steroid:['vasopressor_detail']};
+export const DETAIL_LABEL:Record<string,string>={air_mattress_date:'วันที่เริ่มใช้'};
 export const LAB_KEYS=['albumin','hb','glucose'];
 export const subTitle=(title:string)=>(title.split('— ')[1]||title).replace(/^(\d)\.\s*/,'3.$1 ');

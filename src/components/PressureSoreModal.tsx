@@ -25,8 +25,8 @@ export default function PressureSoreModal({isOpen,onClose,departmentId,departmen
  fetch(`/api/pressure-sores?options=departments&department_id=${encodeURIComponent(String(departmentId))}`,{cache:'no-store',signal:controller.signal}).then(async response=>{const body=await response.json();if(!response.ok)throw new Error(body.error||'โหลดหน่วยงานไม่สำเร็จ');setDepartments(body.items||[]);}).catch(error=>{if(error.name!=='AbortError')setMessage(error.message);});
  return()=>{document.body.style.overflow=previous;controller.abort();};},[isOpen,departmentId]);
  // ค่าแนะนำอัตโนมัติ: ระดับความเสี่ยงจาก Braden แรกรับ และสรุปส่วนที่ 5 จากส่วนอื่น (แก้เองได้)
- const risk=touched.risk?analysis.risk_level||'':riskFromBraden(values.admission_bs);
- const merged:Analysis={...analysis,risk_level:risk};
+ const risk=touched.risk?analysis.admission_braden_level||'':riskFromBraden(values.admission_bs);
+ const merged:Analysis={...analysis,admission_braden_level:risk};
  const auto=analyzeCase(merged);
  const avoid=touched.avoid?analysis.avoidability||'':auto.suggestion;
  const gapText=touched.gap?analysis.care_gap||'':avoid===AVOIDABILITY[0]?auto.gaps.join('\n'):'';
@@ -47,7 +47,7 @@ export default function PressureSoreModal({isOpen,onClose,departmentId,departmen
  const core=(key:keyof PressureSoreValues,label:string,type:'text'|'number'|'date'='text')=><Label key={key} text={label} required><input data-pressure-field={key} type={type} min={type==='number'?0:undefined} value={values[key]} disabled={busy} maxLength={500} onChange={e=>change(key,e.target.value)} className={inputCls}/></Label>;
  const coreChips=(key:keyof PressureSoreValues,label:string,options:readonly string[],required=true)=><div key={key} data-pressure-field={key}><Label text={label} required={required}><Chips options={options} value={values[key]} disabled={busy} onChange={v=>change(key,v)}/></Label></div>;
  const field=(f:FieldDef)=>{if(f.when&&!f.when(merged))return null;
-  if(f.key==='risk_level')return <Label key={f.key} text={f.label}><Chips options={f.options!} value={risk} disabled={busy} onChange={v=>{setTouched(t=>({...t,risk:true}));setA('risk_level',v);}}/></Label>;
+  if(f.key==='admission_braden_level')return <Label key={f.key} text={f.label}><Chips options={f.options!} value={risk} disabled={busy} onChange={v=>{setTouched(t=>({...t,risk:true}));setA('admission_braden_level',v);}}/></Label>;
   if(f.type==='choice')return <Label key={f.key} text={f.label} required={f.required}><Chips options={f.options!} value={analysis[f.key]||''} disabled={busy} onChange={v=>setA(f.key,v)}/></Label>;
   return <Label key={f.key} text={f.label}><input type={f.type==='number'?'number':f.type} step={f.type==='number'?'any':undefined} min={f.type==='number'?0:undefined} value={analysis[f.key]||''} maxLength={500} disabled={busy} onChange={e=>setA(f.key,e.target.value)} className={inputCls}/></Label>;};
  const grid='grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3';
@@ -81,6 +81,7 @@ export default function PressureSoreModal({isOpen,onClose,departmentId,departmen
     <p className="mt-2 font-semibold">ปัจจัยด้านผู้ป่วยที่ควบคุมได้ยาก ({auto.factors.length})</p>{auto.factors.length?<ul className="list-disc pl-5 text-slate-600">{auto.factors.map(g=><li key={g}>{g}</li>)}</ul>:<p className="text-slate-500">ไม่พบ</p>}</div>
    <div className="mt-3"><Label text="สรุปประเภทของแผลกดทับเคสนี้" required><Chips options={AVOIDABILITY} value={avoid} disabled={busy} onChange={v=>{setTouched(t=>({...t,avoid:true}));setA('avoidability',v);}}/></Label>
     {touched.avoid&&<button type="button" className="mt-1 text-xs text-teal-700 underline" onClick={()=>setTouched(t=>({...t,avoid:false}))}>ใช้ผลวิเคราะห์อัตโนมัติ</button>}</div>
+   <label className="mt-3 block text-sm font-semibold text-slate-700">บันทึกเพิ่มเติม<textarea rows={2} maxLength={2000} value={analysis.note||''} disabled={busy} onChange={e=>setA('note',e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 p-2 text-sm"/></label>
    <label className="mt-3 block text-sm font-semibold text-slate-700">ช่องว่างหลักในกระบวนการดูแล (กรณีหลีกเลี่ยงได้)<textarea rows={3} maxLength={2000} value={gapText} disabled={busy} onChange={e=>{setTouched(t=>({...t,gap:true}));setA('care_gap',e.target.value);}} className="mt-1 block w-full rounded-lg border border-slate-300 p-2 text-sm"/></label>
   </section>
  </main>

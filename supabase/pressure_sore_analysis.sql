@@ -1,13 +1,15 @@
--- Pressure sore: เก็บแบบวิเคราะห์ผู้ป่วยที่เกิดแผลกดทับ 5 ส่วน และรับข้อมูลที่ส่งจาก VNDR
+-- Pressure sore: แบบวิเคราะห์ผู้ป่วยที่เกิดแผลกดทับ 5 ส่วน และรับข้อมูลที่ส่งจาก VNDR
+-- (ชื่อคอลัมน์ตรงกับ Code.gs ของ VNDR: vndr_key, case_review, case_review_rows, vndr_recorded_by)
 -- รันครั้งเดียวใน Supabase SQL Editor (รันซ้ำได้)
 alter table public.pressure_sore_incident_records
-  add column if not exists analysis jsonb,       -- ส่วนที่ 1–5 (นอกเหนือคอลัมน์หลัก)
-  add column if not exists vndr_ref text,        -- ID รายการใน VNDR ใช้กันส่งซ้ำ
-  add column if not exists vndr_recorder text;   -- ชื่อผู้บันทึกใน VNDR
+  add column if not exists vndr_key text,            -- <spreadsheetId>:<ID แบบวิเคราะห์ใน VNDR> กันส่งซ้ำ
+  add column if not exists case_review jsonb,        -- คำตอบแบบวิเคราะห์ส่วนที่ 1–5
+  add column if not exists case_review_rows jsonb,   -- แถวแสดงผลที่ VNDR จัดเตรียม
+  add column if not exists vndr_recorded_by text;    -- ผู้บันทึกใน VNDR
 
--- รายการที่ส่งจาก VNDR ไม่มีบัญชีผู้ใช้ใน Dashboard
+create unique index if not exists pressure_sore_incident_vndr_key_key
+  on public.pressure_sore_incident_records (vndr_key);
+
+-- รายการ/สรุปรายเดือนที่ส่งจาก VNDR ไม่มีบัญชีผู้ใช้ใน Dashboard (created_by = null)
 alter table public.pressure_sore_incident_records alter column created_by drop not null;
-
--- VNDR ส่งซ้ำรายการเดิม = อัปเดต ไม่สร้างรายการใหม่
-create unique index if not exists pressure_sore_incident_vndr_ref_key
-  on public.pressure_sore_incident_records (department_id, vndr_ref);
+alter table public.pressure_sore_monthly_summaries alter column created_by drop not null;

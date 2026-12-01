@@ -5,16 +5,19 @@ import PressureSoreMonthlyForm from '@/components/PressureSoreMonthlyForm';
 import {emptyPressureSore,validatePressureSore,type PressureSoreValues} from '@/lib/pressureSore';
 import {ANALYSIS_SECTIONS,AVOIDABILITY,WOUND_POSITIONS,WOUND_STAGES,analyzeCase,cleanAnalysis,riskFromBraden,woundSite,type Analysis,type FieldDef} from '@/lib/pressureSoreAnalysis';
 type Department={id:number;Department:string};
-const inputCls='mt-1 block h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-emerald-600';
-const card='rounded-2xl border border-slate-200 bg-white p-4';
-const heading='mb-3 text-base font-bold text-teal-800';
+const inputCls='mt-0.5 block h-8 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-emerald-600';
+const card='rounded-xl border border-slate-200 bg-white px-4 py-3';
+const heading='mb-2 text-sm font-bold text-teal-800';
 function Chips({options,value,onChange,disabled,multi}:{options:readonly string[];value:string;onChange:(v:string)=>void;disabled?:boolean;multi?:boolean}){
  const picked=multi?value.split('|').filter(Boolean):[value];
- return <div className="mt-1 flex flex-wrap gap-2">{options.map(o=>{const on=picked.includes(o);return <button key={o} type="button" disabled={disabled} aria-pressed={on}
+ return <div className="mt-0.5 flex flex-wrap gap-1.5">{options.map(o=>{const on=picked.includes(o);return <button key={o} type="button" disabled={disabled} aria-pressed={on}
   onClick={()=>onChange(multi?(on?picked.filter(x=>x!==o):[...picked,o]).join('|'):on?'':o)}
-  className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${on?'border-teal-700 bg-teal-700 text-white':'border-slate-300 bg-white text-slate-700 hover:border-teal-600'}`}>{o}</button>;})}</div>;
+  className={`rounded-lg border px-2.5 py-1 text-sm font-semibold ${on?'border-teal-700 bg-teal-700 text-white':'border-slate-300 bg-white text-slate-700 hover:border-teal-600'}`}>{o}</button>;})}</div>;
 }
 const Label=({text,required,children}:{text:string;required?:boolean;children:React.ReactNode})=><div className="text-sm font-semibold leading-6 text-slate-700">{text}{required&&<span className="ml-1 text-red-500">*</span>}{children}</div>;
+// คำถามยาวแบบเลือกตอบ: คำถามซ้าย ปุ่มขวา เต็มแถว (กระชับ)
+const Row=({text,required,children}:{text:string;required?:boolean;children:React.ReactNode})=><div className="col-span-full flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-dashed border-slate-200 py-1 text-sm text-slate-700"><span className="min-w-0 flex-1">{text}{required&&<span className="ml-1 text-red-500">*</span>}</span><div className="shrink-0 [&>div]:mt-0">{children}</div></div>;
+const isLong=(label:string)=>label.length>24;
 export default function PressureSoreModal({isOpen,onClose,departmentId,departmentName,onSuccess}:{isOpen:boolean;onClose:()=>void;departmentId:string|number;departmentName?:string;onSuccess?:()=>void}){
  const [values,setValues]=useState<PressureSoreValues>({...emptyPressureSore}),[analysis,setAnalysis]=useState<Analysis>({}),[departments,setDepartments]=useState<Department[]>([]),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[ready,setReady]=useState(false);
  const [mode,setMode]=useState<'incident'|'monthly'>('incident');
@@ -45,33 +48,35 @@ export default function PressureSoreModal({isOpen,onClose,departmentId,departmen
   }catch(e){setMessage(e instanceof Error?e.message:'เชื่อมต่อไม่สำเร็จ กรุณาตรวจสอบรายการก่อนบันทึกซ้ำ');}finally{saving.current=false;setBusy(false);}}
  if(!ready||!isOpen)return null;
  const core=(key:keyof PressureSoreValues,label:string,type:'text'|'number'|'date'='text')=><Label key={key} text={label} required><input data-pressure-field={key} type={type} min={type==='number'?0:undefined} value={values[key]} disabled={busy} maxLength={500} onChange={e=>change(key,e.target.value)} className={inputCls}/></Label>;
- const coreChips=(key:keyof PressureSoreValues,label:string,options:readonly string[],required=true)=><div key={key} data-pressure-field={key}><Label text={label} required={required}><Chips options={options} value={values[key]} disabled={busy} onChange={v=>change(key,v)}/></Label></div>;
+ const coreChips=(key:keyof PressureSoreValues,label:string,options:readonly string[],required=true,row=false)=>{const c=<Chips options={options} value={values[key]} disabled={busy} onChange={v=>change(key,v)}/>;return row?<div key={key} data-pressure-field={key} className="contents"><Row text={label} required={required}>{c}</Row></div>:<div key={key} data-pressure-field={key}><Label text={label} required={required}>{c}</Label></div>;};
  const field=(f:FieldDef)=>{if(f.when&&!f.when(merged))return null;
   if(f.key==='admission_braden_level')return <Label key={f.key} text={f.label}><Chips options={f.options!} value={risk} disabled={busy} onChange={v=>{setTouched(t=>({...t,risk:true}));setA('admission_braden_level',v);}}/></Label>;
-  if(f.type==='choice')return <Label key={f.key} text={f.label} required={f.required}><Chips options={f.options!} value={analysis[f.key]||''} disabled={busy} onChange={v=>setA(f.key,v)}/></Label>;
+  if(f.type==='choice'){const c=<Chips options={f.options!} value={analysis[f.key]||''} disabled={busy} onChange={v=>setA(f.key,v)}/>;return isLong(f.label)?<Row key={f.key} text={f.label} required={f.required}>{c}</Row>:<Label key={f.key} text={f.label} required={f.required}>{c}</Label>;}
   return <Label key={f.key} text={f.label}><input type={f.type==='number'?'number':f.type} step={f.type==='number'?'any':undefined} min={f.type==='number'?0:undefined} value={analysis[f.key]||''} maxLength={500} disabled={busy} onChange={e=>setA(f.key,e.target.value)} className={inputCls}/></Label>;};
- const grid='grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3';
+ const grid='grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4';
+ const byKey=(sec:{fields:FieldDef[]},k:string)=>field(sec.fields.find(f=>f.key===k)!);
  const [s1,s2,...rest]=ANALYSIS_SECTIONS;
  return createPortal(<div ref={root} role="dialog" aria-modal="true" aria-label="บันทึก Pressure sore" className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/60 p-3">
  <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"><header className="flex shrink-0 items-center justify-between bg-teal-800 px-4 py-2 text-white"><div><h2 className="text-xl font-bold">บันทึกข้อมูล Pressure sore</h2><p className="mt-1 text-sm text-teal-100">หน่วยงาน: {departmentName || '—'}</p></div><button type="button" disabled={busy} onClick={onClose} aria-label="ปิด" className="flex h-10 w-10 items-center justify-center rounded-lg text-3xl hover:bg-white/10 disabled:opacity-50">×</button></header>
  <nav aria-label="ส่วนของแบบบันทึก Pressure sore" className="flex shrink-0 flex-wrap gap-2 border-b border-slate-200 bg-slate-50 px-5 pt-2"><button type="button" aria-pressed={mode==='incident'} disabled={busy} onClick={()=>setMode('incident')} className={`flex-1 rounded-t-xl border px-4 py-2 text-sm font-bold ${mode==='incident'?'border-slate-200 bg-white text-teal-800 shadow-sm':'border-transparent text-slate-500 hover:text-teal-800'}`}>บันทึกรายผู้ป่วย / วิเคราะห์ผู้ป่วยที่เกิดแผลกดทับ (บันทึกทุกครั้งที่พบแผลใหม่/แผลเดิมแย่ลง)</button><button type="button" aria-pressed={mode==='monthly'} disabled={busy} onClick={()=>setMode('monthly')} className={`flex-1 rounded-t-xl border px-4 py-2 text-sm font-bold ${mode==='monthly'?'border-slate-200 bg-white text-teal-800 shadow-sm':'border-transparent text-slate-500 hover:text-teal-800'}`}>สรุปรายเดือน (บันทึกเดือนละ 1 ครั้ง)</button></nav>
  {mode==='monthly'?<main className="min-h-0 flex-1 overflow-y-auto p-4"><PressureSoreMonthlyForm departmentId={departmentId} onClose={onClose} onSuccess={onSuccess}/></main>:<><main className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4">
   <section className={card}><h3 className={heading}>{s1.title}</h3><div className={grid}>
-   {core('hn','HN')}{core('an','AN')}{core('diagnosis','โรค / การวินิจฉัย')}
-   {coreChips('sex','เพศ',['ชาย','หญิง','อื่นๆ/ไม่ระบุ'])}{core('age','อายุ (ปี)','number')}{core('admitted_date','วันที่รับไว้ในโรงพยาบาล','date')}
-   {s1.fields.slice(0,5).map(field)}
-   {coreChips('admission_pressure_sore','แผลกดทับแรกรับ',['มี','ไม่มี'])}{core('admission_bs','Braden Scale แรกรับ (คะแนน)','number')}{field(s1.fields[5])}
+   {core('hn','HN')}{core('an','AN')}<div className="sm:col-span-2">{core('diagnosis','โรค / การวินิจฉัย')}</div>
+   {coreChips('sex','เพศ',['ชาย','หญิง','อื่นๆ/ไม่ระบุ'])}{core('age','อายุ (ปี)','number')}{core('admitted_date','วันที่รับไว้ในโรงพยาบาล','date')}{byKey(s1,'admit_time')}
+   <div className="sm:col-span-2">{byKey(s1,'admit_source')}</div>{byKey(s1,'admit_source_other')}
+   {byKey(s1,'skin_check_24h')}{coreChips('admission_pressure_sore','แผลกดทับแรกรับ',['มี','ไม่มี'],true,true)}{byKey(s1,'poa_hapi')}
+   {core('admission_bs','Braden Scale แรกรับ (คะแนน)','number')}<div className="sm:col-span-2">{byKey(s1,'admission_braden_level')}</div>
   </div></section>
   <section className={card}><h3 className={heading}>{s2.title}</h3><div className={grid}>
-   {core('wound_found_date','วันที่พบแผลครั้งแรก','date')}{core('found_bs','Braden วันที่พบแผล (คะแนน)','number')}{field(s2.fields[0])}
+   {core('wound_found_date','วันที่พบแผลครั้งแรก','date')}{core('found_bs','Braden วันที่พบแผล (คะแนน)','number')}{byKey(s2,'found_time')}
    <Label text="ห่างจากวันแรกรับ (วัน)"><input readOnly value={daysFromAdmit===null||daysFromAdmit<0?'':daysFromAdmit} className={inputCls+' bg-slate-100'}/></Label>
-   <div className="sm:col-span-2 lg:col-span-3"><Label text="ตำแหน่งที่เกิดแผล" required><Chips multi options={WOUND_POSITIONS} value={analysis.positions||''} disabled={busy} onChange={v=>setA('positions',v)}/></Label></div>
-   {field(s2.fields[1])}
-   <Label text="ระดับความรุนแรงแรกพบ" required><Chips options={WOUND_STAGES.map(([l])=>l)} value={analysis.stage||''} disabled={busy} onChange={v=>setA('stage',v)}/></Label>
-   {s2.fields.slice(2).map(field)}
-   {coreChips('wound_outcome','ผลของแผลกดทับ',['หาย','ไม่หาย'])}
-   <Label text="สถานะการจำหน่าย"><Chips options={['ยังไม่จำหน่าย','จำหน่าย','ย้าย']} value={values.discharge_status||'ยังไม่จำหน่าย'} disabled={busy} onChange={v=>change('discharge_status',v==='ยังไม่จำหน่าย'?'':v)}/></Label>
-   {values.discharge_status==='ย้าย'&&<Label text="หน่วยงานที่รับย้าย" required><select data-pressure-field="transfer_department_id" value={values.transfer_department_id} onChange={e=>change('transfer_department_id',e.target.value)} disabled={busy} className={inputCls}><option value="">— เลือก —</option>{departments.map(d=><option key={d.id} value={d.id}>{d.Department}</option>)}</select></Label>}
+   <Row text="ตำแหน่งที่เกิดแผล" required><Chips multi options={WOUND_POSITIONS} value={analysis.positions||''} disabled={busy} onChange={v=>setA('positions',v)}/></Row>
+   {byKey(s2,'wound_site_other')}
+   <Row text="ระดับความรุนแรงแรกพบ" required><Chips options={WOUND_STAGES.map(([l])=>l)} value={analysis.stage||''} disabled={busy} onChange={v=>setA('stage',v)}/></Row>
+   {byKey(s2,'width')}{byKey(s2,'length')}{byKey(s2,'depth')}{byKey(s2,'wound_bed')}
+   {coreChips('wound_outcome','ผลของแผลกดทับ',['หาย','ไม่หาย'],true,true)}
+   <Row text="สถานะการจำหน่าย"><Chips options={['ยังไม่จำหน่าย','จำหน่าย','ย้าย']} value={values.discharge_status||'ยังไม่จำหน่าย'} disabled={busy} onChange={v=>change('discharge_status',v==='ยังไม่จำหน่าย'?'':v)}/></Row>
+   {values.discharge_status==='ย้าย'&&<div className="sm:col-span-2"><Label text="หน่วยงานที่รับย้าย" required><select data-pressure-field="transfer_department_id" value={values.transfer_department_id} onChange={e=>change('transfer_department_id',e.target.value)} disabled={busy} className={inputCls}><option value="">— เลือก —</option>{departments.map(d=><option key={d.id} value={d.id}>{d.Department}</option>)}</select></Label></div>}
   </div></section>
   {rest.map(s=><section key={s.title} className={card}><h3 className={heading}>{s.title}</h3><div className={grid}>{s.fields.map(field)}</div></section>)}
   <section className={card+' border-teal-300'}><h3 className={heading}>ส่วนที่ 5: บทสรุปผลการทบทวนเคส (Case Conclusion)</h3>

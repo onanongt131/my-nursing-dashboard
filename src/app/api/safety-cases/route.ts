@@ -11,7 +11,7 @@ const CONFIG:Record<Kind,{table:string;date:string;columns:string}>={
  fall:{table:'fall_incident_records',date:'incident_date',columns:'incident_date,hn,an,shift,severity,description,cause_patient,cause_personnel,cause_environment,cause_system,review_and_solution'},
  pressure:{table:'pressure_sore_incident_records',date:'wound_found_date',columns:'wound_found_date,hn,an,diagnosis,age,admission_bs,found_bs,wound_site,wound_level,discharge_status,wound_outcome'},
  ama:{table:'ama_incident_records',date:'incident_date',columns:'incident_date,hn,an,treatment_right,ama_reason'},
- readmit:{table:'readmit_incident_records',date:'admit_date',columns:'admit_date,hn,an,age,admit_diagnosis,previous_discharge_date,discharge_ward,discharge_diagnosis,cause_patient,cause_discharge_planning,cause_disease_condition'},
+ readmit:{table:'readmit_incident_records',date:'admit_date',columns:'admit_date,hn,an,age,age_text,admit_diagnosis,previous_discharge_date,discharge_ward,discharge_diagnosis,cause_patient,cause_discharge_planning,cause_disease_condition'},
 };
 
 // รายกรณี (อนุมัติแล้ว + รออนุมัติ) สำหรับตารางสรุปประเด็นในบทสรุปผู้บริหาร
@@ -42,9 +42,12 @@ export async function GET(request:NextRequest){
   const cfg=CONFIG[kind];
   const rows:Record<string,any>[]=[];
   for(let offset=0;;offset+=1000){
-   const {data,error:readError}=await client.from(cfg.table).select('id,department_id,status,'+cfg.columns)
+   const read=(columns:string)=>client.from(cfg.table).select('id,department_id,status,'+columns)
     .in('department_id',allowed.map(d=>d.id)).in('status',['approved','pending'])
     .gte(cfg.date,start).lt(cfg.date,end).order(cfg.date).order('id').range(offset,offset+999).returns<Record<string,any>[]>();
+   let {data,error:readError}=await read(cfg.columns);
+   // ยังไม่ได้รัน supabase/readmit_age_text.sql: อ่านแบบเดิมโดยไม่มี age_text
+   if(readError&&/age_text/.test(String(readError.message)))({data,error:readError}=await read(cfg.columns.replace(',age_text','')));
    if(readError)throw readError;
    rows.push(...(data??[]));
    if((data?.length??0)<1000)break;

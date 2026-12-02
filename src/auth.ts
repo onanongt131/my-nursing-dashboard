@@ -24,7 +24,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
 
-        const email = credentials.email as string;
+        const email = String(credentials.email).trim().toLowerCase();
         const password = credentials.password as string;
 
         // 1. ตรวจสอบรหัสผ่านและตัวตนผ่าน Supabase Auth โดยตรง (เช็คใน auth.users ให้อัตโนมัติ)
@@ -34,7 +34,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         });
 
         if (error || !data.user) {
-          throw new Error("อีเมลหรือรหัสผ่านไม่ถูกต้อง");
+          // แยกสาเหตุให้ผู้ใช้/ผู้ดูแลระบบแก้ได้ตรงจุด
+          if (/email not confirmed/i.test(error?.message || '')) throw new Error("EMAIL_NOT_CONFIRMED");
+          if (/rate limit|too many/i.test(error?.message || '')) throw new Error("RATE_LIMITED");
+          throw new Error("INVALID_CREDENTIALS");
         }
 
         // 2. ดึงข้อมูล profile มาเช็คสถานะการอนุมัติ (status)

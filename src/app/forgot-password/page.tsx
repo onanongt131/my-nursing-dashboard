@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { createBrowserClient } from '@supabase/ssr';
+import { createClient } from '@supabase/supabase-js';
 import Link from 'next/link';
 
 export default function ForgotPasswordPage() {
@@ -12,10 +12,9 @@ export default function ForgotPasswordPage() {
   // รับอีเมลที่กรอกไว้จากหน้าเข้าสู่ระบบ (?email=)
   useEffect(() => { const q = new URLSearchParams(window.location.search).get('email'); if (q) setEmail(q); }, []);
 
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  // implicit flow: ลิงก์ในอีเมลส่งโทเค็นกลับมาใน #access_token จึงเปิดจากเครื่อง/เบราว์เซอร์ใดก็ได้
+  // (PKCE เดิมต้องเปิดในเบราว์เซอร์เดียวกับที่กดขอ → "Auth session missing!") • ใช้แม่แบบอีเมลเดิมของ Supabase ได้
+  const [supabase] = useState(() => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { flowType: 'implicit', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }));
 
   async function handleReset(e: React.FormEvent) {
     e.preventDefault();

@@ -37,6 +37,13 @@ export async function authenticate(prevState: any, formData: FormData) {
     });
   } catch (error) {
     if (isRedirectSignal(error)) throw error;
+    // NextAuth v5 ห่อ Error จาก authorize ไว้ใน cause.err • อ่านรหัสสาเหตุจากทุกชั้น
+    const codes = [error, (error as any)?.cause?.err, (error as any)?.cause].map((e: any) => String(e?.message || '')).join(' ');
+    if (codes.includes('UNAPPROVED_USER')) return "บัญชีของคุณยังไม่ได้รับการอนุมัติจากผู้ดูแลระบบ กรุณารอการอนุมัติ";
+    if (codes.includes('EMAIL_NOT_CONFIRMED')) return "บัญชีนี้ยังไม่ได้ยืนยันอีเมล กรุณาติดต่อผู้ดูแลระบบให้ยืนยันบัญชี (เมนูอนุมัติสมาชิก → แก้บัญชี)";
+    if (codes.includes('RATE_LIMITED')) return "ลองเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่";
+    if (codes.includes('ไม่พบข้อมูลโปรไฟล์')) return "ไม่พบข้อมูลสมาชิกของบัญชีนี้ กรุณาติดต่อผู้ดูแลระบบ";
+    if (codes.includes('INVALID_CREDENTIALS')) return "อีเมลหรือรหัสผ่านไม่ถูกต้อง • หากลืมรหัสผ่าน กด “ลืมรหัสผ่าน?” หรือติดต่อผู้ดูแลระบบ";
     // 🔥 เพิ่มการดักจับ Error ที่ส่งมาจาก auth.ts ตรงนี้ก่อนครับ
     if (error instanceof Error) {
       if (error.message === "UNAPPROVED_USER") {

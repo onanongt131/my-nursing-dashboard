@@ -40,6 +40,7 @@ const monthly: Item[] = [
   {label:'Pressure sore',href:'/dashboard/pressure-sore-report'},
   {label:'Re-admit',href:'/dashboard/readmit-report'},
   {label:'จำหน่ายไม่สมัครใจ (AMA)',href:'/dashboard/ama-report'},
+  {label:'วันนอนผู้ป่วยใน',href:'/dashboard/inpatient-days'},
 ];
 const matching = (path:string, href:string) => path===href || (!['/dashboard/nso-strategy','/dashboard/staffing'].includes(href) && path.startsWith(href+'/'));
 function sectionFor(path:string){
@@ -52,7 +53,7 @@ function sectionFor(path:string){
   if(path.startsWith('/dashboard/committee'))return 'committee';
   if(path.startsWith('/dashboard/pressure-sore-entry'))return 'entry';
   if(['/dashboard/category','/dashboard/strategy','/dashboard/rm'].some(p=>path===p||path.startsWith(p+'/')))return 'kpis';
-  if(['/dashboard/productivity','/dashboard/wp-qa','/dashboard/iv-care','/dashboard/audit-chart','/dashboard/fall-report','/dashboard/pressure-sore-report','/dashboard/readmit-report','/dashboard/ama-report','/dashboard/readmit-ama'].some(p=>path===p||path.startsWith(p+'/')))return 'monthly';
+  if(['/dashboard/productivity','/dashboard/wp-qa','/dashboard/iv-care','/dashboard/audit-chart','/dashboard/fall-report','/dashboard/pressure-sore-report','/dashboard/readmit-report','/dashboard/ama-report','/dashboard/readmit-ama','/dashboard/inpatient-days'].some(p=>path===p||path.startsWith(p+'/')))return 'monthly';
   return 'all';
 }
 

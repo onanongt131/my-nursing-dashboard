@@ -39,6 +39,7 @@ const TAB_ROUTES: Record<string, string> = {
   'fall-report': '/dashboard/fall-report',
   'pressure-sore-report': '/dashboard/pressure-sore-report',
   'ama-report': '/dashboard/ama-report',
+  'inpatient-days': '/dashboard/inpatient-days',
   'iv-care': '/dashboard/iv-care',
   rm: '/dashboard/rm',
   staffing: '/dashboard/staffing',
@@ -60,6 +61,7 @@ function getActiveTab(pathname: string): string {
   if (pathname.startsWith('/dashboard/fall-report')) return 'fall-report';
   if (pathname.startsWith('/dashboard/pressure-sore-report')) return 'pressure-sore-report';
   if (pathname.startsWith('/dashboard/ama-report')) return 'ama-report';
+  if (pathname.startsWith('/dashboard/inpatient-days')) return 'inpatient-days';
   if (pathname.startsWith('/dashboard/audit-chart')) return 'audit-chart';
   if (pathname.startsWith('/dashboard/iv-care')) return 'iv-care';
   if (pathname.startsWith('/dashboard/rm')) return 'rm';
@@ -88,7 +90,7 @@ export default function DashboardLayoutContent({
     // หน้าหน่วยงานของฉัน: ไม่ต้องแสดง Sidebar "ระบบงาน"
     const ownDept = profile?.department_id != null && String(profile.department_id).trim() !== '' ? `/dashboard/departments/${encodeURIComponent(String(profile.department_id))}` : null;
     if (ownDept && (path === ownDept || path.startsWith(ownDept + '/'))) return null;
-    if (['/dashboard/category','/dashboard/strategy','/dashboard/rm','/dashboard/productivity','/dashboard/wp-qa','/dashboard/iv-care','/dashboard/audit-chart','/dashboard/fall-report','/dashboard/pressure-sore-report','/dashboard/readmit-report','/dashboard/ama-report','/dashboard/readmit-ama'].some(p => path === p || path.startsWith(p+'/'))) return 'report';
+    if (['/dashboard/category','/dashboard/strategy','/dashboard/rm','/dashboard/productivity','/dashboard/wp-qa','/dashboard/iv-care','/dashboard/audit-chart','/dashboard/fall-report','/dashboard/pressure-sore-report','/dashboard/readmit-report','/dashboard/ama-report','/dashboard/readmit-ama','/dashboard/inpatient-days'].some(p => path === p || path.startsWith(p+'/'))) return 'report';
     return 'work';
   };
   const [selectedSidebar, setSelectedSidebar] = useState<string | null>(() => sectionFromPath(pathname));

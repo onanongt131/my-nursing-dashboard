@@ -32,6 +32,8 @@ export default function ReadmitCareModal({
   const [hn, setHn] = useState('');
   const [an, setAn] = useState('');
   const [age, setAge] = useState('');
+  const [ageMonths, setAgeMonths] = useState('');
+  const [ageDays, setAgeDays] = useState('');
   const [admitDate, setAdmitDate] = useState(new Date().toISOString().slice(0, 10));
   const [admitDiagnosis, setAdmitDiagnosis] = useState('');
   const [previousDischargeDate, setPreviousDischargeDate] = useState('');
@@ -112,7 +114,9 @@ export default function ReadmitCareModal({
         department_id: Number(departmentId),
         hn,
         an,
-        age: age !== '' ? Number(age) : null,
+        age: age !== '' ? Number(age) : (ageMonths !== '' || ageDays !== '' ? 0 : null),
+        // เด็ก: เก็บอายุเต็ม ปี เดือน วัน (รูปแบบเดียวกับที่ VNDR ส่ง)
+        age_text: ageMonths !== '' || ageDays !== '' ? `${Number(age || 0)} ปี ${Number(ageMonths || 0)} เดือน ${Number(ageDays || 0)} วัน` : null,
         admit_date: admitDate || null,
         admit_diagnosis: admitDiagnosis || null,
         previous_discharge_date: previousDischargeDate || null,
@@ -128,7 +132,7 @@ export default function ReadmitCareModal({
       alert('บันทึกข้อมูล Re-admit รายเคสสำเร็จ');
       setHn('');
       setAn('');
-      setAge('');
+      setAge('');setAgeMonths('');setAgeDays('');
       setAdmitDiagnosis('');
       setPreviousDischargeDate('');
       setDischargeWard('');
@@ -240,15 +244,15 @@ export default function ReadmitCareModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-teal-900 mb-1">อายุ (ปี)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="ระบุอายุ"
-                    value={age}
-                    onChange={(e) => setAge(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-teal-500"
-                  />
+                  <label className="block text-xs font-semibold text-teal-900 mb-1">อายุ <span className="font-normal text-teal-700">(เด็ก: ใส่เดือน วัน)</span></label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {([['ปี',age,setAge,150],['เดือน',ageMonths,setAgeMonths,11],['วัน',ageDays,setAgeDays,30]] as const).map(([unit,value,set,max])=>(
+                      <label key={unit} className="relative block">
+                        <input type="number" min="0" max={max} step="1" placeholder="0" aria-label={`อายุ (${unit})`} value={value} onChange={(e) => set(e.target.value)}
+                          className="w-full rounded-lg border bg-white py-2 pl-2 pr-10 text-sm [appearance:textfield] focus:ring-2 focus:ring-teal-500 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+                        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-500">{unit}</span>
+                      </label>))}
+                  </div>
                 </div>
               </div>
 

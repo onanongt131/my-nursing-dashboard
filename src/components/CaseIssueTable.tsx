@@ -56,7 +56,7 @@ const CONFIG: Record<Kind, { title: string; summary: (c: Case) => string | null;
   readmit: {
     title: 'สรุปประเด็นรายกรณี · Re-admit',
     summary: (c) => [text(c.admit_diagnosis) && `Admit: ${c.admit_diagnosis}`, text(c.discharge_diagnosis) && `จำหน่ายครั้งก่อน: ${c.discharge_diagnosis}`].filter(Boolean).join('\n') || null,
-    dateSuffix: (c) => (c.age != null ? `อายุ ${c.age} ปี` : null),
+    dateSuffix: (c) => (text(c.age_text) ? `อายุ ${c.age_text}` : c.age != null ? `อายุ ${c.age} ปี` : null),
     anInline: true,
     caseWidth: 'w-64 min-w-[250px]',
     summaryWidth: 'w-56 min-w-[200px]',

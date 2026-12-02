@@ -58,6 +58,8 @@ function fieldLabel(key: string) {
   const sub = /^s(\d)_(\d)_/.exec(key), sec = /^s(\d)_[a-z]/.exec(key);
   return sub ? `${sub[1]}.${sub[2]} ${base}` : sec ? `${sec[1]} ${base}` : base;
 }
+// อายุ: เด็กแสดง ปี เดือน วัน (age_text) • ผู้ใหญ่แสดงจำนวนปี
+const ageText = (r: Rec) => { const full = t(r.age_text); if (full && /[ปีเดือนวัน]/.test(full)) return full; return r.age == null || r.age === '' ? '' : `${r.age} ปี`; };
 const readableNotes = (text: string) => text.replace(/\bs\d_[a-z0-9_]+(?=\s*:)/g, (code) => fieldLabel(code));
 
 /** มุมมองอ่านอย่างเดียวของ Audit เวชระเบียน: เรียงส่วนที่ 1–5 ทีละข้อ พร้อมคะแนนและหมายเหตุ */
@@ -199,7 +201,7 @@ export default function SubmittedRecordsTab({ departmentId, pressureEnabled = fa
                   {source.table === 'nursing_chart_audits' ? <AuditView r={r} /> : <>
                   <dl className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
                     {source.table === 'wp_qa_records' && r.wp_name && <div className="min-w-0 sm:col-span-2 lg:col-span-3"><dt className="font-semibold text-slate-500">แนวปฏิบัติ (WP)</dt><dd className="font-semibold text-slate-800">{t(r.wp_name)}</dd></div>}
-                    {detailKeys.filter((k) => k in r).map((k) => <div key={k} className="min-w-0"><dt className="font-semibold text-slate-500">{fieldLabel(k)}</dt><dd className="whitespace-pre-line break-words text-slate-800">{(/_notes$/.test(k) ? readableNotes(t(r[k])) : t(r[k])) || '—'}</dd></div>)}
+                    {detailKeys.filter((k) => k in r && k !== 'age_text').map((k) => <div key={k} className="min-w-0"><dt className="font-semibold text-slate-500">{k === 'age' ? 'อายุ' : fieldLabel(k)}</dt><dd className="whitespace-pre-line break-words text-slate-800">{(k === 'age' ? ageText(r) : /_notes$/.test(k) ? readableNotes(t(r[k])) : t(r[k])) || '—'}</dd></div>)}
                   </dl>
                   {(fields[source.table] ?? []).some((k) => k === 'answers' || k === 'contributing_factors') && <p className="mt-2 text-[11px] text-slate-400">ปัจจัยที่ส่งผล ดูได้ในหน้าต่างแก้ไข</p>}
                   </>}

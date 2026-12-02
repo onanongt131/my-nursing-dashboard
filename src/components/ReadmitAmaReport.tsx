@@ -96,10 +96,10 @@ export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
   {loading?<p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">กำลังโหลด…</p>:
   <ReportViewSwitch summary={<><ExecutiveSummary metric={meta.rateLabel} unit="%" good={TARGETS[kind].good} goodLabel={TARGETS[kind].label} lines={TARGETS[kind].lines} badness={v=>v}
    overall={overall.rate} monthly={execMonthly} rows={execRows} pendingCount={pendingAll}
-   note={`${meta.rateLabel} = จำนวนราย ÷ ${meta.denominator} × 100 · ${includePending?'รวมรายการรออนุมัติ':'เฉพาะรายการอนุมัติ'}`}/>
+   note={`${meta.rateLabel} = จำนวนราย ÷ ${meta.denominator} × 100${kind==='readmit'?' · นับให้หน่วยงานที่จำหน่ายครั้งก่อน':''} · ${includePending?'รวมรายการรออนุมัติ':'เฉพาะรายการอนุมัติ'}`}/>
    <CaseIssueTable key={kind+part} kind={kind} year={year} includePending={includePending} wardFilter={split?(name:string)=>inPart(part,name):undefined} scopeLabel={split&&part==='revisit'?'ส่วน Revisit (ICU)':undefined}/></>}>
   <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3"><div><h2 className="text-sm font-bold text-slate-800">{meta.rateLabel} (%) = จำนวนราย ÷ {meta.denominator} × 100</h2></div>
+   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3"><div><h2 className="text-sm font-bold text-slate-800">{meta.rateLabel} (%) = จำนวนราย ÷ {meta.denominator} × 100</h2>{kind==='readmit'&&<p className="text-xs text-slate-500">นับให้หน่วยงานที่จำหน่ายครั้งก่อน (หอผู้ป่วยเดิม) • หากไม่พบหอเดิมในระบบ นับให้หน่วยงานที่รับกลับ</p>}</div>
     <div className="text-sm font-semibold text-slate-700">รวมทั้งปี {fmt(overall.rate)}% ({overall.ratedCount}/{overall.denominator??'?'} • ทั้งหมด {overall.count} ราย){pendingAll>0&&<span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">รออนุมัติ {pendingAll}</span>}</div></div>
    {loading?<p className="p-6 text-sm text-slate-500">กำลังโหลด…</p>:!departments.length?<p className="p-6 text-sm text-slate-500">ไม่มีหน่วยงานที่มีสิทธิ์ดู</p>:
    <MonthlyTableViewport label={meta.title}><table className="w-full table-fixed border-collapse text-xs">

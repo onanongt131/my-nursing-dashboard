@@ -2,6 +2,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {db,currentUser,fail,unexpected,patientDetailScope,maskPatient,PRESSURE_SORE_ALL} from '@/lib/audits/chartServer';
 import {isInspectionWard,normalizeWard} from '@/lib/inspectionWards';
 import {monthlyNpRoster} from '@/lib/monthlyNpRoster';
+import {readmitAttributor} from '@/lib/readmitAttribution';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -42,8 +43,9 @@ export async function GET(request:NextRequest){
   const cfg=CONFIG[kind];
   const rows:Record<string,any>[]=[];
   for(let offset=0;;offset+=1000){
-   const read=(columns:string)=>client.from(cfg.table).select('id,department_id,status,'+columns)
-    .in('department_id',allowed.map(d=>d.id)).in('status',['approved','pending'])
+   // Re-admit: อ่านทุกหน่วยงาน แล้วนับให้หน่วยงานที่จำหน่ายครั้งก่อน (กรองหน่วยงานด้านล่าง)
+   const base=(columns:string)=>{const q=client.from(cfg.table).select('id,department_id,status,'+columns);return kind==='readmit'?q:q.in('department_id',allowed.map(d=>d.id));};
+   const read=(columns:string)=>base(columns).in('status',['approved','pending'])
     .gte(cfg.date,start).lt(cfg.date,end).order(cfg.date).order('id').range(offset,offset+999).returns<Record<string,any>[]>();
    let {data,error:readError}=await read(cfg.columns);
    // ยังไม่ได้รัน supabase/readmit_age_text.sql: อ่านแบบเดิมโดยไม่มี age_text
@@ -52,7 +54,13 @@ export async function GET(request:NextRequest){
    rows.push(...(data??[]));
    if((data?.length??0)<1000)break;
   }
-  const items=rows.map(r=>maskPatient({...r,date:r[cfg.date],department:names.get(String(r.department_id))??`หน่วยงาน ${r.department_id}`},scope));
+  const attribute=kind==='readmit'?readmitAttributor(departments??[]):null;
+  const items=rows.flatMap(r=>{
+   if(!attribute)return [maskPatient({...r,date:r[cfg.date],department:names.get(String(r.department_id))??`หน่วยงาน ${r.department_id}`},scope)];
+   const dept=attribute(r).department_id;if(!names.has(String(dept)))return [];
+   const row={...r,admit_department_id:r.department_id,department_id:dept,date:r[cfg.date],department:names.get(String(dept))!};
+   return [scope&&scope.has(Number(r.department_id))?row:maskPatient(row,scope)];
+  });
   return NextResponse.json({items},{headers:{'Cache-Control':'private, no-store'}});
  }catch(error){return unexpected(error);}
 }

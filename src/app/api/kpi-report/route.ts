@@ -1,3 +1,4 @@
+import { readmitAttributor } from '@/lib/readmitAttribution';
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser, db, fail, unexpected } from '@/lib/audits/chartServer';
 import { monthlyProductivity, type DailyProductivity } from '@/lib/productivityReport';
@@ -38,7 +39,7 @@ async function autoValues(): Promise<Record<number, { value: number; note: strin
     safe(readAll('fall_monthly_summary', 'id,fiscal_year,month', (q) => approved(q).in('fiscal_year', [FY - 1, FY]))),
     safe(readAll('pressure_sore_monthly_summaries', 'id,surveillance_patient_days', (q) => approved(q).gte('month', START_M).lt('month', END_M))),
     safe(readAll('pressure_sore_incident_records', 'id,wound_level', (q) => approved(q).gte('wound_found_date', START).lt('wound_found_date', END))),
-    safe(readAll('readmit_incident_records', 'id,department_id,admit_date', (q) => approved(q).gte('admit_date', START).lt('admit_date', END))),
+    safe(readAll('readmit_incident_records', 'id,department_id,admit_date,discharge_ward', (q) => approved(q).gte('admit_date', START).lt('admit_date', END))),
     safe(readAll('readmit_monthly_summary', 'id,department_id,fiscal_year,month,prev_month_discharges', (q) => approved(q).in('fiscal_year', [FY - 1, FY]))),
     safe(readAll('departments', 'id,Department', (q) => q)),
   ]);
@@ -91,7 +92,9 @@ async function autoValues(): Promise<Record<number, { value: number; note: strin
     const den = new Map<string, number>();
     for (const r of raSum) { if (revisitIds.has(String(r.department_id))) continue; const p = `${Number(r.fiscal_year) - 543}-${String(r.month).padStart(2, '0')}`; if (p >= START_M && p < END_M && Number(r.prev_month_discharges) > 0) den.set(`${r.department_id}|${p}`, Number(r.prev_month_discharges)); }
     const total = [...den.values()].reduce((a, b) => a + b, 0);
-    const cases = (raInc ?? []).filter((r) => den.has(`${r.department_id}|${String(r.admit_date).slice(0, 7)}`)).length;
+    // Re-admit นับให้หน่วยงานที่จำหน่ายครั้งก่อน
+    const attribute = readmitAttributor(depts ?? []);
+    const cases = (raInc ?? []).map((r): Row => ({ ...r, department_id: attribute(r).department_id })).filter((r) => den.has(`${r.department_id}|${String(r.admit_date).slice(0, 7)}`)).length;
     if (total > 0) put(161, (cases / total) * 100, `${cases} ราย / จำหน่าย ${total} (ไม่รวม Revisit ICU)`);
   }
   return out;

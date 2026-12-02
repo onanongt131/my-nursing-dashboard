@@ -18,6 +18,8 @@ async function handle(request:NextRequest,context:{params:Promise<{id:string}>},
  let q=remove?db().from('profiles').delete():db().from('profiles').update(update);
  q=q.eq('id',id);q=profile.status===null?q.is('status',null):q.eq('status',profile.status);
  const {data:changed,error:changeError}=await q.select('id');if(changeError){if(/extra_department_ids/.test(String(changeError.message||'')))return fail('ยังไม่ได้เพิ่มคอลัมน์ extra_department_ids ใน Supabase กรุณารัน SQL ก่อน',409);throw changeError;}if(!changed?.length)return fail('ข้อมูลเปลี่ยนแปลงแล้ว กรุณาโหลดใหม่',409);
+ // ลบคำขอสมัคร: ลบบัญชีเข้าสู่ระบบด้วย เพื่อให้สมัครใหม่ได้โดยไม่มีอีเมลค้าง
+ if(remove&&changed?.length){const {error:authError}=await db().auth.admin.deleteUser(id);if(authError&&!/not.?found/i.test(authError.message))console.error('Auth user delete failed',authError.name);}
  invalidateDepartmentKpi();
  return NextResponse.json({ok:true},{headers:{'Cache-Control':'no-store'}});
 }catch(e){return unexpected(e);}}

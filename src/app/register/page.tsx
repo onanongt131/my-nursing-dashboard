@@ -4,6 +4,16 @@ import { createClient } from '@/utils/supabase/client';
 import { useRouter } from 'next/navigation';
 import { Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 
+// โดเมนที่พิมพ์ผิดบ่อย → อีเมลยืนยันส่งไม่ถึงและตีกลับ (Supabase จำกัดการส่งอีเมลถ้าตีกลับมาก)
+const DOMAIN_TYPOS: Record<string, string> = { 'gmail.co': 'gmail.com', 'gmail.con': 'gmail.com', 'gmial.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gamil.com': 'gmail.com', 'gmail.cm': 'gmail.com', 'gmail.om': 'gmail.com', 'gmaill.com': 'gmail.com', 'hotmail.co': 'hotmail.com', 'hotmail.con': 'hotmail.com', 'hotmial.com': 'hotmail.com', 'hotmai.com': 'hotmail.com', 'outlook.co': 'outlook.com', 'outlook.con': 'outlook.com', 'yahoo.co': 'yahoo.com', 'yahoo.con': 'yahoo.com', 'icloud.co': 'icloud.com' };
+const emailIssue = (value: string) => {
+  const v = value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(v)) return 'รูปแบบอีเมลไม่ถูกต้อง';
+  const domain = v.split('@')[1];
+  if (DOMAIN_TYPOS[domain]) return `อีเมลน่าจะพิมพ์ผิด: @${domain} → ควรเป็น @${DOMAIN_TYPOS[domain]}`;
+  return '';
+};
+
 interface Department {
   id: string;
   Department: string;
@@ -12,6 +22,7 @@ interface Department {
 export default function RegisterPage() {
   const supabase = createClient();
   const [email, setEmail] = useState('');
+  const [emailConfirm, setEmailConfirm] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [deptId, setDeptId] = useState(''); 
@@ -45,6 +56,9 @@ export default function RegisterPage() {
     setErrorMsg('');
     setSuccessMsg('');
 
+    const issue = emailIssue(email);
+    if (issue) { setErrorMsg(issue); return; }
+    if (email.trim().toLowerCase() !== emailConfirm.trim().toLowerCase()) { setErrorMsg('อีเมลทั้งสองช่องไม่ตรงกัน กรุณาตรวจสอบ'); return; }
     if (!deptId) {
       setErrorMsg('กรุณาเลือกหน่วยงานพยาบาลของคุณ');
       return;
@@ -59,7 +73,7 @@ export default function RegisterPage() {
     try {
       // ใน handleSignUp function
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: email.trim().toLowerCase(),
         password,
         options: {
           data: {
@@ -79,7 +93,9 @@ export default function RegisterPage() {
         return;
       }
 
-      setSuccessMsg('สมัครสมาชิกสำเร็จ! โปรดตรวจสอบอีเมลของคุณเพื่อยืนยันการใช้งาน');
+      // ปิดการยืนยันอีเมลใน Supabase แล้ว (ไม่มีอีเมลส่งออก) → ได้ session ทันที • ยังต้องรอผู้ดูแลระบบอนุมัติ
+      if (data?.session) { await supabase.auth.signOut(); setSuccessMsg('สมัครสมาชิกสำเร็จ! รอผู้ดูแลระบบอนุมัติก่อนเข้าใช้งาน'); }
+      else setSuccessMsg('สมัครสมาชิกสำเร็จ! โปรดตรวจสอบอีเมลของคุณเพื่อยืนยัน แล้วรอผู้ดูแลระบบอนุมัติ');
       setTimeout(() => router.push('/login'), 3500);
     } catch (err: any) {
       setErrorMsg(err.message || 'เกิดข้อผิดพลาดที่ไม่คาดคิด');
@@ -116,6 +132,13 @@ export default function RegisterPage() {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">อีเมลผู้ใช้งาน</label>
             <input className="w-full p-3 border border-gray-300 rounded-xl" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            {email && emailIssue(email) && <p className="mt-1 text-xs text-amber-700">{emailIssue(email)}</p>}
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">ยืนยันอีเมลอีกครั้ง</label>
+            <input className="w-full p-3 border border-gray-300 rounded-xl" type="email" value={emailConfirm} onChange={(e) => setEmailConfirm(e.target.value)} onPaste={(e) => e.preventDefault()} autoComplete="off" required />
+            {emailConfirm && email.trim().toLowerCase() !== emailConfirm.trim().toLowerCase() && <p className="mt-1 text-xs text-red-600">อีเมลไม่ตรงกัน</p>}
+            <p className="mt-1 text-xs text-gray-500">ใช้อีเมลที่ใช้งานจริง • หากลืมรหัสผ่าน ระบบจะส่งลิงก์ไปที่อีเมลนี้</p>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">รหัสผ่าน</label>

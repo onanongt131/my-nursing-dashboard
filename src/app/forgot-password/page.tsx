@@ -8,6 +8,7 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -16,18 +17,22 @@ export default function ForgotPasswordPage() {
 
   async function handleReset(e: React.FormEvent) {
     e.preventDefault();
+    if (cooldown > 0) return;
     setLoading(true);
     setMessage('');
 
     // ส่งลิงก์รีเซ็ตไปที่อีเมล โดยกำหนดให้ Redirect มาที่หน้า update-password ของคุณ
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: `${window.location.origin}/update-password`,
     });
 
     if (error) {
       setMessage("เกิดข้อผิดพลาด: " + error.message);
     } else {
-      setMessage("ส่งลิงก์รีเซ็ตไปที่อีเมลของคุณแล้ว กรุณาตรวจสอบกล่องข้อความ");
+      setMessage("ส่งลิงก์รีเซ็ตไปที่อีเมลของคุณแล้ว กรุณาตรวจสอบกล่องข้อความและโฟลเดอร์สแปม • หากไม่ได้รับภายใน 10 นาที อย่ากดส่งซ้ำหลายครั้ง ให้ติดต่อผู้ดูแลระบบเพื่อตั้งรหัสผ่านใหม่");
+      // กันกดส่งซ้ำ: ส่งซ้ำได้หลัง 2 นาที (อีเมลที่ส่งซ้ำไปที่อยู่ผิดทำให้ตีกลับมากขึ้น)
+      setCooldown(120);
+      const timer = setInterval(() => setCooldown((s) => { if (s <= 1) { clearInterval(timer); return 0; } return s - 1; }), 1000);
     }
     setLoading(false);
   }
@@ -49,10 +54,10 @@ export default function ForgotPasswordPage() {
         
         <button 
           type="submit" 
-          disabled={loading}
+          disabled={loading || cooldown > 0}
           className="w-full bg-purple-600 text-white py-3 rounded-xl font-bold hover:bg-purple-700 transition"
         >
-          {loading ? 'กำลังส่ง...' : 'ส่งลิงก์รีเซ็ต'}
+          {loading ? 'กำลังส่ง...' : cooldown > 0 ? `ส่งซ้ำได้ใน ${cooldown} วินาที` : 'ส่งลิงก์รีเซ็ต'}
         </button>
 
         <div className="mt-4 text-center">

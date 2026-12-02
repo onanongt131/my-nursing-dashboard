@@ -84,6 +84,7 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
     { name: 'pressure-sore-report', label: 'Pressure sore', path: '/dashboard/pressure-sore-report' },
     { name: 'readmit-report', label: 'Re-admit', path: '/dashboard/readmit-report' },
     { name: 'ama-report', label: 'จำหน่ายไม่สมัครใจ (AMA)', path: '/dashboard/ama-report' },
+    { name: 'inpatient-days', label: 'วันนอนผู้ป่วยใน', path: '/dashboard/inpatient-days' },
   ];
 
 

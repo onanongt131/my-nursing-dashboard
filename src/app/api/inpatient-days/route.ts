@@ -6,6 +6,8 @@ export const dynamic='force-dynamic';
 // วันนอนผู้ป่วยใน = ผลรวม "คงพยาบาล" (nursing_count) เวรบ่ายของแต่ละวัน จาก daily_staffing
 // (นิยามเดียวกับวันนอนเฝ้าระวังของ Pressure sore) • รายงานรวม ไม่มีข้อมูลผู้ป่วยรายคน
 const MONTHS=[10,11,12,1,2,3,4,5,6,7,8,9];
+// กลุ่มที่รายงานนี้แยกจากกลุ่มงานในตาราง departments
+const reportGroup=(name:string,group:string)=>/ศัลยกรรมกระดูก|ออร์โธ|ortho/i.test(name.replace(/\s+/g,''))?'ศัลยกรรมกระดูก':group;
 const isAfternoon=(s:unknown)=>/บ่าย|evening|afternoon/i.test(String(s??''));
 export async function GET(request:NextRequest){
  try{
@@ -31,7 +33,7 @@ export async function GET(request:NextRequest){
     for(let day=1;day<=days;day++){const date=`${y}-${mm}-${String(day).padStart(2,'0')}`;if(date>today)break;expected++;const v=byDay.get(`${d.id}|${date}`);if(v!==undefined){total+=v;recorded++;}}
     return {month:m,value:recorded?total:null,recorded,expected};
    });
-   return {id:Number(d.id),name:String(d.Department??`หน่วยงาน ${d.id}`),group:String(d.group??'').trim()||'ไม่ระบุกลุ่มงาน',months};
+   return {id:Number(d.id),name:String(d.Department??`หน่วยงาน ${d.id}`),group:reportGroup(String(d.Department??''),String(d.group??'').trim()||'ไม่ระบุกลุ่มงาน'),months};
   }).sort((a,b)=>a.group.localeCompare(b.group,'th')||a.name.localeCompare(b.name,'th',{numeric:true}));
   return NextResponse.json({fiscal_year:fy,months:MONTHS,units},{headers:{'Cache-Control':'private, no-store'}});
  }catch(e){console.error('Inpatient days read failed',(e as {code?:string})?.code||'unknown');return fail('อ่านข้อมูลวันนอนผู้ป่วยในไม่สำเร็จ',500);}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
 import Link from 'next/link';
 
@@ -9,6 +9,8 @@ export default function ForgotPasswordPage() {
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  // รับอีเมลที่กรอกไว้จากหน้าเข้าสู่ระบบ (?email=)
+  useEffect(() => { const q = new URLSearchParams(window.location.search).get('email'); if (q) setEmail(q); }, []);
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

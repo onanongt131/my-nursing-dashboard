@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,10 @@ type Phase = 'checking' | 'ready' | 'invalid' | 'done';
  *  3) #access_token=...               (implicit)
  */
 export default function UpdatePasswordPage() {
-  const [supabase] = useState(() => createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!));
+  // ลิงก์ ?code= (PKCE) ใช้ client ของ @supabase/ssr ที่เก็บ code verifier ไว้ • ลิงก์แบบ #access_token / token_hash ใช้ client ธรรมดา
+  const [pkce] = useState(() => createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!));
+  const [plain] = useState(() => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { flowType: 'implicit', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }));
+  const [supabase, setSupabase] = useState<SupabaseClient>(() => plain);
   const [phase, setPhase] = useState<Phase>('checking');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -33,16 +37,16 @@ export default function UpdatePasswordPage() {
       let ok = false, reason = linkError || '';
       try {
         if (tokenHash) {
-          const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
+          const { error } = await plain.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
           ok = !error; if (error) reason = error.message;
         } else if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
-          ok = !error; if (error) reason = error.message;
+          const { error } = await pkce.auth.exchangeCodeForSession(code);
+          ok = !error; if (error) reason = error.message; else setSupabase(pkce as unknown as SupabaseClient);
         } else if (hash.get('access_token') && hash.get('refresh_token')) {
-          const { error } = await supabase.auth.setSession({ access_token: hash.get('access_token')!, refresh_token: hash.get('refresh_token')! });
+          const { error } = await plain.auth.setSession({ access_token: hash.get('access_token')!, refresh_token: hash.get('refresh_token')! });
           ok = !error; if (error) reason = error.message;
         }
-        if (!ok) { const { data } = await supabase.auth.getSession(); ok = !!data.session; }
+        if (!ok && !code) { const { data } = await plain.auth.getSession(); ok = !!data.session; }
       } catch (e) { reason = e instanceof Error ? e.message : String(e); }
       if (cancelled) return;
       // ลบโทเค็นออกจากแถบที่อยู่ ป้องกันการใช้ซ้ำ/แชร์ลิงก์
@@ -53,7 +57,7 @@ export default function UpdatePasswordPage() {
         : /expired|invalid/i.test(reason) ? 'ลิงก์หมดอายุหรือถูกใช้ไปแล้ว' : reason ? 'ยืนยันลิงก์ไม่สำเร็จ' : 'ไม่พบข้อมูลยืนยันจากลิงก์ในอีเมล');
     })();
     return () => { cancelled = true; };
-  }, [supabase]);
+  }, [pkce, plain]);
 
   async function handleUpdate(e: React.FormEvent) {
     e.preventDefault();

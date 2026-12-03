@@ -11,9 +11,12 @@ import { coalescedReload } from '@/lib/coalescedReload';
 
 export default function AuditChartPage() {
   const supabase = useMemo(()=>createClient(),[]);
-  const [data, setData] = useState<any[]>([]);
-  const [departments, setDepartments] = useState<any[]>([]);
+  const [ipd, setIpd] = useState<{items:any[];departments:any[]}>({items:[],departments:[]});
+  const [other, setOther] = useState<{items:any[];departments:any[]}>({items:[],departments:[]});
   const [error,setError]=useState('');
+  const [scope,setScope]=useState<'ipd'|'other'>('ipd');
+  // IPD และนอก IPD (วิสัญญี ER ห้องคลอด ไตเทียม เวชศาสตร์ใต้น้ำ) แสดงรูปแบบเดียวกัน
+  const {items:data,departments}=scope==='ipd'?ipd:other;
   const [loading, setLoading] = useState(true);
   const [exportMonth,setExportMonth]=useState(10);
   const [selectedYear, setSelectedYear] = useState<string>('2570');
@@ -39,7 +42,7 @@ export default function AuditChartPage() {
       try {
         const response=await fetch('/api/audit-chart-report',{cache:'no-store'});
         const body=await response.json();if(!response.ok)throw new Error(body.error||'โหลดรายงานไม่สำเร็จ');
-        setData(body.items||[]);setDepartments(body.departments||[]);setError('');
+        setIpd({items:body.items||[],departments:body.departments||[]});setOther({items:body.special?.items||[],departments:body.special?.departments||[]});setError('');
       } catch (err) {
         setError(err instanceof Error?err.message:'โหลดรายงานไม่สำเร็จ');
       } finally {
@@ -57,6 +60,7 @@ export default function AuditChartPage() {
         () => reload.trigger()
       )
       .on('postgres_changes',{event:'*',schema:'public',table:'nursing_chart_audits'},()=>reload.trigger())
+      .on('postgres_changes',{event:'*',schema:'public',table:'nso_special_audits'},()=>reload.trigger())
       .subscribe();
 
     return () => {
@@ -89,9 +93,9 @@ export default function AuditChartPage() {
   };
 
   const fiscalYears = useMemo(() => {
-    const years = data.map((item) => String(item.fiscal_year));
+    const years = [...ipd.items,...other.items].map((item) => String(item.fiscal_year));
     return Array.from(new Set([...years, '2570'])).sort();
-  }, [data]);
+  }, [ipd,other]);
 
   const filteredDataByYear = useMemo(() => {
     return data.filter((item) => String(item.fiscal_year) === selectedYear);
@@ -250,7 +254,7 @@ export default function AuditChartPage() {
   const hasExportData=tableRows.some(row=>row.months[exportMonthCode]!==undefined||row.pendingMonths.has(exportMonthCode));
   function downloadMonthly(){
     const rows=[
-      ['Audit Chart','ปีงบประมาณ',selectedYear,'เดือน',exportMonth],
+      [scope==='ipd'?'Audit Chart IPD':'Audit Chart นอก IPD','ปีงบประมาณ',selectedYear,'เดือน',exportMonth],
       ['หน่วยงาน','A (%)','P (%)','I (%)','E (%)','APIE (%)','สถานะ',...auditNoteFields.map((_,index)=>index<5?`หมายเหตุส่วนที่ ${index+1}`:'หมายเหตุทั่วไป')],
       ...tableRows.map(row=>{
         const records=filteredDataByYear.filter(item=>String(item.department_id)===row.departmentId&&Number(item.month)===exportMonth);
@@ -276,7 +280,7 @@ export default function AuditChartPage() {
     const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
     const link=document.createElement('a');
     link.href=url;
-    link.download=`Audit-Chart-${selectedYear}-${String(exportMonth).padStart(2,'0')}.csv`;
+    link.download=`Audit-Chart-${scope==='ipd'?'IPD':'นอกIPD'}-${selectedYear}-${String(exportMonth).padStart(2,'0')}.csv`;
     link.click();
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
@@ -289,7 +293,11 @@ export default function AuditChartPage() {
     <div className="mx-auto w-full min-w-0 max-w-[1480px] space-y-3 px-3 py-4 sm:px-5 lg:px-6">
       {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
       <header className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-100 bg-white px-5 py-3 shadow-sm ">
-        <div className="min-w-0"><h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">Audit Chart</h1></div>
+        <div className="flex min-w-0 flex-wrap items-center gap-3"><h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">Audit Chart</h1>
+          <div role="tablist" aria-label="กลุ่มหน่วยงาน" className="flex rounded-xl border border-teal-100 bg-teal-50 p-1 text-sm font-bold">
+            {([['ipd','IPD'],['other','นอก IPD']] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={scope===key} onClick={()=>setScope(key)}
+              className={`rounded-lg px-4 py-1.5 transition ${scope===key?'bg-teal-700 text-white shadow-sm':'text-teal-800 hover:bg-white'}`}>{label}</button>)}
+          </div></div>
         <ReportStatusLegend statuses={['pending','waiting']}/>
         <label className="flex shrink-0 items-center gap-3 text-sm font-semibold text-slate-600">ปีงบประมาณ<select value={selectedYear} onChange={e=>setSelectedYear(e.target.value)} className="h-11 rounded-xl border border-teal-200 bg-teal-50 px-4 font-bold text-teal-900 outline-none focus:ring-2 focus:ring-teal-500">{fiscalYears.map(year=><option key={year} value={year}>{year}</option>)}</select></label>
         <div className="flex flex-wrap items-center gap-2 text-xs">

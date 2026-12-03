@@ -17,7 +17,7 @@ export async function GET(request:NextRequest){try{
  const ids=Array.from(new Set([...(data||[]),...(summaries||[])].map(row=>row.created_by).filter(Boolean)));
  const {data:profiles,error:profileError}=ids.length?await db().from('profiles').select('id,full_name').in('id',ids):{data:[],error:null};if(profileError)return unexpected(profileError);
  const names=new Map((profiles||[]).map(profile=>[profile.id,profile.full_name]));
- return NextResponse.json({items:(data||[]).map(row=>({...row,recorded_by_name:names.get(row.created_by)||(row.vndr_recorded_by?`${row.vndr_recorded_by} (VNDR)`:'-')})),summaries:(summaries||[]).map(row=>({...row,recorded_by_name:names.get(row.created_by)||(row.created_by?'-':'VNDR')})),can_approve:canApprove(user,dept),user_id:user.id},{headers:{'Cache-Control':'no-store'}});
+ return NextResponse.json({items:(data||[]).map(row=>({...row,recorded_by_name:names.get(row.created_by)||((row.vndr_recorded_by||row.vndr_recorder)?`${row.vndr_recorded_by||row.vndr_recorder} (VNDR)`:'-')})),summaries:(summaries||[]).map(row=>({...row,recorded_by_name:names.get(row.created_by)||(row.created_by?'-':'VNDR')})),can_approve:canApprove(user,dept),user_id:user.id},{headers:{'Cache-Control':'no-store'}});
 }catch(e){return unexpected(e);}}
 export async function POST(request:NextRequest){try{
  const user=await currentUser();if(!user)return fail('กรุณาเข้าสู่ระบบ',401);

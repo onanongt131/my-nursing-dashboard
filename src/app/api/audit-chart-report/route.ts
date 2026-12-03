@@ -2,7 +2,7 @@ import {monthlyNpRoster} from '@/lib/monthlyNpRoster';
 import {NextResponse} from 'next/server';
 import {db,currentUser,fail,unexpected,patientDetailScope} from '@/lib/audits/chartServer';
 import {aggregateNursingAudits,auditReportGroups} from '@/lib/audits/report';
-import {aggregateSpecialAudits} from '@/lib/audits/specialReport';
+import {aggregateSpecialAudits,withNonIpdOldMax} from '@/lib/audits/specialReport';
 import {resolveAuditType} from '@/lib/auditFormType';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 export async function GET(){try{
@@ -25,5 +25,5 @@ export async function GET(){try{
  // บันทึกข้อความของผู้ตรวจ (อาจมีข้อมูลผู้ป่วย) เห็นเฉพาะหน่วยงานในขอบเขตสิทธิ์
  const scope=await patientDetailScope(user);
  const items=calculated.items.map((row:Record<string,any>)=>!scope||scope.has(Number(row.department_id))?row:{...row,audit_notes:undefined});
- return NextResponse.json({items:[...historical,...items],departments:allowed,skipped:calculated.skipped,special:{departments:special,items:aggregateSpecialAudits(specialRows),historical:specialHistorical}},{headers:{'Cache-Control':'no-store'}});
+ return NextResponse.json({items:[...historical,...items],departments:allowed,skipped:calculated.skipped,special:{departments:special,items:[...specialHistorical.map(withNonIpdOldMax),...aggregateSpecialAudits(specialRows)]}},{headers:{'Cache-Control':'no-store'}});
 }catch(e){return unexpected(e);}}

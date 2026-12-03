@@ -1,60 +1,71 @@
 import { lrAuditGroups } from '@/lib/lrAuditCriteria';
-import { specialUnitAuditForms, groupSection, isSpecialUnitForm } from '@/lib/specialUnitAuditForms';
+import { specialUnitAuditForms, isSpecialUnitForm } from '@/lib/specialUnitAuditForms';
 
-export type SectionScore = { score: number; max: number };
-/** คะแนน Audit นอก IPD รวมรายหน่วยงาน/เดือน (คะแนนที่ได้ ÷ คะแนนเต็มของข้อที่ไม่ใช่ NA) */
-export type SpecialAuditMonth = {
-  department_id: number; form_type: string; fiscal_year: number; month: number;
-  score: number; max: number; charts: number; pending: number; sections: Record<string, SectionScore>;
+type Phase = 'a' | 'p' | 'i' | 'e';
+export const APIE: Phase[] = ['a', 'p', 'i', 'e'];
+/** คะแนนเต็มของข้อมูลเดิม (audit_chart_data) หน่วยงานนอก IPD */
+export const NON_IPD_OLD_MAX: Record<Phase, number> = { a: 120, p: 180, i: 40, e: 40 };
+
+/** แบบวิสัญญีแบ่งตามระยะผ่าตัด จึงกำหนด A/P/I/E รายข้อ */
+const ANESTHESIA: Record<string, Phase> = {
+  an_01: 'a', an_02: 'a', an_03: 'p', an_04: 'p', an_05: 'p', an_06: 'a', an_07: 'a',
+  an_08: 'i', an_09: 'a', an_10: 'i', an_11: 'i', an_12: 'a', an_13: 'e',
 };
 
-const sectionCache = new Map<string, Map<string, string>>();
-function sectionOf(form: string) {
-  let map = sectionCache.get(form);
+/** จัดหมวด A/P/I/E จากชื่อหัวข้อของแบบประเมิน (การส่งต่อ/จำหน่าย นับเป็น E) */
+export function phaseOfTitle(title: string): Phase {
+  if (/\(A\/P\)/.test(title)) return 'a';
+  if (/Implementation|\(I\)|นำสู่การปฏิบัติ/.test(title)) return 'i';
+  if (/Evaluation|\(E\)|ประเมินผล/.test(title)) return 'e';
+  if (/Planning|\(P\)|แผน/.test(title)) return 'p';
+  if (/Assessment|\(A\)|ประเมิน|เวชระเบียน/.test(title)) return 'a';
+  return 'e';
+}
+
+const phaseCache = new Map<string, Map<string, Phase>>();
+function phases(form: string) {
+  let map = phaseCache.get(form);
   if (map) return map;
-  const groups = form === 'lr' ? lrAuditGroups : isSpecialUnitForm(form) ? specialUnitAuditForms[form].groups : [];
-  map = new Map(groups.flatMap(g => g.items.map(i => [i.id, groupSection(g.title)] as [string, string])));
-  sectionCache.set(form, map);
+  if (form === 'anesthesia') map = new Map(Object.entries(ANESTHESIA));
+  else {
+    const groups = form === 'lr' ? lrAuditGroups : isSpecialUnitForm(form) ? specialUnitAuditForms[form].groups : [];
+    map = new Map(groups.flatMap(g => g.items.map(i => [i.id, phaseOfTitle(g.title)] as [string, Phase])));
+  }
+  phaseCache.set(form, map);
   return map;
 }
 
-/** หัวข้อส่วนของแบบประเมินแต่ละหน่วยงาน (ใช้แสดงรายละเอียด) */
-export function specialSectionTitles(form: string): Record<string, string> {
-  if (form === 'lr') return { '1': 'ระยะก่อนคลอด/ก่อนผ่าตัด', '2': 'ระยะคลอด/ผ่าตัด', '3': 'การส่งต่อ' };
-  if (!isSpecialUnitForm(form)) return {};
-  return Object.fromEntries(specialUnitAuditForms[form].headings.map(h => [h.id, h.title.replace(/^\d+\.?\s*/, '')]));
-}
-
 export function scoreSpecialAudit(form: string, answers: unknown) {
-  const full = form === 'hbot' ? 1 : 4, sections: Record<string, SectionScore> = {}, map = sectionOf(form);
-  let score = 0, max = 0;
+  const full = form === 'hbot' ? 1 : 4, map = phases(form);
+  const out: Record<string, number> = { a: 0, p: 0, i: 0, e: 0, a_max: 0, p_max: 0, i_max: 0, e_max: 0 };
   if (answers && typeof answers === 'object') for (const [id, raw] of Object.entries(answers as Record<string, unknown>)) {
-    const a = raw as { score?: unknown; na?: unknown } | null;
-    if (!a || typeof a !== 'object' || a.na === true || typeof a.score !== 'number' || !Number.isFinite(a.score)) continue;
-    const key = map.get(id) || '1', s = (sections[key] ||= { score: 0, max: 0 });
-    s.score += a.score; s.max += full; score += a.score; max += full;
+    const v = raw as { score?: unknown; na?: unknown } | null;
+    if (!v || typeof v !== 'object' || v.na === true || typeof v.score !== 'number' || !Number.isFinite(v.score)) continue;
+    const k = map.get(id) || 'e';
+    out[k] += v.score; out[k + '_max'] += full;
   }
-  return { score, max, sections };
+  return out;
 }
 
-export function fiscalOfMonth(period: string) {
-  const [y, m] = period.split('-').map(Number);
-  return { fiscal_year: (m >= 10 ? y + 1 : y) + 543, month: m };
-}
-
-export function aggregateSpecialAudits(rows: Record<string, unknown>[]): SpecialAuditMonth[] {
-  const out = new Map<string, SpecialAuditMonth>();
+/** แปลงแบบประเมินนอก IPD เป็นแถวรายหน่วยงาน/เดือน รูปแบบเดียวกับ IPD (a,p,i,e + *_max) */
+export function aggregateSpecialAudits(rows: Record<string, unknown>[]) {
+  const out = new Map<string, Record<string, any>>();
   for (const row of rows) {
     const period = String(row.audit_month || row.audit_date || '').slice(0, 7);
     if (!/^\d{4}-\d{2}$/.test(period)) continue;
-    const form = String(row.form_type || ''), { fiscal_year, month } = fiscalOfMonth(period);
-    const r = scoreSpecialAudit(form, row.answers);
-    if (!r.max) continue;
-    const key = `${row.department_id}|${form}|${period}`;
-    const cur = out.get(key) || { department_id: Number(row.department_id), form_type: form, fiscal_year, month, score: 0, max: 0, charts: 0, pending: 0, sections: {} };
-    cur.score += r.score; cur.max += r.max; cur.charts += 1; if (row.status === 'pending') cur.pending += 1;
-    for (const [k, v] of Object.entries(r.sections)) { const s = (cur.sections[k] ||= { score: 0, max: 0 }); s.score += v.score; s.max += v.max; }
-    out.set(key, cur);
+    const [y, m] = period.split('-').map(Number), r = scoreSpecialAudit(String(row.form_type || ''), row.answers);
+    if (!APIE.some(k => r[k + '_max'] > 0)) continue;
+    const key = `${row.department_id}|${period}`;
+    let cur = out.get(key);
+    if (!cur) { cur = { department_id: row.department_id, fiscal_year: (m >= 10 ? y + 1 : y) + 543, month: String(m), audit_month: period, chart_count: 0, source: 'nso_special_audits', a: 0, p: 0, i: 0, e: 0, a_max: 0, p_max: 0, i_max: 0, e_max: 0 }; out.set(key, cur); }
+    cur.chart_count++; cur.pending ||= row.status === 'pending';
+    for (const [k, v] of Object.entries(r)) cur[k] += v;
+    cur.total_apie = cur.a_max + cur.p_max + cur.i_max + cur.e_max;
   }
   return [...out.values()];
+}
+
+/** ข้อมูลเดิมนอก IPD: คะแนนเต็ม A 120, P 180, I 40, E 40 */
+export function withNonIpdOldMax(row: Record<string, any>) {
+  return { ...row, a_max: NON_IPD_OLD_MAX.a, p_max: NON_IPD_OLD_MAX.p, i_max: NON_IPD_OLD_MAX.i, e_max: NON_IPD_OLD_MAX.e, total_apie: 380 };
 }

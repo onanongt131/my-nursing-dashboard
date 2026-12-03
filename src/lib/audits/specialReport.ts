@@ -9,7 +9,6 @@ export const NON_IPD_OLD_MAX: Record<string, Record<Phase, number>> = {
   anesthesia: { a: 140, p: 280, i: 40, e: 40 },
   lr: { a: 140, p: 280, i: 40, e: 40 },
   er: { a: 140, p: 120, i: 140, e: 40 },
-  hbot: { a: 120, p: 180, i: 40, e: 40 },
 };
 
 /** แบบวิสัญญีแบ่งตามระยะผ่าตัด จึงกำหนด A/P/I/E รายข้อ */
@@ -71,8 +70,15 @@ export function aggregateSpecialAudits(rows: Record<string, unknown>[]) {
   return [...out.values()];
 }
 
-/** ข้อมูลเดิมนอก IPD: ใช้คะแนนเต็ม A/P/I/E ตามแบบของหน่วยงาน */
+/** ข้อมูลเดิมนอก IPD: ใช้คะแนนเต็ม A/P/I/E ตามแบบของหน่วยงาน
+ *  เวชศาสตร์ใต้น้ำ คะแนนรายข้อ 0–1 คะแนนเต็มจึงคิดจากจำนวนแฟ้ม (n):
+ *  A 12 ข้อ + เวชระเบียนผู้ป่วยนอก 10 ข้อ (นับรวมใน A เหมือนแบบประเมินปัจจุบัน), P 3, I 4, E 4 ข้อ */
 export function withNonIpdOldMax(row: Record<string, any>, form: string) {
+  if (form === 'hbot') {
+    const n = Number(row.n) > 0 ? Number(row.n) : 5, opd = row.opd_record == null || row.opd_record === '' ? null : Number(row.opd_record);
+    const a_max = (opd === null ? 12 : 22) * n, p_max = 3 * n, i_max = 4 * n, e_max = 4 * n;
+    return { ...row, a: Number(row.a || 0) + (opd || 0), a_max, p_max, i_max, e_max, total_apie: a_max + p_max + i_max + e_max };
+  }
   const m = NON_IPD_OLD_MAX[form] || NON_IPD_OLD_MAX.dialysis;
   return { ...row, a_max: m.a, p_max: m.p, i_max: m.i, e_max: m.e, total_apie: m.a + m.p + m.i + m.e };
 }

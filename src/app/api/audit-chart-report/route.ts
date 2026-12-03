@@ -25,5 +25,5 @@ export async function GET(){try{
  // บันทึกข้อความของผู้ตรวจ (อาจมีข้อมูลผู้ป่วย) เห็นเฉพาะหน่วยงานในขอบเขตสิทธิ์
  const scope=await patientDetailScope(user);
  const items=calculated.items.map((row:Record<string,any>)=>!scope||scope.has(Number(row.department_id))?row:{...row,audit_notes:undefined});
- return NextResponse.json({items:[...historical,...items],departments:allowed,skipped:calculated.skipped,special:{departments:special,items:[...specialHistorical.map(withNonIpdOldMax),...aggregateSpecialAudits(specialRows)]}},{headers:{'Cache-Control':'no-store'}});
+ return NextResponse.json({items:[...historical,...items],departments:allowed,skipped:calculated.skipped,special:{departments:special,items:[...specialHistorical.map(row=>withNonIpdOldMax(row,String(special.find(d=>String(d.id)===String(row.department_id))?.audit_form_type))),...aggregateSpecialAudits(specialRows)]}},{headers:{'Cache-Control':'no-store'}});
 }catch(e){return unexpected(e);}}

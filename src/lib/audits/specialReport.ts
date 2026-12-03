@@ -3,8 +3,14 @@ import { specialUnitAuditForms, isSpecialUnitForm } from '@/lib/specialUnitAudit
 
 type Phase = 'a' | 'p' | 'i' | 'e';
 export const APIE: Phase[] = ['a', 'p', 'i', 'e'];
-/** คะแนนเต็มของข้อมูลเดิม (audit_chart_data) หน่วยงานนอก IPD */
-export const NON_IPD_OLD_MAX: Record<Phase, number> = { a: 120, p: 180, i: 40, e: 40 };
+/** คะแนนเต็มของข้อมูลเดิม (audit_chart_data) หน่วยงานนอก IPD แยกตามแบบประเมิน */
+export const NON_IPD_OLD_MAX: Record<string, Record<Phase, number>> = {
+  dialysis: { a: 120, p: 180, i: 40, e: 40 },
+  anesthesia: { a: 140, p: 280, i: 40, e: 40 },
+  lr: { a: 140, p: 280, i: 40, e: 40 },
+  er: { a: 140, p: 120, i: 140, e: 40 },
+  hbot: { a: 120, p: 180, i: 40, e: 40 },
+};
 
 /** แบบวิสัญญีแบ่งตามระยะผ่าตัด จึงกำหนด A/P/I/E รายข้อ */
 const ANESTHESIA: Record<string, Phase> = {
@@ -65,7 +71,8 @@ export function aggregateSpecialAudits(rows: Record<string, unknown>[]) {
   return [...out.values()];
 }
 
-/** ข้อมูลเดิมนอก IPD: คะแนนเต็ม A 120, P 180, I 40, E 40 */
-export function withNonIpdOldMax(row: Record<string, any>) {
-  return { ...row, a_max: NON_IPD_OLD_MAX.a, p_max: NON_IPD_OLD_MAX.p, i_max: NON_IPD_OLD_MAX.i, e_max: NON_IPD_OLD_MAX.e, total_apie: 380 };
+/** ข้อมูลเดิมนอก IPD: ใช้คะแนนเต็ม A/P/I/E ตามแบบของหน่วยงาน */
+export function withNonIpdOldMax(row: Record<string, any>, form: string) {
+  const m = NON_IPD_OLD_MAX[form] || NON_IPD_OLD_MAX.dialysis;
+  return { ...row, a_max: m.a, p_max: m.p, i_max: m.i, e_max: m.e, total_apie: m.a + m.p + m.i + m.e };
 }

@@ -8,12 +8,15 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {auditNoteFields,reportPercent} from '@/lib/audits/report';
 import { createClient } from '@/utils/supabase/client';
 import { coalescedReload } from '@/lib/coalescedReload';
+import NonIpdAuditChart,{type NonIpdData} from '@/components/NonIpdAuditChart';
 
 export default function AuditChartPage() {
   const supabase = useMemo(()=>createClient(),[]);
   const [data, setData] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
   const [error,setError]=useState('');
+  const [scope,setScope]=useState<'ipd'|'other'>('ipd');
+  const [special,setSpecial]=useState<NonIpdData>({departments:[],items:[],historical:[]});
   const [loading, setLoading] = useState(true);
   const [exportMonth,setExportMonth]=useState(10);
   const [selectedYear, setSelectedYear] = useState<string>('2570');
@@ -39,7 +42,7 @@ export default function AuditChartPage() {
       try {
         const response=await fetch('/api/audit-chart-report',{cache:'no-store'});
         const body=await response.json();if(!response.ok)throw new Error(body.error||'โหลดรายงานไม่สำเร็จ');
-        setData(body.items||[]);setDepartments(body.departments||[]);setError('');
+        setData(body.items||[]);setDepartments(body.departments||[]);setSpecial({departments:body.special?.departments||[],items:body.special?.items||[],historical:body.special?.historical||[]});setError('');
       } catch (err) {
         setError(err instanceof Error?err.message:'โหลดรายงานไม่สำเร็จ');
       } finally {
@@ -57,6 +60,7 @@ export default function AuditChartPage() {
         () => reload.trigger()
       )
       .on('postgres_changes',{event:'*',schema:'public',table:'nursing_chart_audits'},()=>reload.trigger())
+      .on('postgres_changes',{event:'*',schema:'public',table:'nso_special_audits'},()=>reload.trigger())
       .subscribe();
 
     return () => {
@@ -89,9 +93,9 @@ export default function AuditChartPage() {
   };
 
   const fiscalYears = useMemo(() => {
-    const years = data.map((item) => String(item.fiscal_year));
+    const years = [...data,...special.items,...special.historical].map((item) => String(item.fiscal_year));
     return Array.from(new Set([...years, '2570'])).sort();
-  }, [data]);
+  }, [data,special]);
 
   const filteredDataByYear = useMemo(() => {
     return data.filter((item) => String(item.fiscal_year) === selectedYear);
@@ -289,10 +293,14 @@ export default function AuditChartPage() {
     <div className="mx-auto w-full min-w-0 max-w-[1480px] space-y-3 px-3 py-4 sm:px-5 lg:px-6">
       {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
       <header className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-100 bg-white px-5 py-3 shadow-sm ">
-        <div className="min-w-0"><h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">Audit Chart</h1></div>
+        <div className="flex min-w-0 flex-wrap items-center gap-3"><h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">Audit Chart</h1>
+          <div role="tablist" aria-label="กลุ่มหน่วยงาน" className="flex rounded-xl border border-teal-100 bg-teal-50 p-1 text-sm font-bold">
+            {([['ipd','IPD'],['other','นอก IPD']] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={scope===key} onClick={()=>setScope(key)}
+              className={`rounded-lg px-4 py-1.5 transition ${scope===key?'bg-teal-700 text-white shadow-sm':'text-teal-800 hover:bg-white'}`}>{label}</button>)}
+          </div></div>
         <ReportStatusLegend statuses={['pending','waiting']}/>
         <label className="flex shrink-0 items-center gap-3 text-sm font-semibold text-slate-600">ปีงบประมาณ<select value={selectedYear} onChange={e=>setSelectedYear(e.target.value)} className="h-11 rounded-xl border border-teal-200 bg-teal-50 px-4 font-bold text-teal-900 outline-none focus:ring-2 focus:ring-teal-500">{fiscalYears.map(year=><option key={year} value={year}>{year}</option>)}</select></label>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        {scope==='ipd'&&<div className="flex flex-wrap items-center gap-2 text-xs">
           <label htmlFor="audit-export-month" className="font-semibold text-slate-700">เลือกเดือน</label>
           <input id="audit-export-month" type="month"
             value={`${Number(selectedYear)-(exportMonth>=10?544:543)}-${String(exportMonth).padStart(2,'0')}`}
@@ -304,8 +312,9 @@ export default function AuditChartPage() {
             className="h-8 rounded-lg border border-teal-200 bg-white px-2 text-slate-700"/>
           <button type="button" onClick={downloadMonthly} disabled={loading||!!error||!hasExportData}
             className="h-8 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-50">Download</button>
-        </div>
+        </div>}
       </header>
+      {scope==='other'?<NonIpdAuditChart data={special} year={selectedYear}/>:<>
       <section aria-label="สรุปคะแนน APIE" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {([{code:'A',name:'การประเมิน',english:'Assessment',value:summaryStats.A},{code:'P',name:'การวางแผน',english:'Planning',value:summaryStats.P},{code:'I',name:'การปฏิบัติ',english:'Implementation',value:summaryStats.I},{code:'E',name:'การประเมินผล',english:'Evaluation',value:summaryStats.E}]).map(card=><div key={card.code} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"><div className="mb-1 flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-lg bg-teal-50 text-sm font-extrabold text-teal-700">{card.code}</span><span className="text-xs font-semibold text-slate-600">{card.name}</span></div><p className="text-2xl font-extrabold tabular-nums text-slate-900">{card.value}<span className="ml-1 text-sm font-medium text-slate-400">{card.value==='—'?'':'%'}</span></p></div>)}
         <div className="col-span-2 flex flex-col justify-center rounded-2xl bg-teal-800 px-4 py-3 text-white shadow-sm lg:col-span-1"><p className="text-xs font-semibold text-teal-100">คะแนนเฉลี่ยรวม APIE</p><p className="mt-1 text-2xl font-extrabold tabular-nums">{summaryStats.totalAPIE}<span className="ml-1 text-base text-teal-200">{summaryStats.totalAPIE==='—'?'':'%'}</span></p></div>
@@ -418,6 +427,7 @@ export default function AuditChartPage() {
         </MonthlyTableViewport>
       </section>
       </ReportViewSwitch>
+      </>}
 
       {/* Modal แสดงรายละเอียด A, P, I, E และ D/C เมื่อคลิกตัวเลขรายเดือน */}
       {cellModalOpen && (

@@ -7,19 +7,8 @@ import AnesthesiaAuditChartModal from '@/components/AnesthesiaAuditChartModal';
 import DialysisAuditChartModal from '@/components/DialysisAuditChartModal';
 import HBOTAuditChartModal from '@/components/HBOTAuditChartModal';
 
-export type UnitAuditFormType = 'ipd' | 'lr' | 'er' | 'anesthesia' | 'dialysis' | 'hbot';
-
-// Unit names are a temporary fallback. For long-term use, store audit_form_type
-// in departments and pass the value explicitly. No database migration is required here.
-export function resolveAuditType(name: string): UnitAuditFormType {
-  const v = name.trim().toLowerCase();
-  if (/ห้องคลอด|ห้องคลอดและหลังคลอด|labor room/.test(v)) return 'lr';
-  if (/^(er|e\.r\.|ห้องฉุกเฉิน|อุบัติเหตุและฉุกเฉิน)$/.test(v) || v.includes('ฉุกเฉิน')) return 'er';
-  if (/วิสัญญี|anesth/.test(v)) return 'anesthesia';
-  if (/ไตเทียม|dialysis|ฟอกเลือด/.test(v)) return 'dialysis';
-  if (/เวชศาสตร์ใต้น้ำ|เวชศาสตรใต้น้ำ|เวชศาตร์ใต้น้ำ|hbot|hyperbaric/.test(v)) return 'hbot';
-  return 'ipd';
-}
+import { resolveAuditType, type UnitAuditFormType } from '@/lib/auditFormType';
+export { resolveAuditType, type UnitAuditFormType };
 
 type Props = {
  isOpen: boolean; onClose: () => void; departmentId: string | number; departmentName: string;

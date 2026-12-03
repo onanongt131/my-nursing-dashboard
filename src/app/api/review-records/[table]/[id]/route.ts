@@ -73,3 +73,16 @@ export async function PATCH(r:NextRequest,c:Context){try{
  if(['readmit_incident_records','ama_incident_records','readmit_monthly_summary','ama_monthly_summary'].includes(table))invalidateDepartmentKpi();
  return NextResponse.json({item:data},{headers:{'Cache-Control':'no-store'}});
 }catch(e){return unexpected(e);}}
+/** หัวหน้าผู้มีสิทธิ์อนุมัติของหน่วยงาน ลบรายการที่ส่งซ้ำ/ผิด (ทุกสถานะ) */
+export async function DELETE(r:NextRequest,c:Context){try{
+ if(r.headers.get('origin')!==new URL(r.url).origin)return fail('แหล่งที่มาคำขอไม่ถูกต้อง',403);
+ const {table,id}=await c.params;if(!Object.hasOwn(fields,table)||!/^([0-9]+|[0-9a-f-]{36})$/i.test(id))return fail('รายการไม่ถูกต้อง');
+ const user=await currentUser();if(!user)return fail('กรุณาเข้าสู่ระบบ',401);
+ const {data:item,error}=await db().from(table).select('id,department_id,status').eq('id',id).maybeSingle();if(error)return unexpected(error);if(!item)return fail('ไม่พบรายการ หรือถูกลบไปแล้ว',404);
+ const dept=Number(item.department_id);if(!canApprove(user,dept))return fail('ลบได้เฉพาะหัวหน้าหน่วยงานผู้มีสิทธิ์อนุมัติ',403);
+ const {data:gone,error:deleteError}=await db().from(table).delete().eq('id',id).eq('department_id',dept).select('id');
+ if(deleteError)return /foreign key|violates/i.test(String(deleteError.message))?fail('ลบไม่ได้ เพราะมีข้อมูลอื่นอ้างอิงรายการนี้อยู่',409):unexpected(deleteError);
+ if(!gone?.length)return fail('ไม่พบรายการ หรือถูกลบไปแล้ว',404);
+ invalidateDepartmentKpi();
+ return NextResponse.json({ok:true},{headers:{'Cache-Control':'no-store'}});
+}catch(e){return unexpected(e);}}

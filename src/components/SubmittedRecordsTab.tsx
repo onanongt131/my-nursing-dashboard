@@ -104,6 +104,25 @@ export default function SubmittedRecordsTab({ departmentId, pressureEnabled = fa
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<Rec | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  // หัวหน้าหน่วยงาน (ผู้มีสิทธิ์อนุมัติ) ลบรายการที่ส่งซ้ำ/ผิด
+  const remove = async (r: Rec) => {
+    const label = [periodLabel(periodOf(r)), dateOf(r)?.slice(0, 10), source.summary(r)].filter(Boolean).join(' · ');
+    if (!window.confirm(`ลบรายการนี้ถาวร?\n\n${label}\n\nใช้สำหรับรายการที่ส่งซ้ำหรือส่งผิด • ลบแล้วกู้คืนไม่ได้`)) return;
+    const id = String(r.id);
+    setDeleting(id);
+    try {
+      const res = await fetch(`/api/review-records/${source.table}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'ลบไม่สำเร็จ');
+      setOpen(null);
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'ลบไม่สำเร็จ');
+    } finally {
+      setDeleting(null);
+    }
+  };
 
   const group = groups.find((g) => g.key === groupKey) ?? groups[0];
   const source = view === 'monthly' && group.monthly ? group.monthly : group.cases;
@@ -194,6 +213,7 @@ export default function SubmittedRecordsTab({ departmentId, pressureEnabled = fa
                       <button type="button" onClick={() => setOpen(isOpen ? null : id)} className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50">{isOpen ? 'ซ่อน' : 'ดู'}</button>
                       {canEdit(r, canApprove) ? <button type="button" onClick={() => setEditing(r)} className={`rounded-lg border px-2.5 py-1 text-xs font-semibold hover:bg-emerald-50 ${r.status === 'approved' ? 'border-amber-500 text-amber-700' : 'border-emerald-600 text-emerald-700'}`} title={r.status === 'approved' ? 'แก้ไขรายการที่อนุมัติแล้ว (หัวหน้าผู้มีสิทธิ์)' : undefined}>แก้ไข</button>
                         : <span className="px-1 py-1 text-xs text-slate-400" title="อนุมัติแล้ว แก้ไขได้เฉพาะหัวหน้าผู้มีสิทธิ์อนุมัติ">🔒</span>}
+                      {canApprove && <button type="button" disabled={deleting === String(r.id)} onClick={() => void remove(r)} title="ลบรายการที่ส่งซ้ำหรือส่งผิด (เฉพาะหัวหน้าหน่วยงาน)" className="rounded-lg border border-rose-300 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">{deleting === String(r.id) ? 'กำลังลบ…' : 'ลบ'}</button>}
                     </div>
                   </td>
                 </tr>,

@@ -131,7 +131,19 @@ export async function GET(request: NextRequest) {
           !Array.isArray(payload.counts)) {
         return fail('รูปแบบยอดรออนุมัติไม่ถูกต้อง', 503);
       }
-      return Response.json({ total: payload.total, counts: payload.counts }, { headers: noStore });
+      // Pressure sore (รายกรณี + สรุปรายเดือน) และ Audit หน่วยงานพิเศษ ไม่อยู่ใน RPC: นับเพิ่ม (เฉพาะปีงบ 2570 ขึ้นไปที่ต้องอนุมัติ)
+      const count = async (table: string, dateColumn: string, from: string) => {
+        const { count: n, error: e } = await db().from(table).select('id', { count: 'exact', head: true })
+          .eq('department_id', departmentId).eq('status', 'pending').gte(dateColumn, from);
+        return e ? 0 : n ?? 0;
+      };
+      const { data: dept } = await db().from('departments').select('pressure_sore_enabled').eq('id', departmentId).maybeSingle();
+      const [pressureCases, pressureSummaries, special] = await Promise.all([
+        dept?.pressure_sore_enabled === true ? count('pressure_sore_incident_records', 'wound_found_date', '2026-10-01') : 0,
+        dept?.pressure_sore_enabled === true ? count('pressure_sore_monthly_summaries', 'month', '2026-10') : 0,
+        count('nso_special_audits', 'audit_month', '2026-10'),
+      ]);
+      return Response.json({ total: payload.total, counts: payload.counts, extra: { pressure: pressureCases + pressureSummaries, special } }, { headers: noStore });
     }
 
     if (mode === 'monthly-status') {

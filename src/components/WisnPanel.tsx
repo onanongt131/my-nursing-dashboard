@@ -142,8 +142,8 @@ function Row({ u, onSave }: { u: Item; onSave: (rn: number | null) => Promise<bo
           <button type="button" disabled={busy} onClick={() => setEditing(false)} aria-label="ยกเลิก" title="ยกเลิก (Esc)" className="rounded-md p-1 text-gray-400 hover:bg-gray-100">✕</button>
           {u.rnSource === 'manual' && <button type="button" disabled={busy} onClick={() => commit(null)} title={u.staffRn === null ? 'ลบค่าที่กรอก' : `กลับไปใช้จำนวนจากตาราง staff (${u.staffRn})`} className="rounded-md p-1 text-[11px] text-gray-400 hover:bg-gray-100 hover:text-gray-700">↺</button>}
         </span> : <span className="group inline-flex items-center gap-1">
-          <span className={`tabular-nums ${u.rnActual === null ? 'text-gray-300' : 'font-semibold text-gray-800'}`}>{fmt(u.rnActual, 0)}</span>
-          {u.rnSource && <span className={`text-[10px] ${u.rnSource === 'manual' ? 'text-emerald-700' : 'text-gray-400'}`} title={u.rnSource === 'manual' ? 'กรอกโดยหน่วยงาน' : 'นับจากตาราง staff'}>{u.rnSource === 'manual' ? 'กรอกเอง' : 'staff'}</span>}
+          <span className={`tabular-nums ${u.rnActual === null ? 'text-gray-300' : 'font-semibold text-gray-800'}`} title={u.rnSource === 'manual' ? 'กรอกโดยหน่วยงาน' : u.rnSource === 'staff' ? 'นับจากตาราง staff' : undefined}>{fmt(u.rnActual, 0)}</span>
+          {u.rnSource === 'staff' && <span className="text-[10px] text-gray-400" title="นับจากตาราง staff">staff</span>}
           {u.canEdit && <button type="button" onClick={start} aria-label={`แก้จำนวน RN ${u.name}`} title="กรอกจำนวน RN ที่มีจริง" className="rounded-md p-1 text-gray-400 hover:bg-emerald-50 hover:text-emerald-700">
             <svg aria-hidden="true" viewBox="0 0 20 20" width="13" height="13" fill="currentColor"><path d="M13.6 2.6a2 2 0 0 1 2.8 2.8l-.9.9-2.8-2.8.9-.9ZM11.6 4.6l2.8 2.8-8 8H3.6v-2.8l8-8Z" /></svg>
           </button>}

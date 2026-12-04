@@ -1,16 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser, db, fail } from '@/lib/audits/chartServer';
 import { monthlyProductivity, usableNp, type DailyProductivity } from '@/lib/productivityReport';
-import { isRevisitUnit } from '@/lib/revisitUnits';
+import { isIcuUnit, workforceUnits } from '@/lib/workforceUnits';
 
 export const dynamic = 'force-dynamic';
 
-// กลุ่มงานที่ไม่นำมาแสดง (คงตามหน้า Workforce เดิม)
-const EXCLUDED_GROUPS = ['ตรวจรักษาพิเศษ', 'OPD', 'การควบคุมและการป้องกันการติดเชื้อ', 'ผ่าตัด', 'วิสัญญี', 'บริการเฉพาะ'];
 type Shift = 'night' | 'morning' | 'evening';
-// required_staff (อ.ว) = ROUNDUP((ชั่วโมงการพยาบาล/7) × สัดส่วน RN) · สามัญ 70%
-// กลุ่ม U 6 หอ (CCU, MICU, NICU, PICU, RCU, SICU) 90% — ชุดเดียวกับหอ Revisit
-const isIcu = (name: string) => isRevisitUnit(name);
+// required_staff (อ.ว) = ROUNDUP((ชั่วโมงการพยาบาล/7) × สัดส่วน RN) · สามัญ 70% · ICU 90%
+const isIcu = isIcuUnit;
 const shiftOf = (raw: unknown): Shift | null => {
   const s = String(raw ?? '').toLowerCase();
   if (s.includes('ดึก') || s.includes('night')) return 'night';
@@ -32,9 +29,7 @@ export async function GET(request: NextRequest) {
 
     const { data: depts, error: deptError } = await client.from('departments').select('id,Department,"group"').order('id');
     if (deptError) throw deptError;
-    const units = (depts ?? [])
-      .map((d: Record<string, any>) => ({ id: Number(d.id), name: String(d.Department ?? `หน่วยงาน ${d.id}`), group: String(d.group ?? '').trim() }))
-      .filter((d) => d.group && d.group !== 'ไม่ระบุกลุ่มงาน' && !EXCLUDED_GROUPS.includes(d.group));
+    const units = workforceUnits(depts ?? []);
     const ids = new Set(units.map((u) => u.id));
 
     const rows: Record<string, any>[] = [];

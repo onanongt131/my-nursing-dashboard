@@ -68,9 +68,9 @@ export default function SwotPage() {
   const evidenceChips = (item: SwotItem) => {
     const out: { key: string; text: string; tone: string; title: string }[] = [];
     for (const w of item.evidence?.workforce ?? []) {
-      if (workforce === undefined) { out.push({ key: w, text: w === 'wisn' ? 'WISN …' : 'Skill Mix …', tone: 'text-gray-500', title: '' }); continue; }
+      if (workforce === undefined) { out.push({ key: w, text: w === 'wisn' ? 'RN ขึ้นเวร/ต้องมี …' : 'Skill Mix …', tone: 'text-gray-500', title: '' }); continue; }
       if (!workforce) continue;
-      if (w === 'wisn' && workforce.req > 0) { const v = workforce.rn / workforce.req; out.push({ key: w, text: `WISN ratio ${v.toFixed(2)} · ${thMonth(workforce.month)}`, tone: v >= 1 ? 'text-emerald-700' : 'text-rose-700', title: `RN ขึ้นปฏิบัติงานจริง ${fmtNum(workforce.rn)} / ตามเกณฑ์ ${fmtNum(workforce.req)}` }); }
+      if (w === 'wisn' && workforce.req > 0) { const v = workforce.rn / workforce.req; out.push({ key: w, text: `RN ขึ้นเวร/ต้องมี ${v.toFixed(2)} · ${thMonth(workforce.month)}`, tone: v >= 1 ? 'text-emerald-700' : 'text-rose-700', title: `RN ขึ้นปฏิบัติงานจริง ${fmtNum(workforce.rn)} / ตามเกณฑ์ ${fmtNum(workforce.req)}` }); }
       if (w === 'skillmix' && workforce.mixAll > 0) { const v = (workforce.mixRn / workforce.mixAll) * 100, t = workforce.mixTarget ?? 0; out.push({ key: w, text: `Skill Mix RN ${fmtNum(v)}% (เป้า ${fmtNum(t)}%) · ${thMonth(workforce.month)}`, tone: v >= t ? 'text-emerald-700' : 'text-rose-700', title: 'สัดส่วน RN ทั้งองค์กร' }); }
     }
     for (const id of item.evidence?.kpis ?? []) {

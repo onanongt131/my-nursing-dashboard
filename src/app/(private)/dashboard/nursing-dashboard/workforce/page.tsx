@@ -135,8 +135,8 @@ export default function WorkforceDashboardPage() {
       <div className="w-full space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4 pt-6">
           <div>
-            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Workforce Command Center</span>
-            <h2 className="mt-2 text-2xl font-extrabold text-gray-900">วิเคราะห์อัตรากำลังและภาระงาน</h2>
+            <div className="flex flex-wrap items-center gap-3"><h2 className="text-2xl font-extrabold text-gray-900">วิเคราะห์อัตรากำลังและภาระงาน</h2>
+              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Workforce Command Center</span></div>
             <p className="mt-1 text-sm text-gray-600">จากสถิติรายเวรที่หน่วยงานบันทึก · {monthLabel(month)}{!loading && ` · ส่งข้อมูล ${summary.reporting}/${units.length} หน่วยงาน`}</p>
           </div>
           <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">เลือกเดือน

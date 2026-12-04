@@ -78,7 +78,7 @@ export default function WisnPanel({ month }: { month: string }) {
   const level = (a: number, n: number, m: number) => fteLevelOf(a, n, m);
   const overallTone = tone(level(act, req, total(done, (u) => u.min)));
   const short = done.filter((u) => u.rnActual! < u.need!).length;
-  const groups = [...new Set(units.map((u) => u.group))].sort((a, b) => a.localeCompare(b, 'th'));
+  const groups = [...new Set(units.map((u) => u.group))].sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
   const lastDay = new Date(new Date(data.period.end + 'T00:00:00Z').getTime() - 86400000).toISOString().slice(0, 10);
 
   return (
@@ -126,7 +126,7 @@ export default function WisnPanel({ month }: { month: string }) {
           </thead>
           <tbody className="divide-y divide-gray-100">
             {groups.map((g) => {
-              const list = units.filter((u) => u.group === g), gl = list.filter((u) => u.need !== null && u.rnActual !== null);
+              const list = units.filter((u) => u.group === g).sort((x, y) => x.name.localeCompare(y.name, 'th', { numeric: true, sensitivity: 'base' })), gl = list.filter((u) => u.need !== null && u.rnActual !== null);
               const gr = total(gl, (u) => u.need), ga = total(gl, (u) => u.rnActual), gRatio = gr > 0 ? ga / gr : null;
               const needed = list.filter((u) => u.need !== null).length, complete = needed > 0 && gl.length === needed;
               return (

@@ -345,10 +345,10 @@ export default function WpQaDashboard() {
   const execPending=tableData.reduce((n,r)=>n+r.pendingMonths.size,0);
   return (
     <div className="p-4 bg-white rounded-xl shadow-xs space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 lg:flex-nowrap">
-          <h2 className="min-w-0 text-sm font-bold text-gray-800 lg:flex-1 xl:text-base">ผลการประเมินแนวทางปฏิบัติ WP/QA</h2>
-          <ReportStatusLegend statuses={['pending','missing']}/>
-          <div className="flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:flex-nowrap">
+      <div className="space-y-2 rounded-2xl border border-purple-100 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 className="whitespace-nowrap text-lg font-extrabold text-gray-900 xl:text-xl">ผลการประเมินแนวทางปฏิบัติ WP/QA</h2>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
             <div className="flex items-center gap-2">
               <label htmlFor="wp-year" className="whitespace-nowrap text-xs font-semibold text-gray-700">ปีงบประมาณ</label>
               <select
@@ -367,7 +367,7 @@ export default function WpQaDashboard() {
               <select
                 id="wp-department" value={selectedDept}
                 onChange={(e) => { closeDetail(); setSelectedDept(e.target.value); }}
-                className="bg-white border border-purple-200 rounded-lg h-8 px-2 text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-purple-500/20 max-w-full w-28 xl:w-32"
+                className="bg-white border border-purple-200 rounded-lg h-8 px-2 text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-purple-500/20 max-w-full w-40"
               >
                 <option value="">ทุกหน่วยงาน</option>
                 {sortMonthlyDepartments(departments).map((dept) => (
@@ -378,8 +378,11 @@ export default function WpQaDashboard() {
               </select>
             </div>
           </div>
-          {!loadError && !loading && <div className="flex flex-wrap items-center gap-1.5 text-xs lg:shrink-0 lg:flex-nowrap">
-          <label htmlFor="wp-export-month">เลือกเดือน</label>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 border-t border-purple-50 pt-2">
+          <ReportStatusLegend statuses={['pending','missing']}/>
+          {!loadError && !loading && <div className="ml-auto flex flex-wrap items-center gap-2 text-xs">
+          <label htmlFor="wp-export-month" className="font-semibold text-gray-700">เลือกเดือน</label>
           <input type="month" id="wp-export-month"
             value={`${Number(selectedYear) - (exportMonth >= 10 ? 544 : 543)}-${String(exportMonth).padStart(2, '0')}`}
             min={`${Number(selectedYear) - 544}-10`}
@@ -392,6 +395,7 @@ export default function WpQaDashboard() {
           <button type="button" onClick={downloadMonthly} disabled={!exportRows.length}
             className="rounded-lg bg-purple-700 h-8 px-3 text-white disabled:opacity-50" aria-label="ดาวน์โหลดสรุปรายเดือน (CSV)">Download</button>
           </div>}
+        </div>
       </div>
 
       {loadError&&<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{loadError}</p>}

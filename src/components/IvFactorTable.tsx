@@ -25,6 +25,27 @@ export type IvIncident = {
 const GROUPS = IV_FACTOR_GROUPS.map((g) => ({ code: g.code as string, label: g.label as string }));
 const LEGACY: [keyof IvIncident, string][] = [['factor_drug', 'ยา'], ['factor_fluid', 'สารน้ำ'], ['factor_patient', 'ผู้ป่วย'], ['factor_personnel', 'บุคลากร']];
 const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+/** แยกชื่อที่พิมพ์ระบุ (คั่นด้วย , ; + ขึ้นบรรทัดใหม่ หรือ " และ ") แล้วนับ โดยไม่สนตัวพิมพ์เล็ก/ใหญ่ */
+function countNames(values: (string | null | undefined)[]) {
+  const map = new Map<string, { name: string; count: number }>();
+  for (const v of values) {
+    const seen = new Set<string>();
+    for (const raw of String(v ?? '').split(/[,;+\n、]|\s+และ\s+/)) {
+      const name = raw.replace(/^[\s\-•·.:]+|[\s.]+$/g, '').replace(/\s+/g, ' ');
+      if (!name || isNoIssue(name)) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue; seen.add(key);
+      const row = map.get(key) ?? { name, count: 0 };
+      row.count += 1; map.set(key, row);
+    }
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'th'));
+}
+const NAMED: { code: string; label: string; legacy?: keyof IvIncident }[] = [
+  { code: 'BA', label: 'ยา', legacy: 'factor_drug' },
+  { code: 'BB', label: 'สารน้ำ', legacy: 'factor_fluid' },
+  { code: 'BC', label: 'สารอาหารทางหลอดเลือดดำ' },
+];
 
 /** ตารางปัจจัยที่ส่งผลให้เกิดภาวะแทรกซ้อน IV (สรุปความถี่ + รายกรณี) */
 export default function IvFactorTable({ incidents, year, complication, name }: { incidents: IvIncident[]; year: number; complication: string | null; name: (id: string | number) => string }) {
@@ -39,13 +60,14 @@ export default function IvFactorTable({ incidents, year, complication, name }: {
   const legacyOf = (r: IvIncident) => LEGACY.map(([k, label]) => ({ label, v: text(r[k]) })).filter((x) => x.v && !isNoIssue(x.v));
 
   // ความถี่: นับจำนวนเหตุการณ์ที่มีปัจจัยนั้น ๆ
-  const freq = new Map<string, { group: string; groupCode: string; label: string; count: number; causes: Map<string, number> }>();
+  const freq = new Map<string, { group: string; groupCode: string; label: string; count: number; causes: Map<string, number>; details: string[] }>();
   for (const r of cases) {
     for (const g of groupsOf(r)) for (const it of g.items ?? []) {
       const gc = codeOf(g);
       const key = `${gc}|${it.label}`;
-      const row = freq.get(key) ?? { group: g.label, groupCode: gc, label: it.label, count: 0, causes: new Map() };
+      const row = freq.get(key) ?? { group: g.label, groupCode: gc, label: it.label, count: 0, causes: new Map(), details: [] as string[] };
       row.count += 1;
+      if (text(it.detail)) row.details.push(it.detail!);
       for (const c of it.causes ?? []) row.causes.set(c.label, (row.causes.get(c.label) ?? 0) + 1);
       freq.set(key, row);
     }
@@ -55,6 +77,14 @@ export default function IvFactorTable({ incidents, year, complication, name }: {
   const withFactors = cases.filter((r) => groupsOf(r).length || legacyOf(r).length).length;
   const groupCounts = GROUPS.map((g) => cases.filter((r) => groupsOf(r).some((x) => codeOf(x) === g.code)).length);
   const legacyCount = cases.filter((r) => legacyOf(r).length).length;
+  // สรุปชื่อยา / สารน้ำ / สารอาหาร ที่ระบุในรายละเอียด (รวมบันทึกแบบเดิม)
+  const named = NAMED.map((n) => ({
+    ...n,
+    names: countNames(cases.flatMap((r): (string | null)[] => [
+      ...groupsOf(r).flatMap((g) => (g.items ?? []).filter((it) => it.code === n.code || (!it.code && it.label === n.label)).map((it) => text(it.detail))),
+      n.legacy ? text(r[n.legacy]) : null,
+    ])),
+  })).filter((n) => n.names.length);
   const title = (complication ?? 'ภาวะแทรกซ้อนทั้งหมด') + (month ? ` · ${monthLabel(month, year)}` : '');
 
   return (
@@ -65,13 +95,14 @@ export default function IvFactorTable({ incidents, year, complication, name }: {
           <p className="text-xs text-slate-500">นับจำนวนเหตุการณ์ที่เลือกปัจจัยนั้น (1 เหตุการณ์เลือกได้หลายปัจจัย) · ทุกระดับ · รวมรายการรออนุมัติ</p>
         </div>
         {!freqRows.length ? <p className="p-6 text-sm text-slate-500">ยังไม่มีการระบุปัจจัย{month ? `ในเดือน${monthLabel(month, year)}` : `ในปีงบประมาณ ${year}`}</p> :
-          <div className="overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-sm">
+          <div className="overflow-x-auto"><table className="w-full min-w-[880px] border-collapse text-sm">
             <thead className="bg-slate-50 text-xs text-slate-600"><tr>
               <th className="border border-slate-200 px-3 py-2 text-left">กลุ่มปัจจัย</th>
               <th className="border border-slate-200 px-3 py-2 text-left">ปัจจัย</th>
               <th className="w-24 border border-slate-200 px-3 py-2 text-right">จำนวน</th>
               <th className="w-24 border border-slate-200 px-3 py-2 text-right">ร้อยละ</th>
               <th className="border border-slate-200 px-3 py-2 text-left">สาเหตุที่พบบ่อย</th>
+              <th className="border border-slate-200 px-3 py-2 text-left">ชื่อที่ระบุ (จำนวนเหตุการณ์)</th>
             </tr></thead>
             <tbody>{freqRows.map((r, i) => {
               const first = i === 0 || freqRows[i - 1].groupCode !== r.groupCode;
@@ -87,9 +118,23 @@ export default function IvFactorTable({ incidents, year, complication, name }: {
                   <div className="mt-1 h-1 rounded-full bg-slate-100"><div className="h-full rounded-full bg-teal-500" style={{ width: `${Math.min(100, pct)}%` }} /></div>
                 </td>
                 <td className="border border-slate-200 px-3 py-2 text-xs text-slate-600">{top.length ? top.map(([c, n]) => `${c} (${n})`).join(' · ') : '—'}</td>
+                <td className="border border-slate-200 px-3 py-2 text-xs text-slate-700">{(() => { const n = countNames(r.details); return n.length ? n.map((x) => `${x.name} (${x.count})`).join(' · ') : <span className="text-slate-300">—</span>; })()}</td>
               </tr>;
             })}</tbody>
           </table></div>}
+        {named.length > 0 && <div className="grid gap-3 border-t border-slate-100 p-4 md:grid-cols-3">
+          {named.map((n) => {
+            const total = n.names.reduce((a, b) => a + b.count, 0), max = n.names[0].count;
+            return <div key={n.code} className="rounded-xl border border-teal-100 bg-teal-50/30 p-3">
+              <p className="mb-2 text-sm font-bold text-teal-900">{n.label}ที่ระบุ <span className="font-normal text-slate-500">({n.names.length} ชนิด · {total} ครั้ง)</span></p>
+              <ul className="space-y-1.5 text-xs">{n.names.slice(0, 10).map((x) => <li key={x.name}>
+                <div className="flex justify-between gap-2"><span className="min-w-0 truncate text-slate-800" title={x.name}>{x.name}</span><b className="tabular-nums text-slate-900">{x.count}</b></div>
+                <div className="mt-0.5 h-1 rounded-full bg-white"><div className="h-full rounded-full bg-teal-500" style={{ width: `${(x.count / max) * 100}%` }} /></div>
+              </li>)}</ul>
+              {n.names.length > 10 && <p className="mt-2 text-[11px] text-slate-500">และอีก {n.names.length - 10} ชนิด</p>}
+            </div>;
+          })}
+        </div>}
       </section>
 
       <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

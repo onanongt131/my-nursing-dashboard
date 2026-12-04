@@ -4,6 +4,7 @@ import {sortMonthlyDepartments} from '@/lib/monthlyReportDepartments';
 import ReportMonthHeading from '@/components/ReportMonthHeading';
 import {ExecutiveSummary,ReportViewSwitch} from '@/components/ExecutiveSummary';
 import CaseIssueTable from '@/components/CaseIssueTable';
+import ReadmitCauseCharts from '@/components/ReadmitCauseCharts';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {isRevisitUnit} from '@/lib/revisitUnits';
@@ -96,6 +97,7 @@ export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
   {loading?<p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">กำลังโหลด…</p>:
   <ReportViewSwitch summary={<><ExecutiveSummary metric={meta.rateLabel} unit="%" good={TARGETS[kind].good} goodLabel={TARGETS[kind].label} lines={TARGETS[kind].lines} badness={v=>v}
    overall={overall.rate} monthly={execMonthly} rows={execRows} pendingCount={pendingAll}
+   chartFooter={kind==='readmit'?<ReadmitCauseCharts incidents={incidents.filter(i=>includePending||i.status==='approved')}/>:undefined}
    note={`${meta.rateLabel} = จำนวนราย ÷ ${meta.denominator} × 100${kind==='readmit'?' · นับให้หน่วยงานที่จำหน่ายครั้งก่อน':''} · ${includePending?'รวมรายการรออนุมัติ':'เฉพาะรายการอนุมัติ'}`}/>
    <CaseIssueTable key={kind+part} kind={kind} year={year} includePending={includePending} wardFilter={split?(name:string)=>inPart(part,name):undefined} scopeLabel={split&&part==='revisit'?'ส่วน Revisit (ICU)':undefined}/></>}>
   <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

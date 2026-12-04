@@ -28,6 +28,8 @@ export type ExecSummaryProps = {
   chartMonthly?: (number | null)[];
   /** ปุ่มควบคุมเพิ่มเติมที่หัวกราฟ */
   chartControls?: ReactNode;
+  /** เนื้อหาเพิ่มใต้กราฟแนวโน้ม (เช่น กราฟเล็กสรุปสาเหตุ) */
+  chartFooter?: ReactNode;
   rows: ExecRow[];
   rowLabel?: string;
   pendingCount?: number;
@@ -116,6 +118,7 @@ export function ExecutiveSummary(p: ExecSummaryProps) {
           </div>
           <div className="mt-1 flex gap-1.5">{MONTHS_TH.map((m) => <span key={m} className="flex-1 text-center text-[10px] text-slate-500">{m}</span>)}</div>
           {!p.compare && <p className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-500"><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-emerald-500" />อยู่ในเกณฑ์</span><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-rose-400" />ไม่อยู่ในเกณฑ์</span>{!!p.lines?.length && <span><i className="mr-1 inline-block w-3 border-t border-dashed border-amber-500 align-middle" />เส้นเกณฑ์</span>}</p>}
+          {p.chartFooter}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <h3 className="text-sm font-bold text-slate-800">ประเด็นสำคัญ</h3>
@@ -158,16 +161,25 @@ function RankList({ title, tone, rows, f, unit, empty }: { title: string; tone: 
 }
 
 /** สลับระหว่าง "บทสรุปผู้บริหาร" (ค่าเริ่มต้น) กับ "ตารางรายหน่วยงาน" */
-export function ReportViewSwitch({ summary, children, tableLabel = 'ตารางรายหน่วยงาน' }: { summary: ReactNode; children: ReactNode; tableLabel?: string }) {
-  const [view, setView] = useState<'summary' | 'table'>('summary');
+export type ReportView = 'summary' | 'table';
+/** ปุ่มสลับ บทสรุปผู้บริหาร / ตาราง (ใช้แยกวางในหัวรายงานได้) */
+export function ReportViewTabs({ view, onChange, tableLabel = 'ตารางรายหน่วยงาน' }: { view: ReportView; onChange: (v: ReportView) => void; tableLabel?: string }) {
+  return (
+    <div role="tablist" aria-label="มุมมองรายงาน" className="inline-flex rounded-xl border border-teal-200 bg-white p-1 shadow-sm print:hidden">
+      {([['summary', 'บทสรุปผู้บริหาร'], ['table', tableLabel]] as const).map(([k, label]) => (
+        <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => onChange(k)}
+          className={`whitespace-nowrap rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${view === k ? 'bg-teal-700 text-white' : 'text-teal-800 hover:bg-teal-50'}`}>{label}</button>
+      ))}
+    </div>
+  );
+}
+/** view/onViewChange: ควบคุมจากภายนอก (ปุ่มอยู่ที่หัวรายงาน) แล้วจะไม่แสดงปุ่มซ้ำที่นี่ */
+export function ReportViewSwitch({ summary, children, tableLabel = 'ตารางรายหน่วยงาน', view: controlled, onViewChange }: { summary: ReactNode; children: ReactNode; tableLabel?: string; view?: ReportView; onViewChange?: (v: ReportView) => void }) {
+  const [own, setOwn] = useState<ReportView>('summary');
+  const view = controlled ?? own;
   return (
     <div className="space-y-3">
-      <div role="tablist" aria-label="มุมมองรายงาน" className="inline-flex rounded-xl border border-teal-200 bg-white p-1 shadow-sm print:hidden">
-        {([['summary', 'บทสรุปผู้บริหาร'], ['table', tableLabel]] as const).map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
-            className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${view === k ? 'bg-teal-700 text-white' : 'text-teal-800 hover:bg-teal-50'}`}>{label}</button>
-        ))}
-      </div>
+      {controlled === undefined && <ReportViewTabs view={view} onChange={v => { setOwn(v); onViewChange?.(v); }} tableLabel={tableLabel} />}
       {view === 'summary' ? summary : children}
     </div>
   );

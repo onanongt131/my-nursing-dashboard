@@ -3,8 +3,9 @@
 import {useEffect,useState} from 'react';
 import {MonthlyTableViewport,ReportStatusIcon,ReportStatusLegend,ReportValue} from '@/components/MonthlyReportStatus';
 import ReportMonthHeading from '@/components/ReportMonthHeading';
-import {ExecutiveSummary,ReportViewSwitch,type ExecRow} from '@/components/ExecutiveSummary';
+import {ExecutiveSummary,ReportViewSwitch,ReportViewTabs,type ReportView,type ExecRow} from '@/components/ExecutiveSummary';
 import CaseIssueTable from '@/components/CaseIssueTable';
+import {usePressureCases,caseTooltip,PressureAnalysisSummary,downloadPressureAnalysis} from '@/components/PressureCaseAnalysis';
 
 type Month={cases:number|null;severe?:number;days:number|null;riskDays:number|null;pending:boolean;reportedRate?:number|null};
 type Row={id:number;name:string;months:Month[];historical?:Partial<Record<'all'|'risk',{cases:number;days:number;rate:number|null}>>};
@@ -22,6 +23,7 @@ export default function SafetyMonthlyReport({kind}:{kind:'fall'|'pressure'}){
  const [risk,setRisk]=useState(false);
  const [severeOnly,setSevereOnly]=useState(false);
  const [scope,setScope]=useState<Scope>('all');
+ const [view,setView]=useState<ReportView>('summary');
  const [result,setResult]=useState<{year:number;items:Row[];error?:string}|null>(null);
  useEffect(()=>{
   const controller=new AbortController();
@@ -36,6 +38,7 @@ export default function SafetyMonthlyReport({kind}:{kind:'fall'|'pressure'}){
   return ()=>controller.abort();
  },[kind,year]);
 
+ const pressureCases=usePressureCases(pressure?year:null);
  const historical=pressure&&[2567,2568,2569].includes(year);
  const annualOnly=historical&&year!==2569;
  const loaded=result?.year===year?result:null;
@@ -81,6 +84,14 @@ export default function SafetyMonthlyReport({kind}:{kind:'fall'|'pressure'}){
  const num=(v:string|null)=>v===null?null:Number(v);
  // แผลกดทับ: บทสรุปเลือกดูได้ทั้งหมด / ใน ICU / นอก ICU (ตารางรายหน่วยงานแสดงทุกหอเหมือนเดิม)
  const items=(current?.items??[]).filter(r=>!pressure||scope==='all'||(scope==='icu')===isIcuWard(r.name));
+ const scopedCases=pressureCases.filter(c=>scope==='all'||(scope==='icu')===isIcuWard(c.department));
+ // ชี้ที่ตัวเลข: เห็นตัวตั้ง/ตัวหาร และรายเคส (วันที่ · ระดับ · ตำแหน่ง · ผลวิเคราะห์)
+ function cellTip(row:Row,index:number,month:Month){
+  const base=`${month.cases??0} ราย / ${(denominator(month)||0).toLocaleString('th-TH')} วันนอน`;
+  if(!pressure)return base;
+  const list=pressureCases.filter(c=>String(c.department_id)===String(row.id)&&(index===12||Number(c.date.slice(5,7))===months[index]));
+  return list.length?base+'\n'+caseTooltip(list):base;
+ }
  const icuNames=(current?.items??[]).filter(r=>isIcuWard(r.name)).map(r=>r.name);
  const execRows:ExecRow[]=items.map(row=>({name:row.name,months:row.months.map(m=>num(rate(m))),annual:num(rate(annual(row))),pending:row.months.some(m=>m.pending)}));
  const ratio=(list:Month[])=>{const valid=list.filter(m=>denominator(m)>0);const days=valid.reduce((t,m)=>t+denominator(m),0);return days>0?valid.reduce((t,m)=>t+(m.cases??0),0)/days*1000:null;};
@@ -93,36 +104,43 @@ export default function SafetyMonthlyReport({kind}:{kind:'fall'|'pressure'}){
  const execPending=items.reduce((n,r)=>n+r.months.filter(m=>m.pending).length,0);
 
  return <div className="space-y-3 p-4">
-  <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-100 bg-white p-3 lg:flex-nowrap">
-   <div className="min-w-0 lg:flex-1"><h1 className="text-sm font-bold xl:text-base">{title}</h1><p className="text-xs text-slate-600">{annualOnly?'ข้อมูลย้อนหลังแบบรายปี':historical?'ข้อมูลย้อนหลังจากรายงานต้นทาง':'ข้อมูลที่อนุมัติแล้ว'} · อัตรา{unit}</p></div>
-   <ReportStatusLegend statuses={['pending','missing']} stacked={pressure}/>
-   <div className="flex flex-wrap items-center gap-1.5 text-xs lg:shrink-0 lg:flex-nowrap">
-    <label className="whitespace-nowrap">ปีงบประมาณ <select value={year} onChange={event=>setYear(Number(event.target.value))} className="rounded-lg border border-teal-200 px-2 py-1">
+  <header className="space-y-2 rounded-2xl border border-teal-100 bg-white px-5 py-3 shadow-sm">
+   <div className="flex flex-wrap items-center gap-3">
+    <div className="min-w-0"><h1 className="text-lg font-extrabold text-slate-900">{title}</h1><p className="text-xs text-slate-600">{annualOnly?'ข้อมูลย้อนหลังแบบรายปี':historical?'ข้อมูลย้อนหลังจากรายงานต้นทาง':'ข้อมูลที่อนุมัติแล้ว'} · อัตรา{unit}</p></div>
+    <ReportViewTabs view={view} onChange={setView}/>
+    <label className="ml-auto flex shrink-0 items-center gap-2 text-sm font-semibold text-slate-600">ปีงบประมาณ<select value={year} onChange={event=>setYear(Number(event.target.value))} className="h-10 rounded-xl border border-teal-200 bg-teal-50 px-3 font-bold text-teal-900">
      {[2570,2569,2568,2567].map(value=><option key={value}>{value}</option>)}
     </select></label>
-    {!annualOnly&&<label className="whitespace-nowrap">เลือกเดือน <select value={exportMonth} onChange={event=>setExportMonth(Number(event.target.value))}
-     className="rounded-lg border border-teal-200 px-2 py-1">
-     {months.map(month=><option key={month} value={month}>{new Intl.DateTimeFormat('th-TH',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,month-1,1)))}</option>)}
-    </select></label>}
-    <button type="button" onClick={download} aria-label={annualOnly?'Download CSV รายปี':'Download CSV รายเดือน'} disabled={!current?.items.length} className="rounded-lg bg-teal-700 px-3 py-1.5 text-white disabled:opacity-50">Download</button>
-    {!pressure&&<div role="group" aria-label="ระดับความรุนแรง" className="flex flex-wrap gap-2">
+   </div>
+   <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2 text-xs">
+    <ReportStatusLegend statuses={['pending','missing']}/>
+    {!pressure&&<div role="group" aria-label="ระดับความรุนแรง" className="flex rounded-lg border border-teal-200 p-0.5">
      {[false,true].map(value=><button key={String(value)} type="button" aria-pressed={severeOnly===value} onClick={()=>setSevereOnly(value)}
-      className="rounded-lg border border-teal-200 whitespace-nowrap px-2 py-1.5 text-xs aria-pressed:bg-teal-700 aria-pressed:text-white">
+      className="whitespace-nowrap rounded-md px-2.5 py-1 font-semibold text-teal-800 aria-pressed:bg-teal-700 aria-pressed:text-white">
       {value?'ระดับ E ขึ้นไป':'ทุกระดับ'}
      </button>)}
     </div>}
-    {pressure&&<div role="group" aria-label="ตัวหารแผลกดทับ" className="flex flex-wrap gap-2">
+    {pressure&&<div role="group" aria-label="ตัวหารแผลกดทับ" className="flex rounded-lg border border-teal-200 p-0.5">
      {[false,true].map(value=><button key={String(value)} type="button" aria-pressed={risk===value} onClick={()=>setRisk(value)}
-      className="rounded-lg border border-teal-200 whitespace-nowrap px-2 py-1.5 text-xs aria-pressed:bg-teal-700 aria-pressed:text-white">
+      className="whitespace-nowrap rounded-md px-2.5 py-1 font-semibold text-teal-800 aria-pressed:bg-teal-700 aria-pressed:text-white">
       {value?'วันนอนกลุ่มเสี่ยง':'วันนอนทั้งหมด'}
      </button>)}
     </div>}
+    <div className="ml-auto flex flex-wrap items-center gap-2">
+     {!annualOnly&&<label className="whitespace-nowrap font-semibold text-slate-700">เลือกเดือน <select value={exportMonth} onChange={event=>setExportMonth(Number(event.target.value))}
+      className="h-8 rounded-lg border border-teal-200 bg-white px-2 font-normal">
+      {months.map(month=><option key={month} value={month}>{new Intl.DateTimeFormat('th-TH',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,month-1,1)))}</option>)}
+     </select></label>}
+     <button type="button" onClick={download} aria-label={annualOnly?'Download CSV รายปี':'Download CSV รายเดือน'} disabled={!current?.items.length} className="h-8 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-50">Download</button>
+     {pressure&&<button type="button" onClick={()=>downloadPressureAnalysis(scopedCases,year,scope==='all'?'':scope==='icu'?'ใน ICU':'นอก ICU')} disabled={!scopedCases.length} title="รายกรณีพร้อมผลวิเคราะห์ส่วนที่ 1–5" className="h-8 whitespace-nowrap rounded-lg border border-teal-700 px-3 font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50">Download การวิเคราะห์</button>}
+    </div>
    </div>
   </header>
   {!current?<p role="status">กำลังโหลดข้อมูล…</p>:current.error?<p role="alert">{current.error}</p>:!current.items.length?<p>ไม่มีหน่วยงานในรายงานตามสิทธิ์ของบัญชี</p>:
-  <ReportViewSwitch summary={<><ExecutiveSummary metric={pressure?'อัตราแผลกดทับ':severeOnly?'อัตราพลัดตกหกล้ม ระดับ E ขึ้นไป':'อัตราพลัดตกหกล้ม'} unit={unit} good={pressure?v=>v<2:v=>v===0} goodLabel={pressure?'< 2':'0 (ไม่เกิดเหตุการณ์)'} lines={pressure?[2]:undefined} badness={v=>v}
+  <ReportViewSwitch view={view} summary={<><ExecutiveSummary metric={pressure?'อัตราแผลกดทับ':severeOnly?'อัตราพลัดตกหกล้ม ระดับ E ขึ้นไป':'อัตราพลัดตกหกล้ม'} unit={unit} good={pressure?v=>v<2:v=>v===0} goodLabel={pressure?'< 2':'0 (ไม่เกิดเหตุการณ์)'} lines={pressure?[2]:undefined} badness={v=>v}
    overall={execOverall} monthly={pressureCompare?(risk?pressureCompare.riskMonthly:pressureCompare.mainMonthly):execMonthly} chartControls={pressure?<div role="group" aria-label="กลุ่มหอผู้ป่วย" className="flex gap-1">{([['all','ทั้งหมด'],['icu','ใน ICU'],['nonicu','นอก ICU']] as [Scope,string][]).map(([k,l])=><button key={k} type="button" aria-pressed={scope===k} onClick={()=>setScope(k)} title={k==='icu'?icuNames.join(', '):k==='nonicu'?'รวม ICCU':undefined} className="rounded-lg border border-teal-200 px-2.5 py-1 text-xs font-semibold text-teal-800 aria-pressed:bg-teal-700 aria-pressed:text-white">{l}</button>)}</div>:undefined} chartMonthly={pressureCompare?.mainMonthly} compare={pressureCompare?{monthly:pressureCompare.riskMonthly,label:'วันนอนกลุ่มเสี่ยง',mainLabel:'วันนอนทั้งหมด'}:undefined} rows={execRows} pendingCount={execPending}
    note={annualOnly?'ปีนี้มีเฉพาะข้อมูลรายปี จึงไม่มีแนวโน้มรายเดือน':pressure?`${scope==='all'?'ทุกหอ':scope==='icu'?'เฉพาะใน ICU':'เฉพาะนอก ICU'} · หอ ICU: ${icuNames.join(', ')||'—'} · ICCU นับเป็นนอก ICU`:undefined}/>
+   {pressure&&<PressureAnalysisSummary cases={scopedCases} year={year} scopeLabel={scope==='all'?undefined:scope==='icu'?'ใน ICU':'นอก ICU'}/>}
    <CaseIssueTable kind={kind} year={year} severeOnly={!pressure&&severeOnly} wardFilter={pressure&&scope!=='all'?(name:string)=>(scope==='icu')===isIcuWard(name):undefined} scopeLabel={pressure&&scope!=='all'?(scope==='icu'?'ใน ICU':'นอก ICU'):undefined}/></>}>
   <MonthlyTableViewport label={title}>
    <table className="w-full min-w-[780px] bg-white text-xs">
@@ -137,7 +155,7 @@ export default function SafetyMonthlyReport({kind}:{kind:'fall'|'pressure'}){
       const value=rate(month);
       return <td key={index} className={`px-1 py-1.5 text-right tabular-nums ${index===12?'bg-teal-50 font-bold':''}`}>
        {value!==null?<ReportValue align="right" warning={month.pending&&<ReportStatusIcon status="pending"/>}>
-        <span title={`${month.cases??0} / ${denominator(month)} วันนอน`}>{value}</span>
+        <span tabIndex={0} title={cellTip(row,index,month)} className="cursor-help">{value}</span>
        </ReportValue>:<ReportStatusIcon status={month.pending?'pending':'missing'}/>}
        {(value!==null||month.cases!==null)&&<span className="block whitespace-nowrap text-[10px] font-normal text-slate-500"
         aria-label="จำนวนเหตุการณ์ / วันนอน">{month.cases??'—'}/{(risk?month.riskDays:month.days)??'—'}</span>}

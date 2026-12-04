@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { WISN_DEFAULT, fteLegacy, wisnLabelOf, wisnLevelOf, type WisnConfig } from '@/lib/wisn';
+import { WISN_DEFAULT, fteLegacy, fteLevelOf, wisnLabelOf, wisnLevelOf, type WisnConfig } from '@/lib/wisn';
 
 type Item = {
   id: number; name: string; group: string; icu: boolean; daysWithData: number;
@@ -12,11 +12,12 @@ type Item = {
 };
 type Data = { month: string; fiscalYear: number; period: { start: string; end: string }; config: WisnConfig; configSaved: boolean; tableReady: boolean; canEditConfig: boolean; items: Item[] };
 type Mode = 'wisn' | 'fte';
-type Unit = Item & { nhppd: number | null; fte: number | null; fteRn: number | null; fteMin: number | null; need: number | null };
+type Unit = Item & { nhppd: number | null; fte: number | null; fteRn: number | null; fteMin: number | null; minPct: number | null; need: number | null; min: number | null };
 type Col = { label: string; title?: string; value: (u: Unit) => number | null; digits?: number; total?: boolean; strong?: boolean };
 
 const TYPES = ['ประเภท 1', 'ประเภท 2', 'ประเภท 3', 'ประเภท 4', 'ประเภท 5'];
-const badge = (v: number | null) => { const l = wisnLevelOf(v); return l === 'green' ? 'bg-emerald-50 text-emerald-700' : l === 'yellow' ? 'bg-amber-50 text-amber-700' : l === 'red' ? 'bg-rose-50 text-rose-700' : 'bg-gray-100 text-gray-500'; };
+const tone = (l: ReturnType<typeof wisnLevelOf>) => ( l === 'green' ? 'bg-emerald-50 text-emerald-700' : l === 'yellow' ? 'bg-amber-50 text-amber-700' : l === 'red' ? 'bg-rose-50 text-rose-700' : 'bg-gray-100 text-gray-500');
+const badge = (v: number | null) => tone(wisnLevelOf(v));
 const fmt = (v: number | null, d = 1) => (v === null ? '—' : v.toFixed(d));
 const signed = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
 const thDate = (iso: string) => new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
@@ -34,7 +35,7 @@ const COLS: Record<Mode, Col[]> = {
     { label: 'NHPPD', title: 'ชั่วโมงการพยาบาลต่อผู้ป่วยต่อวัน', value: (u) => u.nhppd, digits: 2 },
     { label: 'FTE', title: 'ผป./วัน × NHPPD × 1.4 × 1.2 ÷ 7', value: (u) => u.fte, digits: 2, total: true },
     { label: 'พยบ. ตาม FTE', title: 'FTE × 1512 ÷ (365 × 7)', value: (u) => u.fteRn, digits: 2, total: true, strong: true },
-    { label: '80% FTE', title: '0.8 × พยบ. ตาม FTE', value: (u) => u.fteMin, total: true },
+    { label: 'RN ขั้นต่ำ', title: 'หอสามัญ 80%, ICU 100% ของ พยบ. ตาม FTE', value: (u) => u.fteMin, total: true },
   ],
 };
 
@@ -66,13 +67,16 @@ export default function WisnPanel({ month }: { month: string }) {
 
   const units: Unit[] = data.items.map((u) => {
     const nhppd = u.daysWithData && u.patients > 0 && u.nursingHours !== null ? u.nursingHours / u.patients : null;
-    const f = nhppd === null ? null : fteLegacy(u.patients, nhppd, data.config);
-    return { ...u, nhppd, fte: f?.fte ?? null, fteRn: f?.rn ?? null, fteMin: f?.min80 ?? null, need: mode === 'fte' ? f?.rn ?? null : u.requiredRn };
+    const f = nhppd === null ? null : fteLegacy(u.patients, nhppd, data.config, u.icu);
+    const need = mode === 'fte' ? f?.rn ?? null : u.requiredRn;
+    return { ...u, nhppd, fte: f?.fte ?? null, fteRn: f?.rn ?? null, fteMin: f?.min ?? null, minPct: f?.minPct ?? null, need, min: mode === 'fte' ? f?.min ?? null : need === null ? null : need * 0.8 };
   });
   const cols = COLS[mode];
   const ratioLabel = mode === 'fte' ? 'RN มีจริง ÷ พยบ.ตาม FTE' : 'WISN ratio';
   const done = units.filter((u) => u.need !== null && u.rnActual !== null);
   const req = total(done, (u) => u.need), act = total(done, (u) => u.rnActual), overall = req > 0 ? act / req : null;
+  const level = (a: number, n: number, m: number) => fteLevelOf(a, n, m);
+  const overallTone = tone(level(act, req, total(done, (u) => u.min)));
   const short = done.filter((u) => u.rnActual! < u.need!).length;
   const groups = [...new Set(units.map((u) => u.group))].sort((a, b) => a.localeCompare(b, 'th'));
   const lastDay = new Date(new Date(data.period.end + 'T00:00:00Z').getTime() - 86400000).toISOString().slice(0, 10);
@@ -91,7 +95,7 @@ export default function WisnPanel({ month }: { month: string }) {
           <p className="mt-1 text-xs text-gray-500">ภาระงานเฉลี่ยจากสถิติรายเวร {thDate(data.period.start)} – {thDate(lastDay)} · RN ที่มีจริงดึงจากตาราง staff ก่อน แก้ไขได้</p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
-          <Stat label={`${ratioLabel} รวม`} value={fmt(overall, 2)} cls={badge(overall)} sub={mode === 'fte' ? (overall === null ? 'ไม่มีข้อมูล' : overall >= 1 ? 'ถึงเกณฑ์ FTE' : overall >= 0.8 ? 'ไม่ต่ำกว่า 80%' : 'ต่ำกว่า 80%') : wisnLabelOf(overall)} />
+          <Stat label={`${ratioLabel} รวม`} value={fmt(overall, 2)} cls={overallTone} sub={mode === 'fte' ? (overall === null ? 'ไม่มีข้อมูล' : act >= req ? 'ถึงเกณฑ์ FTE' : act >= total(done, (u) => u.min) ? 'ถึงขั้นต่ำ' : 'ต่ำกว่าขั้นต่ำ') : wisnLabelOf(overall)} />
           <Stat label={mode === 'fte' ? 'RN มีจริง / ตาม FTE' : 'RN มีจริง / ต้องมี'} value={`${fmt(act, 0)} / ${fmt(req, 1)}`} sub={`${done.length} หน่วยงาน`} />
           <Stat label="หน่วยงานที่ขาด RN" value={String(short)} cls={short ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'} sub={mode === 'fte' ? 'ต่ำกว่า พยบ.ตาม FTE' : 'WISN ratio < 1.00'} />
         </div>
@@ -111,7 +115,7 @@ export default function WisnPanel({ month }: { month: string }) {
               {cols.map((c) => <th key={c.label} className="px-3 py-2 text-right" title={c.title}>{c.label}</th>)}
               <th className="px-3 py-2 text-center">RN ที่มีจริง</th>
               <th className="px-3 py-2 text-right">ขาด/เกิน</th>
-              <th className="px-3 py-2 text-center" title={mode === 'fte' ? 'ถึงเกณฑ์ ≥ 1.00 · ไม่ต่ำกว่า 80% = 0.80–0.99 · ต่ำกว่า 80% < 0.80' : undefined}>{mode === 'fte' ? 'มีจริง/ตาม FTE' : 'WISN ratio'}</th>
+              <th className="px-3 py-2 text-center" title={mode === 'fte' ? 'เขียว = ถึง พยบ.ตาม FTE · เหลือง = ถึงขั้นต่ำ (สามัญ 80%) · แดง = ต่ำกว่าขั้นต่ำ (ICU ขั้นต่ำ 100%)' : undefined}>{mode === 'fte' ? 'มีจริง/ตาม FTE' : 'WISN ratio'}</th>
             </tr>
           </thead>
           <tbody>
@@ -127,7 +131,7 @@ export default function WisnPanel({ month }: { month: string }) {
                     <td className="px-3 py-1.5 text-center tabular-nums">{list.some((u) => u.rnActual !== null) ? fmt(total(list, (u) => u.rnActual), 0) : '—'}</td>
                     {complete ? <>
                       <td className={`px-3 py-1.5 text-right tabular-nums ${ga - gr < 0 ? 'text-rose-700' : ''}`}>{signed(ga - gr)}</td>
-                      <td className="px-3 py-1.5 text-center"><span className={`rounded-md px-2 py-0.5 ${badge(gRatio)}`}>{fmt(gRatio, 2)}</span></td>
+                      <td className="px-3 py-1.5 text-center"><span className={`rounded-md px-2 py-0.5 ${tone(level(ga, gr, total(gl, (u) => u.min)))}`}>{fmt(gRatio, 2)}</span></td>
                     </> : <td colSpan={2} className="px-3 py-1.5 text-center text-[11px] font-normal text-gray-400">กรอก RN แล้ว {gl.length}/{needed} หน่วยงาน</td>}
                   </tr>
                   {list.map((u) => <Row key={u.id} u={u} cols={cols} onSave={(rn) => save({ department_id: u.id, rn_actual: rn })} />)}
@@ -139,8 +143,8 @@ export default function WisnPanel({ month }: { month: string }) {
       </div>
       <p className="text-[11px] leading-relaxed text-gray-500">
         {mode === 'fte'
-          ? <>FTE = ผป./วัน × NHPPD × {data.config.fte.dayOff} × {data.config.fte.leave} ÷ {data.config.fte.shiftHours} · พยบ. ตาม FTE = FTE × {data.config.fte.yearHours} ÷ (365 × {data.config.fte.shiftHours}) · 80% FTE = 0.8 × พยบ. ตาม FTE ·
-            สีเขียว = RN มีจริงถึง พยบ.ตาม FTE, เหลือง = ไม่ต่ำกว่า 80%, แดง = ต่ำกว่า 80%</>
+          ? <>FTE = ผป./วัน × NHPPD × {data.config.fte.dayOff} × {data.config.fte.leave} ÷ {data.config.fte.shiftHours} · พยบ. ตาม FTE = FTE × {data.config.fte.yearHours} ÷ (365 × {data.config.fte.shiftHours}) · RN ขั้นต่ำ = หอสามัญ {data.config.fte.minPct}%, ICU {data.config.fte.minPctIcu}% ของ พยบ. ตาม FTE ·
+            สีเขียว = RN มีจริงถึง พยบ.ตาม FTE, เหลือง = ถึงขั้นต่ำ, แดง = ต่ำกว่าขั้นต่ำ</>
           : <>อัตรากำลังที่ต้องมี = Σ(ผู้ป่วยเฉลี่ยต่อวันแต่ละประเภท × ชม.การพยาบาล) × 365 × (1 + ตัวเผื่อ) ÷ (วันทำงานต่อปี × ชม.ต่อวัน) ·
             RN ที่ต้องมี = อัตรากำลังที่ต้องมี × สัดส่วน RN · WISN ratio = RN ที่มีจริง ÷ RN ที่ต้องมี (≥ 1.00 เพียงพอ, 0.80–0.99 ขาดเล็กน้อย, &lt; 0.80 ขาดมาก)</>}
       </p>
@@ -180,7 +184,7 @@ function Row({ u, cols, onSave }: { u: Unit; cols: Col[]; onSave: (rn: number | 
       </td>
       {(() => { const gap = u.need !== null && u.rnActual !== null ? u.rnActual - u.need : null, ratio = gap === null || !u.need ? null : u.rnActual! / u.need; return <>
         <td className={`px-3 py-2 text-right tabular-nums ${gap !== null && gap < 0 ? 'font-semibold text-rose-700' : 'text-gray-700'}`}>{gap === null ? '—' : signed(gap)}</td>
-        <td className="px-3 py-2 text-center"><span className={`rounded-md px-2 py-0.5 text-xs font-bold ${badge(ratio)}`}>{fmt(ratio, 2)}</span></td>
+        <td className="px-3 py-2 text-center"><span className={`rounded-md px-2 py-0.5 text-xs font-bold ${tone(fteLevelOf(u.rnActual, u.need, u.min))}`}>{fmt(ratio, 2)}</span></td>
       </>; })()}
     </tr>
   );
@@ -203,7 +207,7 @@ function ConfigBox({ mode, config, saved, canEdit, editing, setEditing, onSave, 
         </div>}
       </div>
       {!editing ? mode === 'fte' ? <p className="mt-1.5 leading-relaxed">
-        FTE = ผป./วัน × NHPPD × {config.fte.dayOff} × {config.fte.leave} ÷ {config.fte.shiftHours} · พยบ.ตาม FTE = FTE × {config.fte.yearHours} ÷ (365 × {config.fte.shiftHours}) · ขั้นต่ำ 80% ·
+        FTE = ผป./วัน × NHPPD × {config.fte.dayOff} × {config.fte.leave} ÷ {config.fte.shiftHours} · พยบ.ตาม FTE = FTE × {config.fte.yearHours} ÷ (365 × {config.fte.shiftHours}) · RN ขั้นต่ำ สามัญ {config.fte.minPct}% ICU {config.fte.minPctIcu}% ·
         NHPPD = ชม.การพยาบาลตามประเภทผู้ป่วย ({config.hours.join(' / ')} ชม.) ÷ จำนวนผู้ป่วย
       </p> : <p className="mt-1.5 leading-relaxed">
         ชม.การพยาบาลต่อผู้ป่วยต่อวัน: {config.hours.map((h, i) => `${TYPES[i]} = ${h}`).join(' · ')} ·
@@ -221,6 +225,8 @@ function ConfigBox({ mode, config, saved, canEdit, editing, setEditing, onSave, 
           <label className="flex items-center gap-1">ตัวคูณวันหยุด {input(form.fte.dayOff, (v) => setForm({ ...form, fte: { ...form.fte, dayOff: v } }), 'ตัวคูณวันหยุด', '0.1')}</label>
           <label className="flex items-center gap-1">ตัวคูณการลา {input(form.fte.leave, (v) => setForm({ ...form, fte: { ...form.fte, leave: v } }), 'ตัวคูณการลา', '0.1')}</label>
           <label className="flex items-center gap-1">ชม./เวร {input(form.fte.shiftHours, (v) => setForm({ ...form, fte: { ...form.fte, shiftHours: v } }), 'ชั่วโมงต่อเวร')}</label>
+          <label className="flex items-center gap-1">ขั้นต่ำสามัญ % {input(form.fte.minPct, (v) => setForm({ ...form, fte: { ...form.fte, minPct: v } }), 'RN ขั้นต่ำหอสามัญ', '1')}</label>
+          <label className="flex items-center gap-1">ขั้นต่ำ ICU % {input(form.fte.minPctIcu, (v) => setForm({ ...form, fte: { ...form.fte, minPctIcu: v } }), 'RN ขั้นต่ำ ICU', '1')}</label>
           <label className="flex items-center gap-1">ชม. 1 FTE/ปี {input(form.fte.yearHours, (v) => setForm({ ...form, fte: { ...form.fte, yearHours: v } }), 'ชั่วโมงต่อ FTE ต่อปี', '1')}</label>
         </div>
         <div className="flex gap-2">

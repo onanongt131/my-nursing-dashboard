@@ -19,7 +19,7 @@ const TYPES = ['ประเภท 1', 'ประเภท 2', 'ประเภ�
 const tone = (l: ReturnType<typeof wisnLevelOf>) => ( l === 'green' ? 'bg-emerald-50 text-emerald-700' : l === 'yellow' ? 'bg-amber-50 text-amber-700' : l === 'red' ? 'bg-rose-50 text-rose-700' : 'bg-gray-100 text-gray-500');
 const badge = (v: number | null) => tone(wisnLevelOf(v));
 const fmt = (v: number | null, d = 1) => (v === null ? '—' : v.toFixed(d));
-const signed = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+const signed = (v: number) => `${v > 0 ? '+' : ''}${Number.isInteger(Math.round(v * 10) / 10) ? Math.round(v) : v.toFixed(1)}`;
 const thDate = (iso: string) => new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
 const total = (list: Unit[], f: (u: Unit) => number | null) => list.reduce((t, u) => t + (f(u) ?? 0), 0);
 
@@ -27,8 +27,8 @@ const COLS: Record<Mode, Col[]> = {
   wisn: [
     { label: 'ผู้ป่วย/วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน (รวมประเภท 1–5)', value: (u) => (u.daysWithData ? u.patients : null) },
     { label: 'ชม.การพยาบาล/วัน', value: (u) => u.nursingHours },
-    { label: 'อัตรากำลังที่ต้องมี', value: (u) => u.requiredTotal, total: true },
-    { label: 'RN ที่ต้องมี', value: (u) => u.requiredRn, total: true, strong: true },
+    { label: 'อัตรากำลังที่ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredTotal, digits: 0, total: true },
+    { label: 'RN ที่ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredRn, digits: 0, total: true, strong: true },
   ],
   fte: [
     { label: 'ผป./วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน', value: (u) => (u.daysWithData ? u.patients : null), digits: 2 },
@@ -96,7 +96,7 @@ export default function WisnPanel({ month }: { month: string }) {
         </div>
         <div className="ml-auto flex shrink-0 flex-wrap gap-2 text-xs">
           <Stat label={`${ratioLabel} รวม`} value={fmt(overall, 2)} cls={overallTone} sub={mode === 'fte' ? (overall === null ? 'ไม่มีข้อมูล' : act >= req ? 'ถึงเกณฑ์ FTE' : act >= total(done, (u) => u.min) ? 'ถึงขั้นต่ำ' : 'ต่ำกว่าขั้นต่ำ') : wisnLabelOf(overall)} />
-          <Stat label={mode === 'fte' ? 'RN มีจริง / ตาม FTE' : 'RN มีจริง / ต้องมี'} value={`${fmt(act, 0)} / ${fmt(req, 1)}`} sub={`${done.length} หน่วยงาน`} />
+          <Stat label={mode === 'fte' ? 'RN มีจริง / ตาม FTE' : 'RN มีจริง / ต้องมี'} value={`${fmt(act, 0)} / ${fmt(req, mode === 'fte' ? 1 : 0)}`} sub={`${done.length} หน่วยงาน`} />
           <Stat label="หน่วยงานที่ขาด RN" value={String(short)} cls={short ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'} sub={mode === 'fte' ? 'ต่ำกว่า พยบ.ตาม FTE' : 'WISN ratio < 1.00'} />
         </div>
       </div>
@@ -153,7 +153,7 @@ export default function WisnPanel({ month }: { month: string }) {
           ? <>FTE = ผป./วัน × NHPPD × {data.config.fte.dayOff} × {data.config.fte.leave} ÷ {data.config.fte.shiftHours} · พยบ. ตาม FTE = FTE × {data.config.fte.yearHours} ÷ (365 × {data.config.fte.shiftHours}) · RN ขั้นต่ำ = หอสามัญ {data.config.fte.minPct}%, ICU {data.config.fte.minPctIcu}% ของ พยบ. ตาม FTE ·
             สีเขียว = RN มีจริงถึง พยบ.ตาม FTE, เหลือง = ถึงขั้นต่ำ, แดง = ต่ำกว่าขั้นต่ำ</>
           : <>อัตรากำลังที่ต้องมี = Σ(ผู้ป่วยเฉลี่ยต่อวันแต่ละประเภท × ชม.การพยาบาล) × 365 × (1 + ตัวเผื่อ) ÷ (วันทำงานต่อปี × ชม.ต่อวัน) ·
-            RN ที่ต้องมี = อัตรากำลังที่ต้องมี × สัดส่วน RN · WISN ratio = RN ที่มีจริง ÷ RN ที่ต้องมี (≥ 1.00 เพียงพอ, 0.80–0.99 ขาดเล็กน้อย, &lt; 0.80 ขาดมาก)</>}
+            RN ที่ต้องมี = อัตรากำลังที่ต้องมี × สัดส่วน RN (ปัดเศษขึ้นเป็นจำนวนคน) · WISN ratio = RN ที่มีจริง ÷ RN ที่ต้องมี (≥ 1.00 เพียงพอ, 0.80–0.99 ขาดเล็กน้อย, &lt; 0.80 ขาดมาก)</>}
       </p>
     </section>
   );

@@ -78,19 +78,22 @@ export async function GET(request: NextRequest) {
       const census = [0, 1, 2, 3, 4].map((i) => (byDay.length ? byDay.reduce((t, d) => t + d.sum[i] / d.n, 0) / byDay.length : 0));
       const icu = isIcuUnit(u.name);
       const req = byDay.length ? wisnRequired(census, config, icu) : null;
+      // อัตรากำลังปัดเศษขึ้นเป็นจำนวนคน (กันค่าทศนิยมคลาดเคลื่อน เช่น 20.0000001)
+      const up = (v: number) => Math.ceil(v - 1e-9);
+      const needTotal = req ? up(req.total) : null, needRn = req ? up(req.rn) : null;
       const rnActual = manual.has(u.id) ? manual.get(u.id)! : staffRn.get(u.id) ?? null;
-      const ratio = req && req.rn > 0 && rnActual !== null ? rnActual / req.rn : null;
+      const ratio = needRn && rnActual !== null ? rnActual / needRn : null;
       return {
         ...u, icu, daysWithData: byDay.length,
         census: census.map((v) => Number(v.toFixed(2))),
         patients: Number(census.reduce((t, v) => t + v, 0).toFixed(1)),
         nursingHours: req ? Number(req.nursingHours.toFixed(1)) : null,
-        requiredTotal: req ? Number(req.total.toFixed(2)) : null,
-        requiredRn: req ? Number(req.rn.toFixed(2)) : null,
+        requiredTotal: needTotal,
+        requiredRn: needRn,
         rnActual, rnSource: manual.has(u.id) ? 'manual' : staffRn.has(u.id) ? 'staff' : null,
         staffRn: staffRn.get(u.id) ?? null,
         ratio: ratio === null ? null : Number(ratio.toFixed(2)),
-        gap: req && rnActual !== null ? Number((rnActual - req.rn).toFixed(1)) : null,
+        gap: needRn !== null && rnActual !== null ? rnActual - needRn : null,
         canEdit: tableReady && canEditWisn(user),
       };
     });

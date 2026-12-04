@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import WisnPanel from '@/components/WisnPanel';
 
 type Shift = 'night' | 'morning' | 'evening';
 type Unit = {
@@ -30,7 +31,7 @@ const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.lengt
 // เกณฑ์เดิมของหน้า: Productivity 90–110 / PCS ≤ 3.2 ปกติ, 3.2–3.8 เฝ้าระวัง, > 3.8 สูง
 const npLevel = (v: number | null): Level => (v === null ? 'none' : v > 110 ? 'red' : v < 90 ? 'yellow' : 'green');
 const pcsLevel = (v: number | null): Level => (v === null ? 'none' : v > 3.8 ? 'red' : v > 3.2 ? 'yellow' : 'green');
-// WISN ratio ≥ 1.00 = เพียงพอ, 0.80–0.99 = ขาดเล็กน้อย, < 0.80 = ขาดมาก
+// RN ขึ้นเวรจริง ÷ ที่ต้องมี (รายเวร) ≥ 1.00 = เพียงพอ, 0.80–0.99 = ขาดเล็กน้อย, < 0.80 = ขาดมาก
 // Skill Mix เทียบสัดส่วน RN ที่ใช้คิดอัตรากำลัง: สามัญ 70%, ICU 90% · ถึงเป้า = เขียว, ต่ำกว่าไม่เกิน 10% = เหลือง
 const wisnLevel = (v: number | null): Level => (v === null ? 'none' : v >= 1 ? 'green' : v >= 0.8 ? 'yellow' : 'red');
 const mixLevel = (v: number | null, target = 70): Level => (v === null ? 'none' : v >= target ? 'green' : v >= target - 10 ? 'yellow' : 'red');
@@ -73,7 +74,7 @@ export default function WorkforceDashboardPage() {
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [riskViewMode, setRiskViewMode] = useState<'unit' | 'group'>('group');
   const [riskSearchTerm, setRiskSearchTerm] = useState('');
-  const [tab, setTab] = useState<'risk' | 'productivity'>('risk');
+  const [tab, setTab] = useState<'risk' | 'productivity' | 'wisn'>('risk');
   const [selectedRiskGroup, setSelectedRiskGroup] = useState<string | null>(null);
 
   useEffect(() => {
@@ -150,7 +151,7 @@ export default function WorkforceDashboardPage() {
 
         {/* การ์ดสรุป */}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <Card label="RN Available (WISN ratio)" value={loading ? '…' : summary.wisn === null ? null : summary.wisn.toFixed(2)} valueCls={levelText(wisnLevel(summary.wisn))}
+          <Card label="RN ขึ้นเวรจริง / ที่ต้องมี" value={loading ? '…' : summary.wisn === null ? null : summary.wisn.toFixed(2)} valueCls={levelText(wisnLevel(summary.wisn))}
             badge={summary.wisn === null ? 'ไม่มีข้อมูล' : summary.wisn >= 1 ? 'เพียงพอ' : summary.wisn >= 0.8 ? 'ขาดเล็กน้อย' : 'ขาดมาก'} badgeCls={levelBadge(wisnLevel(summary.wisn))}
             note={summary.wisn === null ? 'RN ขึ้นเวรจริง ÷ RN ที่ต้องมีตามภาระงาน (อ.ว)' : `RN ขึ้นจริง ${summary.rn} ÷ ต้องมี ${summary.req} คน-เวร · ${summary.wisnUnits} หน่วยงาน`} />
           <Card label="Productivity" value={loading ? '…' : summary.np === null ? null : `${summary.np}%`} valueCls={npText(summary.np)}
@@ -166,11 +167,13 @@ export default function WorkforceDashboardPage() {
         </div>
 
         <div role="tablist" aria-label="มุมมองข้อมูลอัตรากำลัง" className="inline-flex rounded-xl border border-emerald-200 bg-white p-1 shadow-sm">
-          {([['risk', 'Workforce Risk Matrix'], ['productivity', 'Productivity by Unit & Group']] as const).map(([k, label]) => (
+          {([['risk', 'Workforce Risk Matrix'], ['productivity', 'Productivity by Unit & Group'], ['wisn', 'WISN']] as const).map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
               className={`rounded-lg px-4 py-2 text-sm font-bold transition-colors ${tab === k ? 'bg-emerald-800 text-amber-300' : 'text-emerald-900 hover:bg-emerald-50'}`}>{label}</button>
           ))}
         </div>
+
+        {tab === 'wisn' && <WisnPanel month={month} />}
 
         {/* Risk Matrix */}
         {tab === 'risk' && <section className="w-full space-y-4 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
@@ -188,7 +191,7 @@ export default function WorkforceDashboardPage() {
                 <th className="px-4 py-3 text-center">Productivity</th>
                 <th className="px-4 py-3 text-center">PCS</th>
                 <th className="px-4 py-3 text-center">Skill Mix</th>
-                <th className="px-4 py-3 text-center">RN Available</th>
+                <th className="px-4 py-3 text-center" title="RN ขึ้นเวรจริง ÷ RN ที่ต้องมีรายเวร">RN ขึ้นเวร/ต้องมี</th>
                 <th className="px-6 py-3 text-right">Risk</th>
                 {riskViewMode === 'group' && <th className="px-6 py-3 text-center">ดูข้อมูลกลุ่มงาน</th>}
               </tr></thead>
@@ -202,7 +205,7 @@ export default function WorkforceDashboardPage() {
                       <td className="px-4 py-4 text-center"><Dot level={npLevel(r.np)} title={r.np === null ? undefined : `NP ${r.np}`} /></td>
                       <td className="px-4 py-4 text-center"><Dot level={pcsLevel(r.pcs)} title={r.pcs === null ? undefined : `PCS ${r.pcs}`} /></td>
                       <td className="px-4 py-4 text-center"><Dot level={mixLevel(r.mix, r.target)} title={r.mix === null ? undefined : `Skill Mix ${r.mix}% (เป้า ${Math.round(r.target)}%)`} /></td>
-                      <td className="px-4 py-4 text-center"><Dot level={wisnLevel(r.wisn)} title={r.wisn === null ? undefined : `WISN ratio ${r.wisn.toFixed(2)}`} /></td>
+                      <td className="px-4 py-4 text-center"><Dot level={wisnLevel(r.wisn)} title={r.wisn === null ? undefined : `RN ขึ้นเวรจริง/ที่ต้องมี ${r.wisn.toFixed(2)}`} /></td>
                       <td className="px-6 py-4 text-right"><span className={`rounded-lg px-2.5 py-1 text-xs font-bold ${r.risk.cls}`}>{r.risk.label}</span></td>
                       {riskViewMode === 'group' && <td className="px-6 py-4 text-center">
                         <button type="button" onClick={() => { setSelectedRiskGroup(r.group); setRiskViewMode('unit'); }} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100">
@@ -268,9 +271,9 @@ export default function WorkforceDashboardPage() {
 }
 
 const LEGEND: { dot: string; label: string; items: string[] }[] = [
-  { dot: 'bg-emerald-500', label: 'เขียว (ปกติ)', items: ['Productivity 90–110', 'PCS ≤ 3.2', 'Skill Mix ถึงเป้า RN (สามัญ ≥ 70%, ICU ≥ 90%)', 'RN Available (WISN ratio) ≥ 1.00'] },
-  { dot: 'bg-amber-400', label: 'เหลือง (เฝ้าระวัง)', items: ['Productivity < 90', 'PCS 3.21–3.8', 'Skill Mix ต่ำกว่าเป้าไม่เกิน 10%', 'RN Available 0.80–0.99'] },
-  { dot: 'bg-rose-500', label: 'แดง (เสี่ยง)', items: ['Productivity > 110', 'PCS > 3.8', 'Skill Mix ต่ำกว่าเป้าเกิน 10%', 'RN Available < 0.80'] },
+  { dot: 'bg-emerald-500', label: 'เขียว (ปกติ)', items: ['Productivity 90–110', 'PCS ≤ 3.2', 'Skill Mix ถึงเป้า RN (สามัญ ≥ 70%, ICU ≥ 90%)', 'RN ขึ้นเวรจริง/ที่ต้องมี ≥ 1.00'] },
+  { dot: 'bg-amber-400', label: 'เหลือง (เฝ้าระวัง)', items: ['Productivity < 90', 'PCS 3.21–3.8', 'Skill Mix ต่ำกว่าเป้าไม่เกิน 10%', 'RN ขึ้นเวรจริง/ที่ต้องมี 0.80–0.99'] },
+  { dot: 'bg-rose-500', label: 'แดง (เสี่ยง)', items: ['Productivity > 110', 'PCS > 3.8', 'Skill Mix ต่ำกว่าเป้าเกิน 10%', 'RN ขึ้นเวรจริง/ที่ต้องมี < 0.80'] },
 ];
 
 function RiskLegend() {

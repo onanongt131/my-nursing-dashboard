@@ -1,0 +1,60 @@
+// WISN (Workload Indicators of Staffing Need) ตามแนวทางสภาการพยาบาล
+// อัตรากำลังที่ต้องมี = Σ(ผู้ป่วยเฉลี่ยต่อวันแต่ละประเภท × ชม.การพยาบาลต่อวัน) × 365 × (1 + ตัวเผื่อ)
+//                      ÷ (วันทำงานต่อปี × ชม.ทำงานต่อวัน)
+// RN ที่ต้องมี = อัตรากำลังที่ต้องมี × สัดส่วน RN (สามัญ 70%, ICU 90%)
+// WISN ratio = RN ที่มีจริง ÷ RN ที่ต้องมี (≥ 1.00 เพียงพอ, 0.80–0.99 ขาดเล็กน้อย, < 0.80 ขาดมาก)
+
+export type WisnConfig = {
+  /** ชั่วโมงการพยาบาลต่อผู้ป่วย 1 รายต่อวัน แยกประเภทผู้ป่วย 1–5 */
+  hours: [number, number, number, number, number];
+  /** วันทำงานจริงต่อคนต่อปี */
+  workingDays: number;
+  /** ชั่วโมงทำงานต่อวัน */
+  hoursPerDay: number;
+  /** ตัวเผื่องานสนับสนุน/งานอื่น (%) */
+  allowancePct: number;
+  rnPct: { general: number; icu: number };
+};
+
+// ค่าเริ่มต้นตามแนวทางสภาการพยาบาล: ประเภท 1 = 1.5, 2 = 3.5, 3 = 5.5, 4 = 7.5, 5 = 12 ชม./วัน
+// วันทำงาน 365 − วันหยุดสุดสัปดาห์ 104 − นักขัตฤกษ์ 13 − พักผ่อน 10 = 238 วัน, วันละ 7 ชม.
+export const WISN_DEFAULT: WisnConfig = {
+  hours: [1.5, 3.5, 5.5, 7.5, 12],
+  workingDays: 238,
+  hoursPerDay: 7,
+  allowancePct: 0,
+  rnPct: { general: 70, icu: 90 },
+};
+
+const num = (v: unknown, min: number, max: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+};
+
+/** รวมค่าที่บันทึกไว้กับค่าเริ่มต้น และตรวจช่วงค่า (คืน null ถ้าข้อมูลไม่ถูกต้อง) */
+export function parseWisnConfig(raw: unknown, strict = false): WisnConfig | null {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
+  const d = WISN_DEFAULT;
+  const pick = (v: unknown, fallback: number, min: number, max: number) => {
+    if (v === undefined || v === null || v === '') return strict ? null : fallback;
+    return num(v, min, max) ?? (strict ? null : fallback);
+  };
+  const hours = d.hours.map((h, i) => pick(Array.isArray(r.hours) ? r.hours[i] : undefined, h, 0, 24));
+  const cfg = {
+    hours, workingDays: pick(r.workingDays, d.workingDays, 100, 365), hoursPerDay: pick(r.hoursPerDay, d.hoursPerDay, 1, 24),
+    allowancePct: pick(r.allowancePct, d.allowancePct, 0, 100),
+    rnPct: { general: pick(r.rnPct?.general, d.rnPct.general, 0, 100), icu: pick(r.rnPct?.icu, d.rnPct.icu, 0, 100) },
+  };
+  if ([...cfg.hours, cfg.workingDays, cfg.hoursPerDay, cfg.allowancePct, cfg.rnPct.general, cfg.rnPct.icu].some((v) => v === null)) return null;
+  return cfg as WisnConfig;
+}
+
+export function wisnRequired(census: number[], cfg: WisnConfig, icu: boolean) {
+  const hoursPerDay = census.reduce((t, c, i) => t + c * (cfg.hours[i] ?? 0), 0);
+  const total = (hoursPerDay * 365 * (1 + cfg.allowancePct / 100)) / (cfg.workingDays * cfg.hoursPerDay);
+  const rn = total * (icu ? cfg.rnPct.icu : cfg.rnPct.general) / 100;
+  return { nursingHours: hoursPerDay, total, rn };
+}
+
+export const wisnLevelOf = (v: number | null) => (v === null ? 'none' : v >= 1 ? 'green' : v >= 0.8 ? 'yellow' : 'red') as 'green' | 'yellow' | 'red' | 'none';
+export const wisnLabelOf = (v: number | null) => (v === null ? 'ไม่มีข้อมูล' : v >= 1 ? 'เพียงพอ' : v >= 0.8 ? 'ขาดเล็กน้อย' : 'ขาดมาก');

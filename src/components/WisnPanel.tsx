@@ -88,15 +88,18 @@ export default function WisnPanel({ month }: { month: string }) {
             {groups.map((g) => {
               const list = data.items.filter((u) => u.group === g), gl = list.filter((u) => u.requiredRn !== null && u.rnActual !== null);
               const gr = sum(gl, 'requiredRn'), ga = sum(gl, 'rnActual'), gRatio = gr > 0 ? ga / gr : null;
+              const needed = list.filter((u) => u.requiredRn !== null).length, complete = needed > 0 && gl.length === needed;
               return (
                 <Fragment key={g}>
                   <tr className="bg-emerald-50/60 text-xs font-bold text-emerald-900">
                     <td className="px-3 py-1.5">{g}</td><td colSpan={2} />
                     <td className="px-3 py-1.5 text-right tabular-nums">{fmt(sum(list, 'requiredTotal'))}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{fmt(gr)}</td>
-                    <td className="px-3 py-1.5 text-center tabular-nums">{fmt(ga, 0)}</td>
-                    <td className={`px-3 py-1.5 text-right tabular-nums ${ga - gr < 0 ? 'text-rose-700' : ''}`}>{gl.length ? `${ga - gr > 0 ? '+' : ''}${(ga - gr).toFixed(1)}` : '—'}</td>
-                    <td className="px-3 py-1.5 text-center"><span className={`rounded-md px-2 py-0.5 ${badge(gRatio)}`}>{fmt(gRatio, 2)}</span></td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{fmt(sum(list, 'requiredRn'))}</td>
+                    <td className="px-3 py-1.5 text-center tabular-nums">{list.some((u) => u.rnActual !== null) ? fmt(sum(list, 'rnActual'), 0) : '—'}</td>
+                    {complete ? <>
+                      <td className={`px-3 py-1.5 text-right tabular-nums ${ga - gr < 0 ? 'text-rose-700' : ''}`}>{`${ga - gr > 0 ? '+' : ''}${(ga - gr).toFixed(1)}`}</td>
+                      <td className="px-3 py-1.5 text-center"><span className={`rounded-md px-2 py-0.5 ${badge(gRatio)}`}>{fmt(gRatio, 2)}</span></td>
+                    </> : <td colSpan={2} className="px-3 py-1.5 text-center text-[11px] font-normal text-gray-400">กรอก RN แล้ว {gl.length}/{needed} หน่วยงาน</td>}
                   </tr>
                   {list.map((u) => <Row key={u.id} u={u} onSave={(rn) => save({ department_id: u.id, rn_actual: rn })} />)}
                 </Fragment>
@@ -118,10 +121,10 @@ function Stat({ label, value, sub, cls = 'bg-gray-50 text-gray-800' }: { label: 
 }
 
 function Row({ u, onSave }: { u: Item; onSave: (rn: number | null) => Promise<boolean> }) {
-  const [val, setVal] = useState(u.rnActual === null ? '' : String(u.rnActual)), [busy, setBusy] = useState(false);
-  useEffect(() => { setVal(u.rnActual === null ? '' : String(u.rnActual)); }, [u.rnActual]);
-  const dirty = val !== (u.rnActual === null ? '' : String(u.rnActual));
-  const commit = async (rn: number | null) => { setBusy(true); await onSave(rn); setBusy(false); };
+  const [editing, setEditing] = useState(false), [val, setVal] = useState(''), [busy, setBusy] = useState(false);
+  const start = () => { setVal(u.rnActual === null ? '' : String(u.rnActual)); setEditing(true); };
+  const commit = async (rn: number | null) => { setBusy(true); if (await onSave(rn)) setEditing(false); setBusy(false); };
+  const ok = val !== '' && Number.isFinite(Number(val)) && Number(val) >= 0 && Number(val) <= 500;
   const census = u.census.map((c, i) => `${TYPES[i]}: ${c.toFixed(1)}`).join(' · ');
   return (
     <tr className="border-b border-gray-50 hover:bg-gray-50/60">
@@ -131,14 +134,20 @@ function Row({ u, onSave }: { u: Item; onSave: (rn: number | null) => Promise<bo
       <td className="px-3 py-2 text-right tabular-nums">{fmt(u.requiredTotal)}</td>
       <td className="px-3 py-2 text-right font-semibold tabular-nums">{fmt(u.requiredRn)}</td>
       <td className="px-3 py-2 text-center">
-        {u.canEdit ? <span className="inline-flex items-center gap-1">
-          <input type="number" min={0} max={500} step="any" value={val} onChange={(e) => setVal(e.target.value)} aria-label={`RN ที่มีจริง ${u.name}`}
-            onKeyDown={(e) => { if (e.key === 'Enter' && dirty && val !== '') void commit(Number(val)); }}
-            className="w-16 rounded-md border border-gray-200 px-1.5 py-0.5 text-right text-sm tabular-nums" />
-          {dirty && val !== '' && <button type="button" disabled={busy} onClick={() => commit(Number(val))} className="rounded-md bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold text-white disabled:opacity-50">บันทึก</button>}
-          {u.rnSource === 'manual' && !dirty && <button type="button" disabled={busy} onClick={() => commit(null)} title={u.staffRn === null ? 'ลบค่าที่กรอก' : `กลับไปใช้จำนวนจากตาราง staff (${u.staffRn})`} className="text-[10px] text-gray-400 hover:text-gray-700">↺</button>}
-        </span> : <span className="tabular-nums">{fmt(u.rnActual, 0)}</span>}
-        {u.rnSource && <span className={`ml-1 text-[10px] ${u.rnSource === 'manual' ? 'text-emerald-700' : 'text-gray-400'}`}>{u.rnSource === 'manual' ? 'กรอกเอง' : 'จาก staff'}</span>}
+        {editing ? <span className="inline-flex items-center gap-1">
+          <input type="number" min={0} max={500} step="any" value={val} autoFocus onChange={(e) => setVal(e.target.value)} aria-label={`RN ที่มีจริง ${u.name}`}
+            onKeyDown={(e) => { if (e.key === 'Enter' && ok) void commit(Number(val)); if (e.key === 'Escape') setEditing(false); }}
+            className="w-16 rounded-md border border-emerald-300 px-1.5 py-0.5 text-right text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          <button type="button" disabled={busy || !ok} onClick={() => commit(Number(val))} aria-label="บันทึก" title="บันทึก (Enter)" className="rounded-md p-1 text-emerald-700 hover:bg-emerald-50 disabled:opacity-40">✓</button>
+          <button type="button" disabled={busy} onClick={() => setEditing(false)} aria-label="ยกเลิก" title="ยกเลิก (Esc)" className="rounded-md p-1 text-gray-400 hover:bg-gray-100">✕</button>
+          {u.rnSource === 'manual' && <button type="button" disabled={busy} onClick={() => commit(null)} title={u.staffRn === null ? 'ลบค่าที่กรอก' : `กลับไปใช้จำนวนจากตาราง staff (${u.staffRn})`} className="rounded-md p-1 text-[11px] text-gray-400 hover:bg-gray-100 hover:text-gray-700">↺</button>}
+        </span> : <span className="group inline-flex items-center gap-1">
+          <span className={`tabular-nums ${u.rnActual === null ? 'text-gray-300' : 'font-semibold text-gray-800'}`}>{fmt(u.rnActual, 0)}</span>
+          {u.rnSource && <span className={`text-[10px] ${u.rnSource === 'manual' ? 'text-emerald-700' : 'text-gray-400'}`} title={u.rnSource === 'manual' ? 'กรอกโดยหน่วยงาน' : 'นับจากตาราง staff'}>{u.rnSource === 'manual' ? 'กรอกเอง' : 'staff'}</span>}
+          {u.canEdit && <button type="button" onClick={start} aria-label={`แก้จำนวน RN ${u.name}`} title="กรอกจำนวน RN ที่มีจริง" className="rounded-md p-1 text-gray-400 hover:bg-emerald-50 hover:text-emerald-700">
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="13" height="13" fill="currentColor"><path d="M13.6 2.6a2 2 0 0 1 2.8 2.8l-.9.9-2.8-2.8.9-.9ZM11.6 4.6l2.8 2.8-8 8H3.6v-2.8l8-8Z" /></svg>
+          </button>}
+        </span>}
       </td>
       <td className={`px-3 py-2 text-right tabular-nums ${u.gap !== null && u.gap < 0 ? 'font-semibold text-rose-700' : 'text-gray-700'}`}>{u.gap === null ? '—' : `${u.gap > 0 ? '+' : ''}${u.gap.toFixed(1)}`}</td>
       <td className="px-3 py-2 text-center"><span className={`rounded-md px-2 py-0.5 text-xs font-bold ${badge(u.ratio)}`} title={wisnLabelOf(u.ratio)}>{fmt(u.ratio, 2)}</span></td>

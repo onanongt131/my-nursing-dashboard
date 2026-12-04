@@ -27,8 +27,10 @@ const fmt=(v:number|null)=>v===null?'—':v.toFixed(2);
 function currentFiscalYear(){const now=new Date(),y=now.getFullYear()+543;return now.getMonth()>=9?y+1:y;}
 
 export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
- const [year,setYear]=useState(2570),[kind,setKind]=useState<ReportKind>(fixedKind||'readmit'),[includePending,setIncludePending]=useState(true),[part,setPart]=useState<Part>('readmit');
+ const [year,setYear]=useState(2570),[kind,setKind]=useState<ReportKind>(fixedKind||'readmit'),[part,setPart]=useState<Part>('readmit');
  const [data,setData]=useState<Data|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[detail,setDetail]=useState<{title:string;rows:Incident[]}|null>(null);
+ /** รวมรายการรออนุมัติเสมอ และแสดงสัญลักษณ์รออนุมัติที่กราฟ/ตาราง */
+ const includePending=true;
  const generation=useRef(0);
  const load=useCallback(async()=>{const token=++generation.current;setLoading(true);setError('');try{const r=await fetch('/api/readmit-ama-report?fiscal_year='+year,{cache:'no-store'}),body=await r.json();if(!r.ok)throw new Error(body.error||'โหลดรายงานไม่สำเร็จ');if(token===generation.current)setData(body);}catch(e){if(token===generation.current){setData(null);setError(e instanceof Error?e.message:'โหลดรายงานไม่สำเร็จ');}}finally{if(token===generation.current)setLoading(false);}},[year]);
  useEffect(()=>{void load();},[load]);
@@ -52,6 +54,7 @@ export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
 
  const execRows=departments.map(d=>{const id=String(d.id);return {name:d.name,months:months.map(m=>cellOf(id,m)?.rate??null),annual:total(cells,includePending,id).rate,pending:cells.some(c=>c.department_id===id&&(c.pending>0||pendingSummaries.has(id+'|'+c.month)))};});
  const execMonthly=months.map(m=>total(cells.filter(c=>c.month===m),includePending).rate);
+ const monthlyPending=months.map(m=>cells.some(c=>c.month===m&&(c.pending>0||pendingSummaries.has(c.department_id+'|'+m))));
 
  return <div data-print-readmit-ama className="mx-auto w-full min-w-0 max-w-[1480px] space-y-3 px-3 py-4 sm:px-5 lg:px-6">
   <style>{`
@@ -76,12 +79,11 @@ export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
     [data-print-readmit-ama] .truncate { white-space: normal; overflow: visible; }
    }
   `}</style>
-  <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-teal-100 bg-white px-5 py-3 shadow-sm print:border-none print:shadow-none">
+  <header className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl lg:flex-nowrap border border-teal-100 bg-white px-5 py-3 shadow-sm print:border-none print:shadow-none">
    <div className="flex flex-wrap items-center gap-x-4 gap-y-1"><h1 className="text-lg font-extrabold text-slate-900">รายงาน {fixedKind==='readmit'?'Re-admit / Revisit':fixedKind?meta.title:'Re-admit / จำหน่ายไม่สมัครอยู่'}</h1><ReportStatusLegend statuses={['pending','missing']}/></div>
-   <p className="hidden text-xs print:block">ปีงบประมาณ {year} · {includePending?'รวมรายการรออนุมัติ':'เฉพาะรายการอนุมัติ'}</p>
-   <div className="flex flex-wrap items-center gap-2 print:hidden">
+   <p className="hidden text-xs print:block">ปีงบประมาณ {year} · รวมรายการรออนุมัติ</p>
+   <div className="ml-auto flex shrink-0 items-center gap-2 print:hidden">
     <label className="text-sm text-slate-600">ปีงบประมาณ <select value={year} onChange={e=>setYear(Number(e.target.value))} className="ml-1 rounded-lg border border-slate-300 px-2 py-1.5">{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label>
-    <label className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-800"><input type="checkbox" checked={includePending} onChange={e=>setIncludePending(e.target.checked)}/>รวมรายการรออนุมัติ</label>
     <button type="button" onClick={()=>window.print()} className="rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-teal-800">พิมพ์รายงาน</button>
    </div>
   </header>
@@ -97,8 +99,8 @@ export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
   {loading?<p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">กำลังโหลด…</p>:
   <ReportViewSwitch summary={<><ExecutiveSummary metric={meta.rateLabel} unit="%" good={TARGETS[kind].good} goodLabel={TARGETS[kind].label} lines={TARGETS[kind].lines} badness={v=>v}
    overall={overall.rate} monthly={execMonthly} rows={execRows} pendingCount={pendingAll}
-   chartFooter={kind==='readmit'?<ReadmitCauseCharts incidents={incidents.filter(i=>includePending||i.status==='approved')}/>:undefined}
-   note={`${meta.rateLabel} = จำนวนราย ÷ ${meta.denominator} × 100${kind==='readmit'?' · นับให้หน่วยงานที่จำหน่ายครั้งก่อน':''} · ${includePending?'รวมรายการรออนุมัติ':'เฉพาะรายการอนุมัติ'}`}/>
+   monthlyPending={monthlyPending} chartFooter={kind==='readmit'?<ReadmitCauseCharts incidents={incidents.filter(i=>includePending||i.status==='approved')}/>:undefined}
+   note={`${meta.rateLabel} = จำนวนราย ÷ ${meta.denominator} × 100${kind==='readmit'?' · นับให้หน่วยงานที่จำหน่ายครั้งก่อน':''} · รวมรายการรออนุมัติ (สัญลักษณ์นาฬิกาที่กราฟ = เดือนที่มีรายการรออนุมัติ)`}/>
    <CaseIssueTable key={kind+part} kind={kind} year={year} includePending={includePending} wardFilter={split?(name:string)=>inPart(part,name):undefined} scopeLabel={split&&part==='revisit'?'ส่วน Revisit (ICU)':undefined}/></>}>
   <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3"><div><h2 className="text-sm font-bold text-slate-800">{meta.rateLabel} (%) = จำนวนราย ÷ {meta.denominator} × 100</h2>{kind==='readmit'&&<p className="text-xs text-slate-500">นับให้หน่วยงานที่จำหน่ายครั้งก่อน (หอผู้ป่วยเดิม) • หากไม่พบหอเดิมในระบบ นับให้หน่วยงานที่รับกลับ</p>}</div>

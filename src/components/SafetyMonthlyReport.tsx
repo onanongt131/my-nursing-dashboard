@@ -106,27 +106,31 @@ export default function SafetyMonthlyReport({kind}:{kind:'fall'|'pressure'}){
  return <div className="space-y-3 p-4">
   <header className="space-y-2 rounded-2xl border border-teal-100 bg-white px-5 py-3 shadow-sm">
    <div className="flex flex-wrap items-center gap-3">
-    <div className="min-w-0"><h1 className="text-lg font-extrabold text-slate-900">{title}</h1><p className="text-xs text-slate-600">{annualOnly?'ข้อมูลย้อนหลังแบบรายปี':historical?'ข้อมูลย้อนหลังจากรายงานต้นทาง':'ข้อมูลที่อนุมัติแล้ว'} · อัตรา{unit}</p></div>
-    <ReportViewTabs view={view} onChange={setView}/>
-    <label className="ml-auto flex shrink-0 items-center gap-2 text-sm font-semibold text-slate-600">ปีงบประมาณ<select value={year} onChange={event=>setYear(Number(event.target.value))} className="h-10 rounded-xl border border-teal-200 bg-teal-50 px-3 font-bold text-teal-900">
+    <div className="min-w-0"><h1 className="text-lg font-extrabold text-slate-900">{title}</h1>
+     <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><p className="text-xs text-slate-600">{annualOnly?'ข้อมูลย้อนหลังแบบรายปี':historical?'ข้อมูลย้อนหลังจากรายงานต้นทาง':'ข้อมูลที่อนุมัติแล้ว'} · อัตรา{unit}</p>{pressure&&<ReportStatusLegend statuses={['pending','missing']}/>}</div></div>
+    <div className="flex flex-1 justify-center">
+     {pressure?<div role="group" aria-label="ตัวหารแผลกดทับ" className="flex rounded-lg border border-teal-200 p-0.5 text-xs">
+      {[false,true].map(value=><button key={String(value)} type="button" aria-pressed={risk===value} onClick={()=>setRisk(value)}
+       className="whitespace-nowrap rounded-md px-2.5 py-1 font-semibold text-teal-800 aria-pressed:bg-teal-700 aria-pressed:text-white">
+       {value?'วันนอนกลุ่มเสี่ยง':'วันนอนทั้งหมด'}
+      </button>)}
+     </div>:<ReportStatusLegend statuses={['pending','missing']}/>}
+    </div>
+    <label className="flex shrink-0 items-center gap-2 text-sm font-semibold text-slate-600">ปีงบประมาณ<select value={year} onChange={event=>setYear(Number(event.target.value))} className="h-10 rounded-xl border border-teal-200 bg-teal-50 px-3 font-bold text-teal-900">
      {[2570,2569,2568,2567].map(value=><option key={value}>{value}</option>)}
     </select></label>
    </div>
    <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2 text-xs">
-    <ReportStatusLegend statuses={['pending','missing']}/>
-    {!pressure&&<div role="group" aria-label="ระดับความรุนแรง" className="flex rounded-lg border border-teal-200 p-0.5">
-     {[false,true].map(value=><button key={String(value)} type="button" aria-pressed={severeOnly===value} onClick={()=>setSevereOnly(value)}
-      className="whitespace-nowrap rounded-md px-2.5 py-1 font-semibold text-teal-800 aria-pressed:bg-teal-700 aria-pressed:text-white">
-      {value?'ระดับ E ขึ้นไป':'ทุกระดับ'}
-     </button>)}
-    </div>}
-    {pressure&&<div role="group" aria-label="ตัวหารแผลกดทับ" className="flex rounded-lg border border-teal-200 p-0.5">
-     {[false,true].map(value=><button key={String(value)} type="button" aria-pressed={risk===value} onClick={()=>setRisk(value)}
-      className="whitespace-nowrap rounded-md px-2.5 py-1 font-semibold text-teal-800 aria-pressed:bg-teal-700 aria-pressed:text-white">
-      {value?'วันนอนกลุ่มเสี่ยง':'วันนอนทั้งหมด'}
-     </button>)}
-    </div>}
-    <div className="ml-auto flex flex-wrap items-center gap-2">
+    <ReportViewTabs view={view} onChange={setView}/>
+    <div className="flex flex-1 justify-center">
+     {!pressure&&<div role="group" aria-label="ระดับความรุนแรง" className="flex rounded-lg border border-teal-200 p-0.5">
+      {[false,true].map(value=><button key={String(value)} type="button" aria-pressed={severeOnly===value} onClick={()=>setSevereOnly(value)}
+       className="whitespace-nowrap rounded-md px-2.5 py-1 font-semibold text-teal-800 aria-pressed:bg-teal-700 aria-pressed:text-white">
+       {value?'ระดับ E ขึ้นไป':'ทุกระดับ'}
+      </button>)}
+     </div>}
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
      {!annualOnly&&<label className="whitespace-nowrap font-semibold text-slate-700">เลือกเดือน <select value={exportMonth} onChange={event=>setExportMonth(Number(event.target.value))}
       className="h-8 rounded-lg border border-teal-200 bg-white px-2 font-normal">
       {months.map(month=><option key={month} value={month}>{new Intl.DateTimeFormat('th-TH',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,month-1,1)))}</option>)}

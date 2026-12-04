@@ -2,7 +2,7 @@
 import { ReportStatusIcon, ReportStatusLegend, ReportValue, MonthlyTableViewport } from '@/components/MonthlyReportStatus';
 import { sortMonthlyDepartments } from '@/lib/monthlyReportDepartments';
 import ReportMonthHeading from '@/components/ReportMonthHeading';
-import {ExecutiveSummary,ReportViewSwitch} from '@/components/ExecutiveSummary';
+import {ExecutiveSummary,ReportViewSwitch,ReportViewTabs,type ReportView} from '@/components/ExecutiveSummary';
 import WpTopFailing from '@/components/WpTopFailing';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -43,6 +43,7 @@ interface TableRow {
 export default function WpQaDashboard() {
   const [selectedYear, setSelectedYear] = useState<string>('2570');
   const [exportMonth, setExportMonth] = useState(10);
+  const [view, setView] = useState<ReportView>('summary');
   const [selectedDept, setSelectedDept] = useState<string>(''); // ค่าว่าง = ภาพรวมทุกหน่วยงาน
   const [departments, setDepartments] = useState<Department[]>([]);
   const [rawData, setRawData] = useState<WpRecord[]>([]);
@@ -380,8 +381,9 @@ export default function WpQaDashboard() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t border-purple-50 pt-2">
-          <ReportStatusLegend statuses={['pending','missing']}/>
-          {!loadError && !loading && <div className="ml-auto flex flex-wrap items-center gap-2 text-xs">
+          <ReportViewTabs view={view} onChange={setView} tableLabel={overview?'ตารางรายหน่วยงาน':'ตารางรายตัวชี้วัด'}/>
+          <div className="flex flex-1 justify-center"><ReportStatusLegend statuses={['pending','missing']}/></div>
+          {!loadError && !loading && <div className="flex flex-wrap items-center gap-2 text-xs">
           <label htmlFor="wp-export-month" className="font-semibold text-gray-700">เลือกเดือน</label>
           <input type="month" id="wp-export-month"
             value={`${Number(selectedYear) - (exportMonth >= 10 ? 544 : 543)}-${String(exportMonth).padStart(2, '0')}`}
@@ -402,7 +404,7 @@ export default function WpQaDashboard() {
       {!loadError&&invalidRows>0&&<p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">มีข้อมูลจำนวนประเมินหรือผลประเมินไม่ถูกต้อง {invalidRows} รายการ กรุณาตรวจข้อมูลต้นทาง</p>}
 
       {!loadError && loading && <p className="p-6 text-center text-sm text-gray-500">กำลังโหลดข้อมูล…</p>}
-      {!loadError && !loading && <ReportViewSwitch tableLabel={overview?'ตารางรายหน่วยงาน':'ตารางรายตัวชี้วัด'} summary={<><ExecutiveSummary metric={overview?'ร้อยละตัวชี้วัดที่ผ่านเกณฑ์':'คะแนนตัวชี้วัด'} unit="%" decimals={1} good={v=>v>=90} goodLabel="≥ 90%" badness={v=>-v} lines={[90]}
+      {!loadError && !loading && <ReportViewSwitch view={view} tableLabel={overview?'ตารางรายหน่วยงาน':'ตารางรายตัวชี้วัด'} summary={<><ExecutiveSummary metric={overview?'ร้อยละตัวชี้วัดที่ผ่านเกณฑ์':'คะแนนตัวชี้วัด'} unit="%" decimals={1} good={v=>v>=90} goodLabel="≥ 90%" badness={v=>-v} lines={[90]}
         overall={totalItemsCount>0?summaryPercentage:null} monthly={execMonthly} rows={execRows} rowLabel={overview?'หน่วยงาน':'ตัวชี้วัด'} pendingCount={execPending}
         note={overview?'แต่ละหน่วยงาน = ร้อยละของตัวชี้วัด WP/QA ที่ได้คะแนน ≥ 90 · แนวโน้มเป็นค่าเฉลี่ยของหน่วยงานที่มีข้อมูล':`ตัวชี้วัด WP/QA ของ ${departments.find(d=>String(d.id)===selectedDept)?.name??'หน่วยงานที่เลือก'} · ทั้งปีของหน่วยงาน = ร้อยละตัวชี้วัดที่ผ่านเกณฑ์`}/>
         <WpTopFailing year={Number(selectedYear)} records={rawData.filter(r=>String(r.fiscal_year).trim()===String(selectedYear).trim())} deptName={id=>getMappedDepartmentName(departmentMapName[id]||`หน่วยงาน ${id}`,selectedYear)}/></>}>

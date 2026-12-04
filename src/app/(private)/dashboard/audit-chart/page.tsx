@@ -299,10 +299,11 @@ export default function AuditChartPage() {
             {([['ipd','IPD'],['other','นอก IPD']] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={scope===key} onClick={()=>setScope(key)}
               className={`rounded-lg px-4 py-1.5 transition ${scope===key?'bg-teal-700 text-white shadow-sm':'text-teal-800 hover:bg-white'}`}>{label}</button>)}
           </div>
-          <ReportViewTabs view={view} onChange={setView}/></div>
+          </div>
+        <ReportStatusLegend statuses={['pending','waiting']}/>
         <label className="ml-auto flex shrink-0 items-center gap-3 text-sm font-semibold text-slate-600">ปีงบประมาณ<select value={selectedYear} onChange={e=>setSelectedYear(e.target.value)} className="h-11 rounded-xl border border-teal-200 bg-teal-50 px-4 font-bold text-teal-900 outline-none focus:ring-2 focus:ring-teal-500">{fiscalYears.map(year=><option key={year} value={year}>{year}</option>)}</select></label></div>
         <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2">
-        <ReportStatusLegend statuses={['pending','waiting']}/>
+        <ReportViewTabs view={view} onChange={setView}/>
         <div className="ml-auto flex flex-wrap items-center gap-2 text-xs">
           <label htmlFor="audit-export-month" className="font-semibold text-slate-700">เลือกเดือน</label>
           <input id="audit-export-month" type="month"

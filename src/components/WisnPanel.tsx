@@ -83,9 +83,9 @@ export default function WisnPanel({ month }: { month: string }) {
 
   return (
     <section className="w-full space-y-4 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 xl:flex-nowrap">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 lg:flex-nowrap">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h3 className="whitespace-nowrap text-base font-bold text-gray-800">อัตรากำลังตามภาระงาน ปีงบประมาณ {data.fiscalYear}</h3>
             <div role="tablist" aria-label="วิธีคำนวณ" className="flex shrink-0 rounded-lg bg-gray-100 p-0.5 text-xs font-bold">
               {([['wisn', 'WISN (สภาการพยาบาล)'], ['fte', 'FTE (สูตรเดิม)']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}
@@ -94,7 +94,7 @@ export default function WisnPanel({ month }: { month: string }) {
           </div>
           <p className="mt-1 text-xs text-gray-500">ภาระงานเฉลี่ยจากสถิติรายเวร {thDate(data.period.start)} – {thDate(lastDay)} · RN ที่มีจริงดึงจากตาราง staff ก่อน ผู้มีสิทธิ์แก้ได้</p>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2 text-xs">
+        <div className="flex shrink-0 gap-2 text-xs">
           <Stat label={`${ratioLabel} รวม`} value={fmt(overall, 2)} cls={overallTone} sub={mode === 'fte' ? (overall === null ? 'ไม่มีข้อมูล' : act >= req ? 'ถึงเกณฑ์ FTE' : act >= total(done, (u) => u.min) ? 'ถึงขั้นต่ำ' : 'ต่ำกว่าขั้นต่ำ') : wisnLabelOf(overall)} />
           <Stat label={mode === 'fte' ? 'RN มีจริง / ตาม FTE' : 'RN มีจริง / ต้องมี'} value={`${fmt(act, 0)} / ${fmt(req, mode === 'fte' ? 1 : 0)}`} sub={`${done.length} หน่วยงาน`} />
           <Stat label="หน่วยงานที่ขาด RN" value={String(short)} cls={short ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'} sub={mode === 'fte' ? 'ต่ำกว่า พยบ.ตาม FTE' : 'WISN ratio < 1.00'} />
@@ -160,7 +160,7 @@ export default function WisnPanel({ month }: { month: string }) {
 }
 
 function Stat({ label, value, sub, cls = 'bg-gray-50 text-gray-800' }: { label: string; value: string; sub: string; cls?: string }) {
-  return <div className={`rounded-xl px-3 py-2 ${cls}`}><p className="text-[10px] font-semibold opacity-70">{label}</p><p className="text-lg font-black tabular-nums">{value}</p><p className="text-[10px] opacity-70">{sub}</p></div>;
+  return <div className={`rounded-xl px-2.5 py-1.5 ${cls}`}><p className="whitespace-nowrap text-[10px] font-semibold opacity-70">{label}</p><p className="text-lg font-black tabular-nums">{value}</p><p className="whitespace-nowrap text-[10px] opacity-70">{sub}</p></div>;
 }
 
 function Row({ u, cols, onSave }: { u: Unit; cols: Col[]; onSave: (rn: number | null) => Promise<boolean> }) {

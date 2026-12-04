@@ -30,6 +30,8 @@ export type ExecSummaryProps = {
   chartControls?: ReactNode;
   /** เนื้อหาเพิ่มใต้กราฟแนวโน้ม (เช่น กราฟเล็กสรุปสาเหตุ) */
   chartFooter?: ReactNode;
+  /** เดือนที่ยังมีรายการรออนุมัติ แสดงสัญลักษณ์บนกราฟ */
+  monthlyPending?: boolean[];
   rows: ExecRow[];
   rowLabel?: string;
   pendingCount?: number;
@@ -97,7 +99,7 @@ export function ExecutiveSummary(p: ExecSummaryProps) {
           <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-slate-800">แนวโน้มรายเดือน · {p.metric}</h3>{p.compare && <div className="flex min-w-0 flex-1 items-center justify-center gap-4 whitespace-nowrap text-[11px] text-slate-600">
             <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-teal-600" />{p.compare.mainLabel}</span>
             <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-violet-400" />{p.compare.label}</span>
-          </div>}{p.chartControls}</div>
+          </div>}{!p.compare && <div className="ml-auto flex flex-wrap items-center gap-3 text-[11px] text-slate-500"><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-emerald-500" />อยู่ในเกณฑ์</span><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-rose-400" />ไม่อยู่ในเกณฑ์</span>{!!p.lines?.length && <span><i className="mr-1 inline-block w-3 border-t border-dashed border-amber-500 align-middle" />เส้นเกณฑ์</span>}{p.monthlyPending?.some(Boolean) && <span className="inline-flex items-center gap-1"><PendingDot />รออนุมัติ</span>}</div>}{p.chartControls}</div>
           <div className="mt-3 flex h-44 items-end gap-1.5 border-b border-slate-200 relative" role="img" aria-label={`กราฟแนวโน้มรายเดือน ${p.metric}`}>
             {(p.lines ?? []).map((l) => <div key={l} className="pointer-events-none absolute inset-x-0 border-t border-dashed border-amber-500" style={{ bottom: `${(l / max) * 100}%` }}><span className="absolute -top-4 right-0 text-[10px] font-semibold text-amber-700">{l}</span></div>)}
             {(p.chartMonthly ?? p.monthly).map((v, i) => {
@@ -116,8 +118,7 @@ export function ExecutiveSummary(p: ExecSummaryProps) {
               );
             })}
           </div>
-          <div className="mt-1 flex gap-1.5">{MONTHS_TH.map((m) => <span key={m} className="flex-1 text-center text-[10px] text-slate-500">{m}</span>)}</div>
-          {!p.compare && <p className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-500"><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-emerald-500" />อยู่ในเกณฑ์</span><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-rose-400" />ไม่อยู่ในเกณฑ์</span>{!!p.lines?.length && <span><i className="mr-1 inline-block w-3 border-t border-dashed border-amber-500 align-middle" />เส้นเกณฑ์</span>}</p>}
+          <div className="mt-1 flex gap-1.5">{MONTHS_TH.map((m, i) => <span key={m} className="flex flex-1 flex-col items-center text-[10px] text-slate-500">{m}{p.monthlyPending?.[i] && <span title={`${m}: มีรายการรออนุมัติ`} className="mt-0.5"><PendingDot /></span>}</span>)}</div>
           {p.chartFooter}
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -133,6 +134,10 @@ export function ExecutiveSummary(p: ExecSummaryProps) {
       </section>
     </div>
   );
+}
+
+function PendingDot() {
+  return <svg aria-hidden="true" viewBox="0 0 20 20" width="14" height="14" className="inline-block"><circle cx="10" cy="10" r="9" fill="#fef3c7" /><circle cx="10" cy="10" r="6" fill="none" stroke="#b45309" strokeWidth="1.6" /><path d="M10 6.5V10l2.2 1.6" fill="none" stroke="#b45309" strokeWidth="1.6" strokeLinecap="round" /></svg>;
 }
 
 function Card({ label, tone, children }: { label: string; tone?: 'good' | 'bad' | 'muted'; children: ReactNode }) {

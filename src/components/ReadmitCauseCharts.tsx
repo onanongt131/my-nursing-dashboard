@@ -37,7 +37,7 @@ export default function ReadmitCauseCharts({ incidents }: { incidents: Incident[
   });
   const peak = Math.max(1, ...domains.flatMap(d => d.monthly));
   const missing = incidents.filter(i => DOMAINS.every(d => isNoIssue(i.causes?.[d.key] ?? ''))).length;
-  return <div className="mt-4 border-t border-slate-100 pt-3">
+  return <div className="mt-2 border-t border-slate-100 pt-2">
     <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
       <h4 className="text-sm font-bold text-slate-800">สาเหตุ 3 ด้าน</h4>
       <p className="text-[11px] text-slate-500">{total} ราย · 1 รายระบุได้หลายด้าน{missing ? ` · ยังไม่ระบุสาเหตุ ${missing} ราย` : ''}</p>

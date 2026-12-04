@@ -111,7 +111,8 @@ export async function GET(request: NextRequest) {
 
     if (mode === 'context') {
       return Response.json(
-        { role: user.role, departmentId: user.departmentId, canApprove: canApprove(user, departmentId) },
+        // ผ่าน canRead แล้ว = เข้าหน้าหน่วยงานนี้ได้ (รวมหน่วยงานที่ดูแลเพิ่ม extra_department_ids)
+        { role: user.role, departmentId: user.departmentId, departmentIds: user.departmentIds, canAccess: true, canApprove: canApprove(user, departmentId) },
         { headers: noStore },
       );
     }

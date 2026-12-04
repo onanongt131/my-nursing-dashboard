@@ -70,6 +70,7 @@ export default function SingleDepartmentPage() {
 
   const [userRole, setUserRole] = useState<string>('staff');
   const [canApprove, setCanApprove] = useState<boolean>(false);
+  const [canAccess, setCanAccess] = useState<boolean>(false);
   const [userDepartmentId, setUserDepartmentId] = useState<number | string>(0);
   const [allPendingRows, setAllPendingRows] = useState<any[]>([]);
   const [specialAuditCounts, setSpecialAuditCounts] = useState({pending:0,total:0});
@@ -111,7 +112,7 @@ export default function SingleDepartmentPage() {
 
   const fetchUserPermissions = useCallback(async () => {
     try {
-      const r=await fetch('/api/department-records?'+new URLSearchParams({department_id:deptId,mode:'context'}),{cache:'no-store'}),profile=await r.json();if(!r.ok)throw new Error(profile.error||'อ่านสิทธิ์ไม่สำเร็จ');setUserRole(profile.role);setUserDepartmentId(profile.departmentId||0);setCanApprove(profile.canApprove===true);
+      const r=await fetch('/api/department-records?'+new URLSearchParams({department_id:deptId,mode:'context'}),{cache:'no-store'}),profile=await r.json();if(!r.ok)throw new Error(profile.error||'อ่านสิทธิ์ไม่สำเร็จ');setUserRole(profile.role);setUserDepartmentId(profile.departmentId||0);setCanAccess(profile.canAccess===true);setCanApprove(profile.canApprove===true);
     } catch (err) {
       console.error("Error fetching user permissions:", err);
     }
@@ -311,7 +312,8 @@ export default function SingleDepartmentPage() {
   const totalPendingCount = (pendingCount ?? 0) + specialAuditCounts.pending + pressureSoreCounts.pending;
 
   const canAccessDepartment = () => {
-    if (userRole === 'admin') return true;
+    // ตัดสินจากเซิร์ฟเวอร์ (canRead): หน่วยงานหลัก + หน่วยงานที่ดูแลเพิ่ม + สิทธิ์ตามบทบาท
+    if (userRole === 'admin' || canAccess) return true;
     return String(userDepartmentId) === String(deptId);
   };
 

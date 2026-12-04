@@ -14,6 +14,8 @@ export type WisnConfig = {
   /** ตัวเผื่องานสนับสนุน/งานอื่น (%) */
   allowancePct: number;
   rnPct: { general: number; icu: number };
+  /** สูตร FTE เดิมของโรงพยาบาล */
+  fte: { dayOff: number; leave: number; shiftHours: number; yearHours: number };
 };
 
 // ค่าเริ่มต้นตามแนวทางสภาการพยาบาล: ประเภท 1 = 1.5, 2 = 3.5, 3 = 5.5, 4 = 7.5, 5 = 12 ชม./วัน
@@ -24,6 +26,7 @@ export const WISN_DEFAULT: WisnConfig = {
   hoursPerDay: 7,
   allowancePct: 0,
   rnPct: { general: 70, icu: 90 },
+  fte: { dayOff: 1.4, leave: 1.2, shiftHours: 7, yearHours: 1512 },
 };
 
 const num = (v: unknown, min: number, max: number) => {
@@ -44,8 +47,15 @@ export function parseWisnConfig(raw: unknown, strict = false): WisnConfig | null
     hours, workingDays: pick(r.workingDays, d.workingDays, 100, 365), hoursPerDay: pick(r.hoursPerDay, d.hoursPerDay, 1, 24),
     allowancePct: pick(r.allowancePct, d.allowancePct, 0, 100),
     rnPct: { general: pick(r.rnPct?.general, d.rnPct.general, 0, 100), icu: pick(r.rnPct?.icu, d.rnPct.icu, 0, 100) },
+    // ค่าที่บันทึกก่อนมีสูตร FTE จะไม่มี fte จึงใช้ค่าเริ่มต้นเสมอ
+    fte: {
+      dayOff: r.fte ? pick(r.fte.dayOff, d.fte.dayOff, 1, 3) : d.fte.dayOff,
+      leave: r.fte ? pick(r.fte.leave, d.fte.leave, 1, 3) : d.fte.leave,
+      shiftHours: r.fte ? pick(r.fte.shiftHours, d.fte.shiftHours, 1, 24) : d.fte.shiftHours,
+      yearHours: r.fte ? pick(r.fte.yearHours, d.fte.yearHours, 500, 3000) : d.fte.yearHours,
+    },
   };
-  if ([...cfg.hours, cfg.workingDays, cfg.hoursPerDay, cfg.allowancePct, cfg.rnPct.general, cfg.rnPct.icu].some((v) => v === null)) return null;
+  if ([...cfg.hours, cfg.workingDays, cfg.hoursPerDay, cfg.allowancePct, cfg.rnPct.general, cfg.rnPct.icu, ...Object.values(cfg.fte)].some((v) => v === null)) return null;
   return cfg as WisnConfig;
 }
 
@@ -58,3 +68,13 @@ export function wisnRequired(census: number[], cfg: WisnConfig, icu: boolean) {
 
 export const wisnLevelOf = (v: number | null) => (v === null ? 'none' : v >= 1 ? 'green' : v >= 0.8 ? 'yellow' : 'red') as 'green' | 'yellow' | 'red' | 'none';
 export const wisnLabelOf = (v: number | null) => (v === null ? 'ไม่มีข้อมูล' : v >= 1 ? 'เพียงพอ' : v >= 0.8 ? 'ขาดเล็กน้อย' : 'ขาดมาก');
+
+/** สูตร FTE เดิม (Excel): FTE = ผป./วัน × NHPPD × 1.4 × 1.2 ÷ 7 · พยบ.ตาม FTE = FTE × 1512 ÷ (365 × 7) · ขั้นต่ำ 80% */
+export function fteLegacy(patientsPerDay: number, nhppd: number, cfg: WisnConfig) {
+  const f = cfg.fte;
+  const fte = (patientsPerDay * nhppd * f.dayOff * f.leave) / f.shiftHours;
+  const rn = (fte * f.yearHours) / (365 * f.shiftHours);
+  return { fte, rn, min80: rn * 0.8 };
+}
+/** RN ที่มีจริงเทียบ พยบ.ตาม FTE: ถึงเกณฑ์ = เขียว, ≥ 80% = เหลือง, ต่ำกว่า 80% = แดง */
+export const fteLevelOf = (actual: number | null, need: number | null) => (actual === null || !need ? 'none' : actual >= need ? 'green' : actual >= need * 0.8 ? 'yellow' : 'red') as 'green' | 'yellow' | 'red' | 'none';

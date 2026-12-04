@@ -53,9 +53,13 @@ export default function SingleDepartmentPage() {
   const deptId = params?.id as string;
   const activeDepartment=useRef(deptId);activeDepartment.current=deptId;
   const [pressureSoreOpen,setPressureSoreOpen]=useState(false);
-  const [pressureSoreCounts,setPressureSoreCounts]=useState({pending:0,total:0});
+  const [pressureSoreCounts,setPressureSoreCounts]=useState<{pending:number;total:number}|null>(null);
+  // ยอดรออนุมัติจากเซิร์ฟเวอร์ (ใช้ก่อนที่ตาราง Pressure sore / Audit พิเศษจะเปิดและรายงานยอดเอง)
+  const [serverExtra,setServerExtra]=useState({pressure:0,special:0});
+  const onPressureCounts=useCallback((c:{pending:number;total:number})=>setPressureSoreCounts(c),[]);
+  const onSpecialCounts=useCallback((c:{pending:number;total:number})=>setSpecialAuditCounts(c),[]);
   const [departmentData, setDepartmentData] = useState<any>(null);
-  useEffect(()=>{setPressureSoreOpen(false);setPressureSoreCounts({pending:0,total:0});},[deptId,departmentData?.pressure_sore_enabled]);
+  useEffect(()=>{setPressureSoreOpen(false);setPressureSoreCounts(null);setSpecialAuditCounts(null);setServerExtra({pressure:0,special:0});},[deptId,departmentData?.pressure_sore_enabled]);
   const [departmentLoadError,setDepartmentLoadError]=useState('');
   const [mappingWarning,setMappingWarning]=useState('');
   const [readmitLoadError,setReadmitLoadError]=useState('');
@@ -72,7 +76,7 @@ export default function SingleDepartmentPage() {
   const [canApprove, setCanApprove] = useState<boolean>(false);
   const [userDepartmentId, setUserDepartmentId] = useState<number | string>(0);
   const [allPendingRows, setAllPendingRows] = useState<any[]>([]);
-  const [specialAuditCounts, setSpecialAuditCounts] = useState({pending:0,total:0});
+  const [specialAuditCounts, setSpecialAuditCounts] = useState<{pending:number;total:number}|null>(null);
   const [pendingLoading, setPendingLoading] = useState(false); // ใช้กับการโหลดจำนวนเท่านั้น
   const [pendingCountError, setPendingCountError] = useState('');
   const [pendingDetailsLoading, setPendingDetailsLoading] = useState(false);
@@ -207,6 +211,7 @@ export default function SingleDepartmentPage() {
       if(!Number.isSafeInteger(payload.total)||payload.total<0)throw new Error('รูปแบบยอดรออนุมัติไม่ถูกต้อง');
       if(id!==String(activeDepartment.current)||seq!==pendingCountSeq.current)return;
       setPendingCount(payload.total);
+      setServerExtra({pressure:Number(payload.extra?.pressure)||0,special:Number(payload.extra?.special)||0});
     }catch(e){
       if(id===String(activeDepartment.current)&&seq===pendingCountSeq.current){
         setPendingCount(null);
@@ -308,7 +313,7 @@ export default function SingleDepartmentPage() {
     return 'stable';
   };
 
-  const totalPendingCount = (pendingCount ?? 0) + specialAuditCounts.pending + pressureSoreCounts.pending;
+  const totalPendingCount = (pendingCount ?? 0) + (specialAuditCounts?.pending ?? serverExtra.special) + (pressureSoreCounts?.pending ?? serverExtra.pressure);
 
   const canAccessDepartment = () => {
     if (userRole === 'admin') return true;
@@ -410,7 +415,7 @@ export default function SingleDepartmentPage() {
             <button
               onClick={() => {setActiveTab('kpi');setShowPendingTable(true);}}
               className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all ${
-                (totalPendingCount > 0 || pendingCountError || (specialAuditCounts.total + pressureSoreCounts.total) > 0)
+                (totalPendingCount > 0 || pendingCountError || ((specialAuditCounts?.total ?? 0) + (pressureSoreCounts?.total ?? 0)) > 0)
                   ? 'bg-red-500 text-white hover:bg-red-600 cursor-pointer animate-bounce'
                   : 'bg-slate-800 text-slate-400 cursor-not-allowed opacity-60'
               }`}
@@ -601,8 +606,8 @@ export default function SingleDepartmentPage() {
                           </td>
                         </tr>
                       ))}
-                    <SpecialAuditApprovalPanel departmentId={deptId} onCountsChange={setSpecialAuditCounts} />
-{departmentData?.pressure_sore_enabled === true && <PressureSorePendingRows departmentId={deptId} onCountsChange={setPressureSoreCounts}/>}
+                    <SpecialAuditApprovalPanel departmentId={deptId} onCountsChange={onSpecialCounts} />
+{departmentData?.pressure_sore_enabled === true && <PressureSorePendingRows departmentId={deptId} onCountsChange={onPressureCounts}/>}
 </tbody>
                   </table>
                 </div>

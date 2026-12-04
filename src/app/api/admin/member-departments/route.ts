@@ -7,7 +7,7 @@ const noStore={'Cache-Control':'no-store'};
 const missingColumn=(e:unknown)=>/extra_department_ids|permissions/.test(String((e as {message?:string})?.message||''));
 const MISSING='ยังไม่ได้เพิ่มคอลัมน์ใน Supabase (extra_department_ids / permissions) กรุณารัน SQL ก่อน';
 /** สิทธิ์พิเศษที่ผู้ดูแลระบบกำหนดได้ */
-const ALLOWED_PERMISSIONS=['pressure_sore_all'];
+const ALLOWED_PERMISSIONS=['pressure_sore_all','wisn_edit'];
 
 // ผู้ดูแลระบบ: ค้นหาสมาชิก (ชื่อหรืออีเมล) เพื่อดู/แก้หน่วยงานที่ดูแลเพิ่ม
 export async function GET(request:NextRequest){try{

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { canApprove, currentUser, db, fail } from '@/lib/audits/chartServer';
+import { currentUser, db, fail, type AuditUser } from '@/lib/audits/chartServer';
 import { WISN_DEFAULT, parseWisnConfig, wisnRequired } from '@/lib/wisn';
 import { isIcuUnit, workforceUnits } from '@/lib/workforceUnits';
 
@@ -8,6 +8,9 @@ export const dynamic = 'force-dynamic';
 
 const FIRST_MONTH = '2026-10'; // เริ่มเก็บสถิติรายเวร
 const missingTable = (e: unknown) => /wisn_|does not exist|schema cache/i.test(String((e as { message?: string })?.message || ''));
+/** แก้ค่ามาตรฐานและจำนวน RN ได้: ผู้ดูแลระบบ หรือผู้ได้รับสิทธิ์พิเศษ wisn_edit */
+const WISN_EDIT = 'wisn_edit';
+const canEditWisn = (u: AuditUser) => u.role === 'admin' || u.permissions.includes(WISN_EDIT);
 const yearOf = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n >= 2569 && n <= 2600 ? n : null; };
 
 async function readAll(build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: unknown }>) {
@@ -88,12 +91,12 @@ export async function GET(request: NextRequest) {
         staffRn: staffRn.get(u.id) ?? null,
         ratio: ratio === null ? null : Number(ratio.toFixed(2)),
         gap: req && rnActual !== null ? Number((rnActual - req.rn).toFixed(1)) : null,
-        canEdit: tableReady && canApprove(user, u.id),
+        canEdit: tableReady && canEditWisn(user),
       };
     });
     return NextResponse.json({
       month, fiscalYear, period: { start, end }, config, configSaved: !!saved, tableReady,
-      canEditConfig: tableReady && user.role === 'admin', items,
+      canEditConfig: tableReady && canEditWisn(user), items,
     }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('WISN read failed', { code: (error as { code?: string })?.code || 'unknown' });
@@ -101,7 +104,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** บันทึกค่ามาตรฐาน (admin) หรือ RN ที่มีจริงของหน่วยงาน (ผู้มีสิทธิ์อนุมัติของหน่วยงานนั้น) */
+/** บันทึกค่ามาตรฐาน หรือ RN ที่มีจริงของหน่วยงาน (ผู้ดูแลระบบ / สิทธิ์ wisn_edit) */
 export async function PUT(request: NextRequest) {
   try {
     const user = await currentUser();
@@ -112,7 +115,7 @@ export async function PUT(request: NextRequest) {
     const client = db(), now = new Date().toISOString();
 
     if ('config' in body) {
-      if (user.role !== 'admin') return fail('เฉพาะผู้ดูแลระบบแก้ค่ามาตรฐาน WISN ได้', 403);
+      if (!canEditWisn(user)) return fail('ไม่มีสิทธิ์แก้ค่ามาตรฐาน WISN', 403);
       if (body.config === null) {
         const { error } = await client.from('wisn_settings').delete().eq('fiscal_year', fiscalYear);
         if (error) throw error;
@@ -127,7 +130,7 @@ export async function PUT(request: NextRequest) {
 
     const departmentId = Number(body.department_id);
     if (!Number.isSafeInteger(departmentId) || departmentId <= 0) return fail('หน่วยงานไม่ถูกต้อง');
-    if (!canApprove(user, departmentId)) return fail('ไม่มีสิทธิ์แก้จำนวน RN ของหน่วยงานนี้', 403);
+    if (!canEditWisn(user)) return fail('ไม่มีสิทธิ์แก้จำนวน RN', 403);
     if (body.rn_actual === null || body.rn_actual === '') {
       const { error } = await client.from('wisn_unit_staff').delete().eq('fiscal_year', fiscalYear).eq('department_id', departmentId);
       if (error) throw error;

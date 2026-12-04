@@ -3,7 +3,7 @@
 // holds the calendar Buddhist year (same as the existing forms).
 export type ReportKind='readmit'|'ama';
 export type Status='approved'|'pending';
-export type Incident={id:string|number;department_id:string|number;status:string;date:string;hn?:string;an?:string;detail?:string;extra?:string};
+export type Incident={id:string|number;department_id:string|number;status:string;date:string;hn?:string;an?:string;detail?:string;extra?:string;causes?:{patient:string;planning:string;disease:string}};
 export type Summary={department_id:string|number;fiscal_year:number|string;month:number|string;status?:string|null;denominator:number|string|null};
 export type Cell={department_id:string;month:string;approved:number;pending:number;denominator:number|null;denominatorPending:boolean;rate:number|null};
 

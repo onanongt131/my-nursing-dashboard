@@ -345,10 +345,10 @@ export default function WpQaDashboard() {
   const execPending=tableData.reduce((n,r)=>n+r.pendingMonths.size,0);
   return (
     <div className="p-4 bg-white rounded-xl shadow-xs space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 lg:flex-nowrap">
-          <h2 className="min-w-0 text-sm font-bold text-gray-800 lg:flex-1 xl:text-base">ผลการประเมินแนวทางปฏิบัติ WP/QA</h2>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 className="whitespace-nowrap text-lg font-extrabold text-gray-900 xl:text-xl">ผลการประเมินแนวทางปฏิบัติ WP/QA</h2>
           <ReportStatusLegend statuses={['pending','missing']}/>
-          <div className="flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:flex-nowrap">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <div className="flex items-center gap-2">
               <label htmlFor="wp-year" className="whitespace-nowrap text-xs font-semibold text-gray-700">ปีงบประมาณ</label>
               <select

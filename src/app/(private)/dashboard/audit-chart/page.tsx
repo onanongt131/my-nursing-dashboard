@@ -2,7 +2,7 @@
 import { ReportStatusIcon, ReportStatusLegend, ReportValue, MonthlyTableViewport } from '@/components/MonthlyReportStatus';
 import { sortMonthlyDepartments } from '@/lib/monthlyReportDepartments';
 import ReportMonthHeading from '@/components/ReportMonthHeading';
-import {ExecutiveSummary,ReportViewSwitch} from '@/components/ExecutiveSummary';
+import {ExecutiveSummary,ReportViewSwitch,ReportViewTabs,type ReportView} from '@/components/ExecutiveSummary';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {auditNoteFields,reportPercent} from '@/lib/audits/report';
@@ -15,6 +15,7 @@ export default function AuditChartPage() {
   const [other, setOther] = useState<{items:any[];departments:any[]}>({items:[],departments:[]});
   const [error,setError]=useState('');
   const [scope,setScope]=useState<'ipd'|'other'>('ipd');
+  const [view,setView]=useState<ReportView>('summary');
   // IPD และนอก IPD (วิสัญญี ER ห้องคลอด ไตเทียม เวชศาสตร์ใต้น้ำ) แสดงรูปแบบเดียวกัน
   const {items:data,departments}=scope==='ipd'?ipd:other;
   const [loading, setLoading] = useState(true);
@@ -292,15 +293,17 @@ export default function AuditChartPage() {
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1480px] space-y-3 px-3 py-4 sm:px-5 lg:px-6">
       {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
-      <header className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-100 bg-white px-5 py-3 shadow-sm ">
-        <div className="flex min-w-0 flex-wrap items-center gap-3"><h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">Audit Chart</h1>
+      <header className="space-y-2 rounded-2xl border border-teal-100 bg-white px-5 py-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-3"><div className="flex min-w-0 flex-wrap items-center gap-3"><h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">Audit Chart</h1>
           <div role="tablist" aria-label="กลุ่มหน่วยงาน" className="flex rounded-xl border border-teal-100 bg-teal-50 p-1 text-sm font-bold">
             {([['ipd','IPD'],['other','นอก IPD']] as const).map(([key,label])=><button key={key} type="button" role="tab" aria-selected={scope===key} onClick={()=>setScope(key)}
               className={`rounded-lg px-4 py-1.5 transition ${scope===key?'bg-teal-700 text-white shadow-sm':'text-teal-800 hover:bg-white'}`}>{label}</button>)}
-          </div></div>
+          </div>
+          <ReportViewTabs view={view} onChange={setView}/></div>
+        <label className="ml-auto flex shrink-0 items-center gap-3 text-sm font-semibold text-slate-600">ปีงบประมาณ<select value={selectedYear} onChange={e=>setSelectedYear(e.target.value)} className="h-11 rounded-xl border border-teal-200 bg-teal-50 px-4 font-bold text-teal-900 outline-none focus:ring-2 focus:ring-teal-500">{fiscalYears.map(year=><option key={year} value={year}>{year}</option>)}</select></label></div>
+        <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2">
         <ReportStatusLegend statuses={['pending','waiting']}/>
-        <label className="flex shrink-0 items-center gap-3 text-sm font-semibold text-slate-600">ปีงบประมาณ<select value={selectedYear} onChange={e=>setSelectedYear(e.target.value)} className="h-11 rounded-xl border border-teal-200 bg-teal-50 px-4 font-bold text-teal-900 outline-none focus:ring-2 focus:ring-teal-500">{fiscalYears.map(year=><option key={year} value={year}>{year}</option>)}</select></label>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="ml-auto flex flex-wrap items-center gap-2 text-xs">
           <label htmlFor="audit-export-month" className="font-semibold text-slate-700">เลือกเดือน</label>
           <input id="audit-export-month" type="month"
             value={`${Number(selectedYear)-(exportMonth>=10?544:543)}-${String(exportMonth).padStart(2,'0')}`}
@@ -312,14 +315,14 @@ export default function AuditChartPage() {
             className="h-8 rounded-lg border border-teal-200 bg-white px-2 text-slate-700"/>
           <button type="button" onClick={downloadMonthly} disabled={loading||!!error||!hasExportData}
             className="h-8 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-50">Download</button>
-        </div>
+        </div></div>
       </header>
       <section aria-label="สรุปคะแนน APIE" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {([{code:'A',name:'การประเมิน',english:'Assessment',value:summaryStats.A},{code:'P',name:'การวางแผน',english:'Planning',value:summaryStats.P},{code:'I',name:'การปฏิบัติ',english:'Implementation',value:summaryStats.I},{code:'E',name:'การประเมินผล',english:'Evaluation',value:summaryStats.E}]).map(card=><div key={card.code} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"><div className="mb-1 flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-lg bg-teal-50 text-sm font-extrabold text-teal-700">{card.code}</span><span className="text-xs font-semibold text-slate-600">{card.name}</span></div><p className="text-2xl font-extrabold tabular-nums text-slate-900">{card.value}<span className="ml-1 text-sm font-medium text-slate-400">{card.value==='—'?'':'%'}</span></p></div>)}
         <div className="col-span-2 flex flex-col justify-center rounded-2xl bg-teal-800 px-4 py-3 text-white shadow-sm lg:col-span-1"><p className="text-xs font-semibold text-teal-100">คะแนนเฉลี่ยรวม APIE</p><p className="mt-1 text-2xl font-extrabold tabular-nums">{summaryStats.totalAPIE}<span className="ml-1 text-base text-teal-200">{summaryStats.totalAPIE==='—'?'':'%'}</span></p></div>
       </section>
 
-      <ReportViewSwitch summary={<ExecutiveSummary metric="คะแนน APIE" unit="%" good={v=>v>=90} goodLabel="≥ 90%" badness={v=>-v} lines={[90]}
+      <ReportViewSwitch view={view} summary={<ExecutiveSummary metric="คะแนน APIE" unit="%" good={v=>v>=90} goodLabel="≥ 90%" badness={v=>-v} lines={[90]}
         overall={toNum(summaryStats.totalAPIE)} monthly={execMonthly} rows={execRows} pendingCount={execPending}
         note="แนวโน้มรายเดือนเป็นค่าเฉลี่ยของหน่วยงานที่มีข้อมูลในเดือนนั้น"/>}>
       <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

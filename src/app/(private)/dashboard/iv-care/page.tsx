@@ -156,8 +156,13 @@ export default function IvCarePage(){
    const pending=hasPending(id,m.id);
    return <td key={m.id} className="border-l border-t border-slate-100 px-1 py-1 text-center">
      {v!==null?<ReportValue warning={pending&&<ReportStatusIcon status="pending"/>}>
-       <button type="button" disabled={tab==='success'} onClick={()=>cell(id,m.id)}
-         className={'min-w-8 rounded-md border px-1 py-0.5 font-semibold tabular-nums '+scoreColor(v)}>{v.toFixed(1)}</button>
+       {(()=>{const pairs=(monthRows.get(id+':'+m.id)||[]).map(r=>ivFraction(r,tab)).filter((x):x is {n:number;d:number}=>!!x);
+         const n=pairs.reduce((s,x)=>s+x.n,0),d=pairs.reduce((s,x)=>s+x.d,0);
+         const tip=`${tabs.find(t=>t.key===tab)?.detail||''}: ${n.toLocaleString('th-TH')} / ${d.toLocaleString('th-TH')}`+(tab==='success'?'':' · คลิกดูรายละเอียด');
+         const cls='min-w-8 rounded-md border px-1 py-0.5 font-semibold tabular-nums '+scoreColor(v);
+         return tab==='success'
+           ?<span tabIndex={0} title={tip} aria-label={`${v.toFixed(1)}% (${tip})`} className={cls+' inline-block cursor-help'}>{v.toFixed(1)}</span>
+           :<button type="button" title={tip} onClick={()=>cell(id,m.id)} className={cls}>{v.toFixed(1)}</button>;})()}
      </ReportValue>:pending?<ReportStatusIcon status="pending"/>:<ReportStatusIcon status="missing" detail="ไม่มีข้อมูลหรือไม่มีตัวหารที่ใช้คำนวณ"/>}
    </td>;
  })}<td className="border-t border-slate-100 bg-teal-50/60 px-1 py-1.5 text-center font-bold tabular-nums text-teal-900"><ReportValue warning={months.some(m=>hasPending(id,m.id))&&<ReportStatusIcon status="pending"/>}>{fmt(unitAverage(id))}</ReportValue></td></tr>)}</tbody></table></MonthlyTableViewport></section></ReportViewSwitch>}

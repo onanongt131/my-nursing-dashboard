@@ -7,7 +7,7 @@ import CaseIssueTable from '@/components/CaseIssueTable';
 import ReadmitCauseCharts from '@/components/ReadmitCauseCharts';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {isRevisitUnit} from '@/lib/revisitUnits';
+import {isRevisitReportUnit} from '@/lib/revisitUnits';
 import {buildCells,fiscalMonths,summaryMonth,total,type Incident,type ReportKind,type Summary} from '@/lib/readmitAmaReport';
 
 type Data={fiscal_year:number;departments:{id:number|string;name:string}[];readmit:Incident[];ama:Incident[];readmitSummaries:Summary[];amaSummaries:Summary[]};
@@ -21,8 +21,8 @@ const KINDS:{key:ReportKind;title:string;rateLabel:string;denominator:string;det
 const TARGETS:Record<ReportKind,{good:(v:number)=>boolean;label:string;lines?:number[]}>={readmit:{good:v=>v<2,label:'< 2%',lines:[2]},ama:{good:v=>v===0,label:'0% (ไม่เกิดเหตุการณ์)'}};
 // Re-admit แยกเป็น 2 ส่วน: หอผู้ป่วยทั่วไป (Re-admit) และหอวิกฤต CCU/MICU/NICU/PICU/RCU/SICU (Revisit)
 type Part='readmit'|'revisit';
-const PARTS:{key:Part;title:string;rateLabel:string}[]=[{key:'readmit',title:'Re-admit',rateLabel:'อัตรา Re-admit'},{key:'revisit',title:'Revisit (ICU)',rateLabel:'อัตรา Revisit'}];
-const inPart=(part:Part,name:unknown)=>(part==='revisit')===isRevisitUnit(name);
+const PARTS:{key:Part;title:string;rateLabel:string}[]=[{key:'readmit',title:'Re-admit',rateLabel:'อัตรา Re-admit'},{key:'revisit',title:'Revisit (ICU / ER)',rateLabel:'อัตรา Revisit'}];
+const inPart=(part:Part,name:unknown)=>(part==='revisit')===isRevisitReportUnit(name);
 const fmt=(v:number|null)=>v===null?'—':v.toFixed(2);
 function currentFiscalYear(){const now=new Date(),y=now.getFullYear()+543;return now.getMonth()>=9?y+1:y;}
 
@@ -39,7 +39,7 @@ export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
  const split=kind==='readmit',partMeta=PARTS.find(p=>p.key===part)!;
  const base=KINDS.find(k=>k.key===kind)!,meta=split?{...base,title:partMeta.title,rateLabel:partMeta.rateLabel}:base,months=fiscalMonths(year);
  const allDepartments=useMemo(()=>sortMonthlyDepartments(data?.departments||[]),[data]);
- const partOf=useMemo(()=>{const m=new Map<string,Part>();for(const d of allDepartments)m.set(String(d.id),isRevisitUnit(d.name)?'revisit':'readmit');return m;},[allDepartments]);
+ const partOf=useMemo(()=>{const m=new Map<string,Part>();for(const d of allDepartments)m.set(String(d.id),isRevisitReportUnit(d.name)?'revisit':'readmit');return m;},[allDepartments]);
  const incidents=useMemo(()=>(data?(kind==='readmit'?data.readmit:data.ama):[]).filter(i=>!split||partOf.get(String(i.department_id))===part),[data,kind,split,part,partOf]);
  const summaries=useMemo(()=>data?(kind==='readmit'?data.readmitSummaries:data.amaSummaries):[],[data,kind]);
  const departments=useMemo(()=>allDepartments.filter(d=>!split||inPart(part,d.name)),[allDepartments,split,part]);
@@ -101,7 +101,7 @@ export default function ReadmitAmaReport({fixedKind}:{fixedKind?:ReportKind}){
    overall={overall.rate} monthly={execMonthly} rows={execRows} pendingCount={pendingAll}
    monthlyPending={monthlyPending} chartFooter={kind==='readmit'?<ReadmitCauseCharts incidents={incidents.filter(i=>includePending||i.status==='approved')}/>:undefined}
    note={`${meta.rateLabel} = จำนวนราย ÷ ${meta.denominator} × 100${kind==='readmit'?' · นับให้หน่วยงานที่จำหน่ายครั้งก่อน':''} · รวมรายการรออนุมัติ (สัญลักษณ์นาฬิกาที่กราฟ = เดือนที่มีรายการรออนุมัติ)`}/>
-   <CaseIssueTable key={kind+part} kind={kind} year={year} includePending={includePending} wardFilter={split?(name:string)=>inPart(part,name):undefined} scopeLabel={split&&part==='revisit'?'ส่วน Revisit (ICU)':undefined}/></>}>
+   <CaseIssueTable key={kind+part} kind={kind} year={year} includePending={includePending} wardFilter={split?(name:string)=>inPart(part,name):undefined} scopeLabel={split&&part==='revisit'?'ส่วน Revisit (ICU / ER)':undefined}/></>}>
   <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3"><div><h2 className="text-sm font-bold text-slate-800">{meta.rateLabel} (%) = จำนวนราย ÷ {meta.denominator} × 100</h2>{kind==='readmit'&&<p className="text-xs text-slate-500">นับให้หน่วยงานที่จำหน่ายครั้งก่อน (หอผู้ป่วยเดิม) • หากไม่พบหอเดิมในระบบ นับให้หน่วยงานที่รับกลับ</p>}</div>
     <div className="text-sm font-semibold text-slate-700">รวมทั้งปี {fmt(overall.rate)}% ({overall.ratedCount}/{overall.denominator??'?'} • ทั้งหมด {overall.count} ราย){pendingAll>0&&<span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">รออนุมัติ {pendingAll}</span>}</div></div>

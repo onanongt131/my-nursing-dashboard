@@ -4,7 +4,7 @@ import { currentUser, db, fail, unexpected } from '@/lib/audits/chartServer';
 import { monthlyProductivity, type DailyProductivity } from '@/lib/productivityReport';
 import { aggregateNursingAudits, reportPercent } from '@/lib/audits/report';
 import { aggregateIvCare, ivPercent } from '@/lib/ivCareReport';
-import { isRevisitUnit } from '@/lib/revisitUnits';
+import { isRevisitReportUnit } from '@/lib/revisitUnits';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -44,7 +44,7 @@ async function autoValues(): Promise<Record<number, { value: number; note: strin
     safe(readAll('departments', 'id,Department', (q) => q)),
   ]);
   // หอวิกฤต CCU/MICU/NICU/PICU/RCU/SICU รายงานเป็น Revisit จึงไม่นับใน Re-admit
-  const revisitIds = new Set((depts ?? []).filter((d) => isRevisitUnit(d.Department)).map((d) => String(d.id)));
+  const revisitIds = new Set((depts ?? []).filter((d) => isRevisitReportUnit(d.Department)).map((d) => String(d.id)));
   const out: Record<number, { value: number; note: string; operator?: string }> = {};
   const put = (id: number, v: number | null, note: string, operator?: string) => { const r = round(v); if (r !== null) out[id] = { value: r, note, operator }; };
 
@@ -95,7 +95,7 @@ async function autoValues(): Promise<Record<number, { value: number; note: strin
     // Re-admit นับให้หน่วยงานที่จำหน่ายครั้งก่อน
     const attribute = readmitAttributor(depts ?? []);
     const cases = (raInc ?? []).map((r): Row => ({ ...r, department_id: attribute(r).department_id })).filter((r) => den.has(`${r.department_id}|${String(r.admit_date).slice(0, 7)}`)).length;
-    if (total > 0) put(161, (cases / total) * 100, `${cases} ราย / จำหน่าย ${total} (ไม่รวม Revisit ICU)`);
+    if (total > 0) put(161, (cases / total) * 100, `${cases} ราย / จำหน่าย ${total} (ไม่รวม Revisit ICU / ER)`);
   }
   return out;
 }

@@ -1,4 +1,4 @@
-import {isDialysisDepartment} from '@/lib/dialysisServer';
+import {isManualTotalsDepartment} from '@/lib/dialysisServer';
 import {fallStats,fallPatientDays,amaStats,readmitDenominator,requireComplete} from '@/lib/unitRecords/monthlyStats';
 import {currentUser,canCreate,canRead,db,fail,validDept,isRecord} from '@/lib/audits/chartServer';
 import {InputError,monthScope,prepareRecord} from '@/lib/unitRecords/validation';
@@ -28,9 +28,10 @@ export async function POST(request:Request){try{
   payload.readmit_count=await countReadmits(b.department_id,record.scope);
   const denominator=await readmitDenominator(b.department_id,record.scope.month);
   if(!denominator.manual){requireComplete(!!denominator.stats?.complete,'ยอดจำหน่ายแพทย์อนุญาตเดือนก่อนหน้ายังไม่ครบ กรุณาตรวจสถิติหอผู้ป่วย');payload.prev_month_discharges=denominator.stats!.total;}
+  else{const v=b.prev_month_discharges;if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0||v>100000000)return fail('กรุณากรอกยอดจำหน่ายเดือนก่อนหน้าเป็นจำนวนเต็มตั้งแต่ 0');payload.prev_month_discharges=v;}
  }
  if(b.action==='fall-summary'){
-  if(await isDialysisDepartment(b.department_id)){
+  if(await isManualTotalsDepartment(b.department_id)){
    const days=b.patient_days;
    if(typeof days!=='number'||!Number.isSafeInteger(days)||days<0||days>100000000)return fail('กรุณากรอกวันนอนเป็นจำนวนเต็มตั้งแต่ 0');
    payload.patient_days=days;
@@ -42,7 +43,9 @@ export async function POST(request:Request){try{
  }
  if(b.action==='ama-summary'){
   const result=await amaStats(b.department_id,monthScope(b.month).month);
-  requireComplete(result.stats.complete,'ยอดจำหน่ายยังไม่ครบทุกเวรหรือมีข้อมูลซ้ำ กรุณาตรวจสถิติหอผู้ป่วย');payload.total_discharges=result.stats.total;payload.ama_count=result.ama;
+  if(result.manual){const v=b.total_discharges;if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0||v>100000000)return fail('กรุณากรอกยอดจำหน่ายเป็นจำนวนเต็มตั้งแต่ 0');payload.total_discharges=v;}
+  else{requireComplete(!!result.stats?.complete,'ยอดจำหน่ายยังไม่ครบทุกเวรหรือมีข้อมูลซ้ำ กรุณาตรวจสถิติหอผู้ป่วย');payload.total_discharges=result.stats!.total;}
+  payload.ama_count=result.ama;
  }
  // Explicit payload allowlist above prevents changing status, approver, ID or another department.
  const {error}=record.conflict?await db().from(record.table).upsert(payload,{onConflict:record.conflict}):await db().from(record.table).insert(payload);

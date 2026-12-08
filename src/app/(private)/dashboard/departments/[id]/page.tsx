@@ -23,7 +23,7 @@ import AgainstMedicalAdviceModal from '@/components/AgainstMedicalAdviceModal';
 import BatchDetailModal from '@/components/BatchDetailModal';
 import DepartmentEditor from '@/components/DepartmentEditor';
 import DepartmentKpiDashboard from '@/components/DepartmentKpiDashboard';
-import {isDialysis} from '@/lib/dialysisStats';
+import {isDialysis,isEr} from '@/lib/dialysisStats';
 import DialysisMonthlyStats from '@/components/DialysisMonthlyStats';
 import DepartmentDailyStatsTab from '@/components/DepartmentDailyStatsTab';
 import dynamic from 'next/dynamic';
@@ -488,7 +488,7 @@ export default function SingleDepartmentPage() {
             }`}
           >
             <PlusCircleIcon className="w-4 h-4" />
-            <span>Readmit</span>
+            <span>{isEr(departmentData.Department)?'Revisit':'Readmit'}</span>
           </button>)}
           {departmentData?.pressure_sore_enabled === true && (<button type="button" onClick={()=>setPressureSoreOpen(true)} className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400">✚ Pressure sore</button>)}
 {!isDialysis(departmentData.Department)&&(<button
@@ -541,7 +541,7 @@ export default function SingleDepartmentPage() {
       {activeTab === 'dashboard' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"><aside className="lg:col-span-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><DepartmentEditor departmentId={deptId}/></aside><div className="lg:col-span-9 min-w-0"><DepartmentKpiDashboard departmentId={deptId}/></div></div>
       ) : activeTab === 'submitted' ? (
-        <SubmittedRecordsTab key={deptId} departmentId={deptId} pressureEnabled={departmentData?.pressure_sore_enabled === true} canApprove={canApprove} />
+        <SubmittedRecordsTab key={deptId} departmentId={deptId} pressureEnabled={departmentData?.pressure_sore_enabled === true} canApprove={canApprove} er={isEr(departmentData?.Department)} />
       ) : activeTab === 'p4p' ? (
         <DepartmentP4P key={deptId} departments={[{id:Number(deptId),name:String(departmentData.Department||departmentData.name||deptId)}]} defaultDepartment={Number(deptId)} />
       ) : activeTab === 'daily_stats' ? (

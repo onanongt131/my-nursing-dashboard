@@ -1,5 +1,5 @@
 import 'server-only';
-import {isDialysisDepartment} from '@/lib/dialysisServer';
+import {isManualTotalsDepartment} from '@/lib/dialysisServer';
 import {db} from '@/lib/audits/chartServer';
 import {monthScope,InputError} from './validation';
 import {summarizeFallPatientDays,type StaffingRow} from '@/lib/fallPatientDays';
@@ -19,7 +19,7 @@ export async function fallPatientDays(id:number,month:string){
   return summarizeFallPatientDays(await staffingRows(id,month,'nursing_count') as StaffingRow[],month);
 }
 export async function fallStats(id:number,month:string){
-  const manual=await isDialysisDepartment(id);
+  const manual=await isManualTotalsDepartment(id);
   const scope=monthScope(month);
   const days=manual?null:await fallPatientDays(id,month);
   let patientDays:number|null=null;
@@ -39,15 +39,23 @@ export async function fallStats(id:number,month:string){
   return {days,manual,patientDays,total,severe};
 }
 export async function amaStats(id:number,month:string){
-  const stats=summarizeAmaDischarges(await staffingRows(id,month,'discharge,transfer_out,dead') as DischargeRow[],month);
-  const scope=monthScope(month),{count,error}=await db().from('ama_incident_records').select('id',{count:'exact',head:true})
+  const manual=await isManualTotalsDepartment(id),scope=monthScope(month);
+  const stats=manual?null:summarizeAmaDischarges(await staffingRows(id,month,'discharge,transfer_out,dead') as DischargeRow[],month);
+  let totalDischarges:number|null=null;
+  if(manual){
+    const {data,error}=await db().from('ama_monthly_summary').select('total_discharges').eq('department_id',id).eq('fiscal_year',scope.yearBE).eq('month',scope.monthNumber).maybeSingle();
+    if(error)throw error;
+    totalDischarges=data?.total_discharges??null;
+  }
+  const {count,error}=await db().from('ama_incident_records').select('id',{count:'exact',head:true})
     .eq('department_id',id).gte('incident_date',scope.start).lt('incident_date',scope.end);
   if(error)throw new Error('อ่านจำนวนจำหน่ายไม่สมัครอยู่ไม่สำเร็จ');
-  return {stats,ama:count||0};
+  return {stats,manual,totalDischarges,ama:count||0};
 }
 export async function readmitDenominator(id:number,month:string){
   const scope=monthScope(month);
-  if(scope.monthNumber===10)return {manual:true,month:previousMonth(month),stats:null};
+  // เดือนตุลาคม (ต้นปีงบ) และหน่วยงานที่ไม่มีสถิติรายเวร (ไตเทียม/ER) กรอกยอดจำหน่ายเดือนก่อนหน้าเอง
+  if(scope.monthNumber===10||await isManualTotalsDepartment(id))return {manual:true,month:previousMonth(month),stats:null};
   const previous=previousMonth(month);
   const stats=summarizeReadmitDischarges(await staffingRows(id,previous,'discharge') as ReadmitDischargeRow[],previous);
   return {manual:false,month:previous,stats};

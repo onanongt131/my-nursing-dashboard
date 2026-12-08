@@ -2,6 +2,7 @@
 
 'use client';
 
+import {requiresReview} from '@/lib/review/period';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { createPortal } from 'react-dom';
@@ -140,6 +141,11 @@ export default function LRAuditChartModal({isOpen,onClose,departmentId,departmen
      else {
        setMessage('เซิร์ฟเวอร์ตอบรับแล้ว แต่ไม่ส่งรหัสรายการกลับมา กรุณาตรวจสอบรายการก่อนบันทึกซ้ำ');
        return;
+     }
+     if(requiresReview({audit_month:auditMonth})){
+       const sent=await fetch(`/api/audits/${encodeURIComponent(String(savedId))}/submit`,{method:'POST',credentials:'same-origin',cache:'no-store'});
+       const sentBody=await sent.json().catch(()=>null);
+       if(!sent.ok){window.dispatchEvent(new Event('audit-records-updated'));setMessage(`บันทึกเป็นฉบับร่างแล้ว แต่ส่งอนุมัติไม่สำเร็จ (HTTP ${sent.status}): ${typeof sentBody?.error==='string'?sentBody.error:'กรุณากดบันทึกอีกครั้ง'}`);return;}
      }
      window.alert('บันทึกข้อมูลสำเร็จ — รออนุมัติจากหัวหน้าหอผู้ป่วย');
      setMessage('บันทึกข้อมูลสำเร็จ — รออนุมัติ');

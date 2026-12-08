@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {saveUnitRecord,loadUnitMonthly} from '@/lib/unitRecords/client';
 import type {summarizeReadmitDischarges} from '@/lib/readmitDischarges';
-import {usesManualTotals} from '@/lib/dialysisStats';
+import {usesManualTotals,isEr} from '@/lib/dialysisStats';
 
 interface ReadmitCareModalProps {
   isOpen: boolean;
@@ -29,6 +29,7 @@ export default function ReadmitCareModal({
   const [activeTab, setActiveTab] = useState<'incident' | 'summary'>('incident');
   const [saving, setSaving] = useState(false);
 
+  const term=isEr(departmentName)?'Revisit':'Re-admit';
   // --- State ส่วนที่ 1: บันทึกอุบัติการณ์รายเคส (Re-admit) ---
   const [hn, setHn] = useState('');
   const [an, setAn] = useState('');
@@ -90,7 +91,7 @@ export default function ReadmitCareModal({
 
     } catch (error) {
       if(signal?.aborted)return;
-      setSummaryError(error instanceof Error?error.message:'อ่านจำนวน Re-admit ไม่สำเร็จ');
+      setSummaryError(error instanceof Error?error.message:`อ่านจำนวน ${term} ไม่สำเร็จ`);
     } finally {
       if(!signal?.aborted)setLoadingSummaryData(false);
     }
@@ -132,7 +133,7 @@ export default function ReadmitCareModal({
       });
 
 
-      alert('บันทึกข้อมูล Re-admit รายเคสสำเร็จ');
+      alert(`บันทึกข้อมูล ${term} รายเคสสำเร็จ`);
       setHn('');
       setAn('');
       setAge('');setAgeMonths('');setAgeDays('');
@@ -168,7 +169,7 @@ export default function ReadmitCareModal({
       });
 
 
-      alert('บันทึกข้อมูลสรุปรายเดือน Re-admit สำเร็จ');
+      alert(`บันทึกข้อมูลสรุปรายเดือน ${term} สำเร็จ`);
       setPrevMonthDischarges('');
       onSuccess();
       onClose();
@@ -181,13 +182,13 @@ export default function ReadmitCareModal({
 
   // Rendered on document.body above the site header (z-[100]), like the other modals.
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="บันทึกข้อมูลผู้ป่วยกลับมารักษาซ้ำ (Re-admit)" className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+    <div role="dialog" aria-modal="true" aria-label={`บันทึกข้อมูลผู้ป่วยกลับมารักษาซ้ำ (${term})`} className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
         
         {/* Header */}
         <div className="bg-teal-700 text-white px-6 py-4 flex justify-between items-center">
           <div>
-            <h2 className="text-lg font-bold">บันทึกข้อมูลผู้ป่วยกลับมารักษาซ้ำ (Re-admit)</h2>
+            <h2 className="text-lg font-bold">บันทึกข้อมูลผู้ป่วยกลับมารักษาซ้ำ ({term})</h2>
             <p className="text-xs text-teal-100">หน่วยงาน: {departmentName}</p>
           </div>
           <button onClick={onClose} className="text-white hover:text-gray-200 text-xl font-bold">✕</button>
@@ -204,7 +205,7 @@ export default function ReadmitCareModal({
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            ส่วนที่ 1: บันทึก Re-admit (เมื่อพบผู้ป่วยกลับมารักษาซ้ำ)
+            ส่วนที่ 1: บันทึก {term} (เมื่อพบผู้ป่วยกลับมารักษาซ้ำ)
           </button>
           <button
             type="button"
@@ -338,7 +339,7 @@ export default function ReadmitCareModal({
               <div className="flex justify-end gap-3 pt-4 border-t">
                 <button type="button" onClick={onClose} className="px-5 py-2 border rounded-lg text-gray-700 hover:bg-gray-100 text-sm font-medium">ยกเลิก</button>
                 <button type="submit" disabled={saving || loadingSummaryData || !!summaryError || (!manualDischarges && !dischargeStats?.complete) || prevMonthDischarges.trim()===''} className="px-6 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-sm font-bold shadow disabled:opacity-50">
-                  {saving ? 'กำลังบันทึก...' : 'บันทึก Re-admit'}
+                  {saving ? 'กำลังบันทึก...' : `บันทึก ${term}`}
                 </button>
               </div>
             </form>
@@ -346,7 +347,7 @@ export default function ReadmitCareModal({
             /* ================= FORM ส่วนที่ 2 (สรุปรายเดือน) ================= */
             <form onSubmit={handleSaveSummary} className="space-y-4">
               <div className="bg-teal-50 p-4 rounded-xl border border-teal-200 space-y-4">
-                <h3 className="text-sm font-bold text-teal-900">สรุปข้อมูลรายเดือน Re-admit</h3>
+                <h3 className="text-sm font-bold text-teal-900">สรุปข้อมูลรายเดือน {term}</h3>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
@@ -397,13 +398,13 @@ export default function ReadmitCareModal({
                 {summaryError && <p role="alert" className="text-sm text-red-700">{summaryError}</p>}
                 {/* กล่องแสดงผลจำนวนการ Re-admit ที่ดึงจากวันที่ Admit ในรายเคสโดยอัตโนมัติ */}
                 <div className="bg-white p-3 rounded-lg border border-teal-200 text-center">
-                  <span className="text-xs text-gray-500 block">จำนวนการ Re-admit ในเดือนนี้ (คำนวณจากวันที่ Admit ในระบบรายเคส)</span>
+                  <span className="text-xs text-gray-500 block">จำนวนการ {term} ในเดือนนี้ (คำนวณจากวันที่ Admit ในระบบรายเคส)</span>
                   <span className="text-xl font-bold text-teal-800">
                     {loadingSummaryData ? 'กำลังโหลด...' : summaryError ? 'อ่านข้อมูลไม่สำเร็จ' : `${totalReadmits} ครั้ง`}
                   </span>
                 </div>
 
-                <p className="text-xs text-gray-500">* ข้อมูลจำนวนการ Re-admit ด้านบนจะถูกนำไปบันทึกพร้อมยอดจำหน่ายเดือนที่แล้ว เพื่อใช้คำนวณอัตราการกลับมารักษาซ้ำต่อไป</p>
+                <p className="text-xs text-gray-500">* ข้อมูลจำนวนการ {term} ด้านบนจะถูกนำไปบันทึกพร้อมยอดจำหน่ายเดือนที่แล้ว เพื่อใช้คำนวณอัตราการกลับมารักษาซ้ำต่อไป</p>
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t">

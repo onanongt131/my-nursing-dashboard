@@ -94,7 +94,7 @@ function AuditView({ r }: { r: Rec }) {
   );
 }
 
-export default function SubmittedRecordsTab({ departmentId, pressureEnabled = false, canApprove = false }: { departmentId: string; pressureEnabled?: boolean; canApprove?: boolean }) {
+export default function SubmittedRecordsTab({ departmentId, pressureEnabled = false, canApprove = false, er = false }: { departmentId: string; pressureEnabled?: boolean; canApprove?: boolean; er?: boolean }) {
   const groups = useMemo(() => GROUPS.filter((g) => !g.pressure || pressureEnabled), [pressureEnabled]);
   const [groupKey, setGroupKey] = useState(groups[0].key);
   const [view, setView] = useState<'cases' | 'monthly'>('cases');
@@ -164,7 +164,7 @@ export default function SubmittedRecordsTab({ departmentId, pressureEnabled = fa
         <div className="mt-3 flex flex-wrap gap-2">
           {groups.map((g) => (
             <button key={g.key} type="button" aria-pressed={g.key === group.key} onClick={() => { setGroupKey(g.key); setView('cases'); setPeriod('all'); }}
-              className="rounded-xl border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-700 aria-pressed:text-white">{g.label}</button>
+              className="rounded-xl border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-700 aria-pressed:text-white">{er && g.key === 'readmit' ? 'Revisit' : g.label}</button>
           ))}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 text-sm">

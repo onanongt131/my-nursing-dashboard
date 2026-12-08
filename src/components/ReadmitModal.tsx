@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {saveUnitRecord,loadUnitMonthly} from '@/lib/unitRecords/client';
 import type {summarizeReadmitDischarges} from '@/lib/readmitDischarges';
+import {usesManualTotals} from '@/lib/dialysisStats';
 
 interface ReadmitCareModalProps {
   isOpen: boolean;
@@ -58,7 +59,9 @@ export default function ReadmitCareModal({
   const [fiscalYear, setFiscalYear] = useState(currentYearTh);
   const [month, setMonth] = useState(currentMonthNum);
   const [prevMonthDischarges, setPrevMonthDischarges] = useState('');
-  const manualDischarges=selectedMonthYear.endsWith('-10');
+  // ตุลาคม (ต้นปีงบ) หรือหน่วยงานที่ไม่มีสถิติรายเวร (ไตเทียม/ER): กรอกยอดจำหน่ายเดือนก่อนหน้าเอง
+  const manualUnit=usesManualTotals(departmentName);
+  const manualDischarges=manualUnit||selectedMonthYear.endsWith('-10');
   const [dischargeStats,setDischargeStats]=useState<ReturnType<typeof summarizeReadmitDischarges>|null>(null);
 
   // State สำหรับแสดงผลสรุปจำนวนเคส Readmit ในเดือนนั้น (อ้างอิงจาก admit_date)
@@ -369,7 +372,7 @@ export default function ReadmitCareModal({
                     <input
                       type="number"
                       min="0"
-                      placeholder={manualDischarges?'กรอกยอดเดือนกันยายน':'รอข้อมูลสถิติเดือนก่อนหน้า'}
+                      placeholder={manualDischarges?(manualUnit?'กรอกยอดจำหน่ายเดือนก่อนหน้า':'กรอกยอดเดือนกันยายน'):'รอข้อมูลสถิติเดือนก่อนหน้า'}
                       readOnly={!manualDischarges}
                       disabled={loadingSummaryData}
                       value={prevMonthDischarges}
@@ -380,7 +383,7 @@ export default function ReadmitCareModal({
                   </div>
                 </div>
 
-                <p className="text-xs text-gray-600">{manualDischarges?'เดือนตุลาคม: กรอกยอดจำหน่ายแพทย์อนุญาตของเดือนกันยายนด้วยตนเอง':'ดึงยอดจำหน่ายแพทย์อนุญาตจากสถิติหอผู้ป่วยเดือนก่อนหน้าอัตโนมัติ ไม่รวมย้ายไปและเสียชีวิต'}</p>
+                <p className="text-xs text-gray-600">{manualDischarges?(manualUnit?'กรอกยอดจำหน่ายแพทย์อนุญาตของเดือนก่อนหน้าด้วยตนเอง (หน่วยงานนี้ไม่มีสถิติรายเวร)':'เดือนตุลาคม: กรอกยอดจำหน่ายแพทย์อนุญาตของเดือนกันยายนด้วยตนเอง'):'ดึงยอดจำหน่ายแพทย์อนุญาตจากสถิติหอผู้ป่วยเดือนก่อนหน้าอัตโนมัติ ไม่รวมย้ายไปและเสียชีวิต'}</p>
                 {!manualDischarges && dischargeStats && !dischargeStats.complete && (
                   <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                     สถิติเดือน {dischargeStats.month} ยังไม่ครบ/ต้องแก้ไข {dischargeStats.valid}/{dischargeStats.expected} เวร

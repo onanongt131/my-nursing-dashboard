@@ -1,4 +1,4 @@
-import {isDialysisDepartment} from '@/lib/dialysisServer';
+import {isManualTotalsDepartment} from '@/lib/dialysisServer';
 import {readmitDenominator,requireComplete} from '@/lib/unitRecords/monthlyStats';
 import {requiresReview} from '@/lib/review/period';
 import {NextRequest,NextResponse} from 'next/server';
@@ -15,9 +15,9 @@ export const runtime='nodejs';export const dynamic='force-dynamic';
 type Context={params:Promise<{table:string;id:string}>};
 async function context(c:Context){const {table,id}=await c.params;if(!Object.hasOwn(fields,table)||!/^([0-9]+|[0-9a-f-]{36})$/i.test(id))return {error:fail('รายการไม่ถูกต้อง')};const user=await currentUser();if(!user)return {error:fail('กรุณาเข้าสู่ระบบ',401)};const {data:item,error}=await db().from(table).select('*').eq('id',id).maybeSingle();if(error)return {error:unexpected(error)};if(!item)return {error:fail('ไม่พบรายการ',404)};if(!requiresReview(item))return {error:fail('ข้อมูลก่อนปีงบประมาณ 2570 ไม่อยู่ในขั้นตอนแก้ไขและอนุมัติ',409)};const dept=Number(item.department_id);if(!(canCreate(user,dept)||(['pressure_sore_incident_records','pressure_sore_monthly_summaries'].includes(table)&&canRecordPressureSore(user,dept))))return {error:fail('ไม่มีสิทธิ์แก้ไขหน่วยงานนี้',403)};// รายการที่อนุมัติแล้ว: แก้ไขได้เฉพาะหัวหน้าผู้มีสิทธิ์อนุมัติ (สถานะยังคงอนุมัติ)
  if(!['pending','draft'].includes(item.status)&&!(item.status==='approved'&&canApprove(user,dept)))return {error:fail('อนุมัติแล้ว แก้ไขได้เฉพาะหัวหน้าผู้มีสิทธิ์อนุมัติ',409)};if(item.created_by&&item.created_by!==user.id&&!canApprove(user,dept))return {error:fail('แก้ไขได้เฉพาะผู้บันทึกหรือหัวหน้าผู้มีสิทธิ์',403)};return {table,id,user,item,dept};}
-async function computed(table:string,item:Record<string,any>,dept:number,manualFall:boolean){
+async function computed(table:string,item:Record<string,any>,dept:number,manualTotals:boolean){
  const changes:Record<string,number>={};if(table==='pressure_sore_monthly_summaries'){const days=await pressurePatientDays(dept,item.month);if(!days.complete)throw new Error('ข้อมูลคงพยาบาลเวรบ่ายไม่ครบ กรุณาแก้สถิติต้นทาง');changes.surveillance_patient_days=days.total as number;}
- if((table==='fall_monthly_summary'&&!manualFall)||table==='ama_monthly_summary'){
+ if(!manualTotals&&(table==='fall_monthly_summary'||table==='ama_monthly_summary')){
   const month=`${Number(item.fiscal_year)-543}-${String(item.month).padStart(2,'0')}`;const [y,m]=month.split('-').map(Number),end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);const rows:any[]=[];
   for(let offset=0;;offset+=1000){const {data,error}=await db().from('daily_staffing').select('id,date,shift,nursing_count,discharge,transfer_out,dead').eq('department_id',String(dept)).gte('date',month+'-01').lt('date',end).order('id').range(offset,offset+999);if(error)throw new Error('โหลดสถิติต้นทางไม่สำเร็จ');rows.push(...data);if(data.length<1000)break;}
   const result=table==='fall_monthly_summary'?summarizeFallPatientDays(rows,month):summarizeAmaDischarges(rows,month);if(!result.complete)throw new Error('ข้อมูลสถิติต้นทางไม่ครบหรือมีเวรซ้ำ กรุณาแก้สถิติก่อน');changes[table==='fall_monthly_summary'?'patient_days':'total_discharges']=result.total as number;
@@ -29,16 +29,19 @@ async function computed(table:string,item:Record<string,any>,dept:number,manualF
  }
  return changes;
 }
-function derivedFor(table:string,item:Record<string,any>,manualFall:boolean){
- return [...(manualFall?[]:derived[table]||[]),...(table==='readmit_monthly_summary'&&Number(item.month)!==10?['prev_month_discharges']:[])];
+// ไตเทียม/ER กรอกยอดรายเดือนเอง: วันนอน (Fall), ยอดจำหน่าย (AMA) และยอดจำหน่ายเดือนก่อนหน้า (Readmit) แก้ได้
+const MANUAL_TABLES=['fall_monthly_summary','ama_monthly_summary','readmit_monthly_summary'];
+function derivedFor(table:string,item:Record<string,any>,manualTotals:boolean){
+ if(manualTotals&&MANUAL_TABLES.includes(table))return [];
+ return [...(derived[table]||[]),...(table==='readmit_monthly_summary'&&Number(item.month)!==10?['prev_month_discharges']:[])];
 }
-export async function GET(_r:NextRequest,c:Context){try{const x=await context(c);if(x.error)return x.error;return NextResponse.json({item:x.item,fields:fields[x.table!].filter(k=>k in x.item!),derived:derivedFor(x.table!,x.item!,x.table==='fall_monthly_summary'&&await isDialysisDepartment(x.dept!))},{headers:{'Cache-Control':'no-store'}});}catch(e){return unexpected(e);}}
+export async function GET(_r:NextRequest,c:Context){try{const x=await context(c);if(x.error)return x.error;return NextResponse.json({item:x.item,fields:fields[x.table!].filter(k=>k in x.item!),derived:derivedFor(x.table!,x.item!,MANUAL_TABLES.includes(x.table!)&&await isManualTotalsDepartment(x.dept!))},{headers:{'Cache-Control':'no-store'}});}catch(e){return unexpected(e);}}
 export async function PATCH(r:NextRequest,c:Context){try{
  const x=await context(c);if(x.error)return x.error;const {table,id,item,dept}=x as Required<typeof x>;const body=await r.json().catch(()=>null);if(!isRecord(body)||!isRecord(body.changes)||!isRecord(body.original))return fail('ข้อมูลแก้ไขไม่ถูกต้อง');
- const manualFall=table==='fall_monthly_summary'&&await isDialysisDepartment(dept);
+ const manualTotals=MANUAL_TABLES.includes(table)&&await isManualTotalsDepartment(dept);
  const writable=[...fields[table].filter(k=>k in item),...(table==='nursing_chart_audits'&&'audit_na_keys' in item?['audit_na_keys']:[])],changes:Record<string,any>={};
  for(const [key,value] of Object.entries(body.changes)){
-  if(!writable.includes(key)||derivedFor(table,item,manualFall).includes(key))return fail('ไม่อนุญาตให้แก้ช่องนี้');
+  if(!writable.includes(key)||derivedFor(table,item,manualTotals).includes(key))return fail('ไม่อนุญาตให้แก้ช่องนี้');
   if(JSON.stringify(body.original[key])!==JSON.stringify(item[key]))return fail('ข้อมูลเปลี่ยนแล้ว กรุณาปิดและเปิดแก้ไขใหม่',409);
   // Audit เวชระเบียน: ข้อที่ไม่ประเมิน (NA) เก็บเป็นรายการรหัสข้อ
   if(key==='audit_na_keys'){if(value!==null&&(!Array.isArray(value)||value.length>100||value.some(v=>typeof v!=='string'||!/^s[1-5]_[a-z0-9_]{1,12}$/.test(v))))return fail('ข้อที่ไม่ประเมินไม่ถูกต้อง');changes[key]=value;continue;}
@@ -63,7 +66,7 @@ export async function PATCH(r:NextRequest,c:Context){try{
  if(table==='iv_care_monthly_summaries'&&merged.first_attempt_punctures>merged.total_punctures)return fail('จำนวนสำเร็จครั้งแรกต้องไม่เกินจำนวนแทงทั้งหมด');
  if(changes.contributing_factors){const f=changes.contributing_factors;if(f.version!==1||!Array.isArray(f.groups))return fail('รูปแบบปัจจัยผิด');const seen=new Set();for(const g of f.groups){const config=IV_FACTOR_GROUPS.find(x=>x.code===g.code);if(!config||!Array.isArray(g.items)||seen.has(g.code))return fail('หมวดปัจจัยผิด');seen.add(g.code);const parents=new Set();for(const a of g.items){const p=config.children.find(x=>x.code===a.code);if(!p||parents.has(a.code)||typeof a.detail!=='string'||!a.detail.trim()||!Array.isArray(a.causes))return fail('กรุณาตรวจรายละเอียดปัจจัย');parents.add(a.code);if(a.causes.some((sub:any)=>!p.options.some(x=>x.code===sub.code)))return fail('สาเหตุย่อยผิด');}}}
  if(table.startsWith('pressure_sore_')){if(!await isPressureSoreIpd(dept))return fail('หน่วยงานไม่ได้เปิด Pressure sore');if(table==='pressure_sore_incident_records'){const values={...emptyPressureSore};for(const key of Object.keys(values))values[key as keyof PressureSoreValues]=String(merged[key]??'');const issue=validatePressureSore(values);if(issue)return fail(issue.message);if(merged.discharge_status!=='ย้าย')changes.transfer_department_id=null;else {const {data:target}=await db().from('departments').select('id').eq('id',merged.transfer_department_id).maybeSingle();if(!target)return fail('ไม่พบหน่วยงานรับย้าย');}}}
- try{Object.assign(changes,await computed(table,merged,dept,manualFall));}catch(e){return fail(e instanceof Error?e.message:'ตรวจยอดไม่ได้',409);}
+ try{Object.assign(changes,await computed(table,merged,dept,manualTotals));}catch(e){return fail(e instanceof Error?e.message:'ตรวจยอดไม่ได้',409);}
  if(table==='pressure_sore_monthly_summaries'&&merged.at_risk_patient_days>changes.surveillance_patient_days)return fail('วันนอนกลุ่มเสี่ยงเกินวันนอนรวม');
  if('updated_at'in item)changes.updated_at=new Date().toISOString();
  let query=db().from(table).update(changes).eq('id',id).eq('status',item.status);

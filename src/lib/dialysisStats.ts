@@ -1,4 +1,8 @@
 export const isDialysis = (name: unknown) => /ไตเทียม|dialysis|ฟอกเลือด/i.test(String(name ?? ''));
+/** ห้องอุบัติเหตุและฉุกเฉิน (ER) */
+export const isEr = (name: unknown) => /(^|[\s(])ER($|[\s)])|อุบัติเหตุ|ฉุกเฉิน|emergency/i.test(String(name ?? '').trim());
+/** หน่วยงานที่ไม่มีสถิติหอผู้ป่วยรายเวร: กรอกยอดรายเดือน (วันนอน/ยอดจำหน่าย) เอง — ไตเทียม และ ER */
+export const usesManualTotals = (name: unknown) => isDialysis(name) || isEr(name);
 export const dialysisFields = [
   ['patients', 'ผู้ป่วยเวรเช้า'], ['hd', 'HD'], ['dlc', 'DLC'],
   ['perm_cath', 'Perm Cath'], ['opd', 'OPD visit'],

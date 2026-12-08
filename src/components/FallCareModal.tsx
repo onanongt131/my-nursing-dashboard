@@ -1,6 +1,6 @@
 'use client';
 
-import {isDialysis} from '@/lib/dialysisStats';
+import {usesManualTotals} from '@/lib/dialysisStats';
 import { useState, useEffect } from 'react';
 import {loadUnitMonthly,saveUnitRecord} from '@/lib/unitRecords/client';
 import { createPortal } from 'react-dom';
@@ -26,7 +26,8 @@ export default function FallCareModal({
   supabase,
   onSuccess,
 }: FallCareModalProps) {
-  const manualDays=isDialysis(departmentName);
+  // ไตเทียม/ER ไม่มีสถิติรายเวร: กรอกวันนอนเอง
+  const manualDays=usesManualTotals(departmentName);
   const [activeTab, setActiveTab] = useState<'incident' | 'summary'>('incident');
   const [saving, setSaving] = useState(false);
 

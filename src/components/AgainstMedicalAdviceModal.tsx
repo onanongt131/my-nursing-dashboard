@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import {loadUnitMonthly,saveUnitRecord} from '@/lib/unitRecords/client';
 import {createPortal} from 'react-dom';
 import {summarizeAmaDischarges} from '@/lib/amaDischarges';
+import {usesManualTotals} from '@/lib/dialysisStats';
 
 interface AgainstMedicalAdviceModalProps {
   isOpen: boolean;
@@ -50,9 +51,11 @@ export default function AgainstMedicalAdviceModal({
   const [dischargeStats,setDischargeStats]=useState<ReturnType<typeof summarizeAmaDischarges>|null>(null);
   useEffect(()=>setReady(true),[]);
   useEffect(()=>{if(!isOpen)return;const before=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=before;};},[isOpen]);
+  // ER/ไตเทียมไม่มีสถิติรายเวร: กรอกยอดจำหน่ายเอง
+  const manualTotals=usesManualTotals(departmentName);
   async function loadMonthly(signal?:AbortSignal){return loadUnitMonthly('ama',departmentId,selectedMonthYear,signal);}
   useEffect(()=>{if(!isOpen||activeTab!=='summary'||!departmentId)return;let cancelled=false;setLoadingSummaryData(true);setSummaryError('');setDischargeStats(null);setTotalDischarges('');setTotalAmaCount(0);
-    loadMonthly().then(({stats,ama})=>{if(cancelled)return;setDischargeStats(stats);setTotalDischarges(stats.total===null?'':String(stats.total));setTotalAmaCount(ama);}).catch((error:any)=>{if(!cancelled)setSummaryError(error.message||'โหลดข้อมูลไม่สำเร็จ');}).finally(()=>{if(!cancelled)setLoadingSummaryData(false);});return()=>{cancelled=true;};
+    loadMonthly().then(({stats,ama,totalDischarges:saved})=>{if(cancelled)return;setDischargeStats(stats);setTotalDischarges(stats?(stats.total===null?'':String(stats.total)):saved==null?'':String(saved));setTotalAmaCount(ama);}).catch((error:any)=>{if(!cancelled)setSummaryError(error.message||'โหลดข้อมูลไม่สำเร็จ');}).finally(()=>{if(!cancelled)setLoadingSummaryData(false);});return()=>{cancelled=true;};
   },[isOpen,activeTab,selectedMonthYear,departmentId]);
   if(!ready||!isOpen)return null;
 
@@ -94,10 +97,10 @@ export default function AgainstMedicalAdviceModal({
     e.preventDefault();
     if (!departmentId || saving) return;
 
-    if(loadingSummaryData||summaryError||!dischargeStats?.complete){alert('ข้อมูลจำหน่ายยังไม่ครบ กรุณาตรวจสอบสถิติ');return;}
+    if(loadingSummaryData||summaryError||(manualTotals?totalDischarges.trim()==='':!dischargeStats?.complete)){alert(manualTotals?'กรุณากรอกยอดจำหน่ายรวมของเดือน':'ข้อมูลจำหน่ายยังไม่ครบ กรุณาตรวจสอบสถิติ');return;}
     setSaving(true);
     try {
-      await saveUnitRecord('ama-summary',{department_id:Number(departmentId),month:selectedMonthYear});
+      await saveUnitRecord('ama-summary',{department_id:Number(departmentId),month:selectedMonthYear,...(manualTotals?{total_discharges:Number(totalDischarges)}:{})});
 
       alert('บันทึกข้อมูลสรุปรายเดือนสำเร็จ');
       setTotalDischarges('');
@@ -245,9 +248,11 @@ export default function AgainstMedicalAdviceModal({
                     <input
                       type="number"
                       min="0"
-                      placeholder={loadingSummaryData?'กำลังดึงยอด…':'รอข้อมูลครบทุกเวร'}
+                      step="1"
+                      placeholder={manualTotals?'กรอกยอดจำหน่ายรวม':loadingSummaryData?'กำลังดึงยอด…':'รอข้อมูลครบทุกเวร'}
                       value={totalDischarges}
-                      readOnly
+                      onChange={e=>setTotalDischarges(e.target.value)}
+                      readOnly={!manualTotals||loadingSummaryData}
                       aria-describedby="ama-discharge-status"
                       className="w-full px-3 py-2 border rounded-lg text-sm bg-white font-semibold focus:ring-2 focus:ring-teal-500"
                       required
@@ -255,7 +260,8 @@ export default function AgainstMedicalAdviceModal({
                   </div>
                 </div>
 
-                {!loadingSummaryData&&(summaryError||(dischargeStats&&!dischargeStats.complete))&&<div id="ama-discharge-status" role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                {manualTotals&&<p id="ama-discharge-status" className="text-xs text-gray-600">กรอกยอดจำหน่ายรวมของเดือนที่เลือกด้วยตนเอง (หน่วยงานนี้ไม่มีสถิติรายเวร)</p>}
+                {!manualTotals&&!loadingSummaryData&&(summaryError||(dischargeStats&&!dischargeStats.complete))&&<div id="ama-discharge-status" role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                   {summaryError||<><strong>ข้อมูลไม่ครบทุกเวร/ต้องแก้ไข {dischargeStats?.valid}/{dischargeStats?.expected} เวร</strong>
                     {!!dischargeStats?.missing.length&&<p className="mt-1 break-words">วันที่/เวรที่ขาด: {dischargeStats.missing.join(', ')}</p>}
                     {!!dischargeStats?.duplicate.length&&<p className="mt-1 break-words">วันที่/เวรซ้ำ: {dischargeStats.duplicate.join(', ')}</p>}
@@ -275,7 +281,7 @@ export default function AgainstMedicalAdviceModal({
 
               <div className="flex justify-end gap-3 pt-4 border-t">
                 <button type="button" onClick={onClose} className="px-5 py-2 border rounded-lg text-gray-700 hover:bg-gray-100 text-sm font-medium">ยกเลิก</button>
-                <button type="submit" disabled={saving||loadingSummaryData||!!summaryError||!dischargeStats?.complete} className="px-6 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-sm font-bold shadow disabled:opacity-50">
+                <button type="submit" disabled={saving||loadingSummaryData||!!summaryError||(manualTotals?totalDischarges.trim()==='':!dischargeStats?.complete)} className="px-6 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-sm font-bold shadow disabled:opacity-50">
                   {saving ? 'กำลังบันทึก...' : 'บันทึกข้อมูลสรุปรายเดือน'}
                 </button>
               </div>

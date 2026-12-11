@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import {requiresReview,reviewMonth} from '@/lib/review/period';
 import PendingRecordEditor from '@/components/PendingRecordEditor';
+import AuditChartModal from '@/components/AuditChartModal';
 import {wpSpecialCriteria,type WpFormType} from '@/lib/wpSpecialCriteria';
 import IvCareFactorDetails from '@/components/IvCareFactorDetails';
 import { lrAuditGroups } from '@/lib/lrAuditCriteria';
@@ -215,7 +216,9 @@ export default function BatchDetailModal({
           <div><span className="font-semibold text-gray-500">สถานะรวม:</span> <span className="text-amber-600 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">รออนุมัติ</span></div>
         </div>
         {!isNursingChartAudit && !isWpQa && !isAma && !isReadmit && <div className="flex flex-wrap gap-2">{batchGroup.items.filter(canEdit).map((item,index)=><button key={String(item.id||index)} type="button" onClick={()=>setEditing(item)} className="rounded-lg border border-teal-600 px-3 py-2 text-sm font-bold text-teal-800">แก้ไขรายการ {index+1}{item.hn?' · HN '+item.hn:''}</button>)}</div>}
-        {editing&&<PendingRecordEditor table={editing.source_table||getTargetTable(batchGroup.type)} id={editing.id!} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);onApprove(batchGroup.type,batchGroup.audit_month);onClose();}}/>}
+        {editing&&(editing.source_table||getTargetTable(batchGroup.type))==='nursing_chart_audits'
+          ?<AuditChartModal isOpen={true} editId={editing.id!} departmentName={departmentName||''} departmentId={String(editing.department_id??'')} supabase={null} onClose={()=>setEditing(null)} onEdited={()=>{setEditing(null);onApprove(batchGroup.type,batchGroup.audit_month);onClose();}}/>
+          :editing&&<PendingRecordEditor table={editing.source_table||getTargetTable(batchGroup.type)} id={editing.id!} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);onApprove(batchGroup.type,batchGroup.audit_month);onClose();}}/>}
         {/* ตารางแสดงรายการ */}
         <div className="space-y-2 flex-1 overflow-hidden flex flex-col">
           <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider">

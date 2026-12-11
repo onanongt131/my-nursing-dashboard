@@ -48,7 +48,6 @@ function sectionFor(path:string){
   if(path.startsWith('/dashboard/nursing-dashboard'))return 'dash';
   if(path.startsWith('/dashboard/departments'))return 'units';
   if(path.startsWith('/dashboard/nursing/'))return 'branches';
-  if(path.startsWith('/dashboard/p4p'))return 'staff';
   if(path.startsWith('/dashboard/staffing'))return 'staff';
   if(path.startsWith('/dashboard/committee'))return 'committee';
   if(path.startsWith('/dashboard/pressure-sore-entry'))return 'entry';

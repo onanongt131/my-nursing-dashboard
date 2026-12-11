@@ -43,7 +43,6 @@ const TAB_ROUTES: Record<string, string> = {
   'iv-care': '/dashboard/iv-care',
   rm: '/dashboard/rm',
   staffing: '/dashboard/staffing',
-  p4p: '/dashboard/p4p',
   nursing: '/dashboard/nursing',
   committee: '/dashboard/committee/executive',
 };
@@ -65,7 +64,6 @@ function getActiveTab(pathname: string): string {
   if (pathname.startsWith('/dashboard/audit-chart')) return 'audit-chart';
   if (pathname.startsWith('/dashboard/iv-care')) return 'iv-care';
   if (pathname.startsWith('/dashboard/rm')) return 'rm';
-  if (pathname.startsWith('/dashboard/p4p')) return 'p4p';
   if (pathname.startsWith('/dashboard/staffing')) return 'staffing';
   if (pathname.startsWith('/dashboard/nursing')) return 'nursing';
   if (pathname.startsWith('/dashboard/committee')) return 'committee';

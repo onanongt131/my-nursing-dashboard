@@ -83,7 +83,7 @@ export default function SingleDepartmentPage() {
   const [pendingRevision, setPendingRevision] = useState(0);
   const pendingCountSeq = useRef(0);
   const pendingDetailsSeq = useRef(0);
-  // โหลดประวัติ 11 ตารางเฉพาะเมื่อต้องใช้ (ไม่โหลดทันทีที่เปิด Dashboard/P4P)
+  // โหลดประวัติ 11 ตารางเฉพาะเมื่อต้องใช้ (ไม่โหลดทันทีที่เปิด Dashboard)
   const [monthlyLoadedDept, setMonthlyLoadedDept] = useState<string>('');
   const [monthlyLoading, setMonthlyLoading] = useState(false);
   const [monthlyFailedKeys, setMonthlyFailedKeys] = useState<string[]>([]);

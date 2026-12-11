@@ -4,6 +4,9 @@
 // RN ที่ต้องมี = อัตรากำลังที่ต้องมี × สัดส่วน RN (สามัญ 70%, ICU 90%) · แสดงผลปัดเศษขึ้นเป็นจำนวนคน
 // WISN ratio = RN ที่มีจริง ÷ RN ที่ต้องมี (≥ 1.00 เพียงพอ, 0.80–0.99 ขาดเล็กน้อย, < 0.80 ขาดมาก)
 
+/** ผู้ป่วยที่มากกว่าประเภท 5 (ECMO, CRRT, Nitric oxide, Cooling) แยกจากประเภท 5 · 24 ชม./วัน เหมือนสูตร NP ของ VNDR */
+export const HIGH_DEPENDENCY_HOURS = 24;
+
 export type WisnConfig = {
   /** ชั่วโมงการพยาบาลต่อผู้ป่วย 1 รายต่อวัน แยกประเภทผู้ป่วย 1–5 */
   hours: [number, number, number, number, number];
@@ -62,7 +65,8 @@ export function parseWisnConfig(raw: unknown, strict = false): WisnConfig | null
 }
 
 export function wisnRequired(census: number[], cfg: WisnConfig, icu: boolean) {
-  const hoursPerDay = census.reduce((t, c, i) => t + c * (cfg.hours[i] ?? 0), 0);
+  // census: ประเภท 1–5 และช่องที่ 6 = มากกว่าประเภท 5
+  const hoursPerDay = census.reduce((t, c, i) => t + c * (i === 5 ? HIGH_DEPENDENCY_HOURS : cfg.hours[i] ?? 0), 0);
   const total = (hoursPerDay * 365 * (1 + cfg.allowancePct / 100)) / (cfg.workingDays * cfg.hoursPerDay);
   const rn = total * (icu ? cfg.rnPct.icu : cfg.rnPct.general) / 100;
   return { nursingHours: hoursPerDay, total, rn };

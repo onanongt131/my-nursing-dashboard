@@ -59,13 +59,13 @@ export async function GET(request: NextRequest) {
       readAll((a, b) => client.from('staff').select('*').in('department_id', ids).order('id').range(a, b)),
     ]);
 
-    // ผู้ป่วยเฉลี่ยต่อวันแต่ละประเภท: เฉลี่ยทุกเวรในวันเดียวกันก่อน แล้วเฉลี่ยทุกวันที่มีข้อมูล
+    // ผู้ป่วยเฉลี่ยต่อวันแต่ละประเภท (1–5 และมากกว่า 5 แยกจากประเภท 5): เฉลี่ยทุกเวรในวันเดียวกันก่อน แล้วเฉลี่ยทุกวันที่มีข้อมูล
     const days = new Map<number, Map<string, { sum: number[]; n: number }>>();
     for (const r of staffing) {
-      const c = [r.score_1, r.score_2, r.score_3, r.score_4, r.score_5 ?? r.score_gt_5].map((v) => Number(v) || 0);
+      const c = [r.score_1, r.score_2, r.score_3, r.score_4, r.score_5, r.score_gt_5].map((v) => Number(v) || 0);
       if (!c.some((v) => v > 0)) continue;
       const byDay = days.get(Number(r.department_id)) ?? new Map();
-      const d = byDay.get(r.date) ?? { sum: [0, 0, 0, 0, 0], n: 0 };
+      const d = byDay.get(r.date) ?? { sum: [0, 0, 0, 0, 0, 0], n: 0 };
       c.forEach((v, i) => { d.sum[i] += v; }); d.n++;
       byDay.set(r.date, d); days.set(Number(r.department_id), byDay);
     }
@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
 
     const items = units.map((u) => {
       const byDay = [...(days.get(u.id)?.values() ?? [])];
-      const census = [0, 1, 2, 3, 4].map((i) => (byDay.length ? byDay.reduce((t, d) => t + d.sum[i] / d.n, 0) / byDay.length : 0));
+      const census = [0, 1, 2, 3, 4, 5].map((i) => (byDay.length ? byDay.reduce((t, d) => t + d.sum[i] / d.n, 0) / byDay.length : 0));
       const icu = isIcuUnit(u.name);
       const req = byDay.length ? wisnRequired(census, config, icu) : null;
       // อัตรากำลังปัดเศษขึ้นเป็นจำนวนคน (กันค่าทศนิยมคลาดเคลื่อน เช่น 20.0000001)

@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { WISN_DEFAULT, fteLegacy, fteLevelOf, wisnLabelOf, wisnLevelOf, type WisnConfig } from '@/lib/wisn';
+import { HIGH_DEPENDENCY_HOURS, WISN_DEFAULT, fteLegacy, fteLevelOf, wisnLabelOf, wisnLevelOf, type WisnConfig } from '@/lib/wisn';
 
 type Item = {
   id: number; name: string; group: string; icu: boolean; daysWithData: number;
@@ -16,6 +16,7 @@ type Unit = Item & { nhppd: number | null; fte: number | null; fteRn: number | n
 type Col = { label: string; title?: string; value: (u: Unit) => number | null; digits?: number; total?: boolean; strong?: boolean };
 
 const TYPES = ['ประเภท 1', 'ประเภท 2', 'ประเภท 3', 'ประเภท 4', 'ประเภท 5'];
+const CENSUS_TYPES = [...TYPES, 'มากกว่าประเภท 5'];
 const tone = (l: ReturnType<typeof wisnLevelOf>) => ( l === 'green' ? 'bg-emerald-50 text-emerald-700' : l === 'yellow' ? 'bg-amber-50 text-amber-700' : l === 'red' ? 'bg-rose-50 text-rose-700' : 'bg-gray-100 text-gray-500');
 const badge = (v: number | null) => tone(wisnLevelOf(v));
 const fmt = (v: number | null, d = 1) => (v === null ? '—' : v.toFixed(d));
@@ -25,7 +26,7 @@ const total = (list: Unit[], f: (u: Unit) => number | null) => list.reduce((t, u
 
 const COLS: Record<Mode, Col[]> = {
   wisn: [
-    { label: 'ผู้ป่วย/วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน (รวมประเภท 1–5)', value: (u) => (u.daysWithData ? u.patients : null) },
+    { label: 'ผู้ป่วย/วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน (รวมประเภท 1–5 และมากกว่าประเภท 5)', value: (u) => (u.daysWithData ? u.patients : null) },
     { label: 'ชม.การพยาบาล/วัน', value: (u) => u.nursingHours },
     { label: 'อัตรากำลังที่ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredTotal, digits: 0, total: true },
     { label: 'RN ที่ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredRn, digits: 0, total: true, strong: true },
@@ -168,7 +169,7 @@ function Row({ u, cols, onSave }: { u: Unit; cols: Col[]; onSave: (rn: number | 
   const start = () => { setVal(u.rnActual === null ? '' : String(u.rnActual)); setEditing(true); };
   const commit = async (rn: number | null) => { setBusy(true); if (await onSave(rn)) setEditing(false); setBusy(false); };
   const ok = val !== '' && Number.isFinite(Number(val)) && Number(val) >= 0 && Number(val) <= 500;
-  const census = u.census.map((c, i) => `${TYPES[i]}: ${c.toFixed(1)}`).join(' · ');
+  const census = u.census.map((c, i) => `${CENSUS_TYPES[i]}: ${c.toFixed(1)}`).filter((_, i) => i < 5 || u.census[i] > 0).join(' · ');
   const gap = u.need !== null && u.rnActual !== null ? u.rnActual - u.need : null, ratio = gap === null || !u.need ? null : u.rnActual! / u.need;
   const iconBtn = 'inline-flex h-6 w-6 items-center justify-center rounded-md disabled:opacity-40';
   return (
@@ -216,7 +217,7 @@ function ConfigBox({ mode, config, saved, canEdit, editing, setEditing, onSave, 
       </div>
       {!editing ? <p className="mt-1 truncate text-gray-600" title="ชม.การพยาบาลต่อผู้ป่วยต่อวัน แยกประเภท 1–5">{mode === 'fte'
         ? `ตัวคูณ ${config.fte.dayOff} × ${config.fte.leave} ÷ ${config.fte.shiftHours} ชม. · 1 FTE = ${config.fte.yearHours} ชม./ปี · RN ขั้นต่ำ สามัญ ${config.fte.minPct}% ICU ${config.fte.minPctIcu}% · NHPPD จากประเภทผู้ป่วย ${config.hours.join(' / ')} ชม.`
-        : `ชม.การพยาบาล ประเภท 1–5: ${config.hours.join(' / ')} · ${config.workingDays} วัน × ${config.hoursPerDay} ชม./ปี · ตัวเผื่อ ${config.allowancePct}% · RN สามัญ ${config.rnPct.general}% ICU ${config.rnPct.icu}%`}</p> : <div className="mt-2 space-y-2">
+        : `ชม.การพยาบาล ประเภท 1–5: ${config.hours.join(' / ')} · มากกว่า 5: ${HIGH_DEPENDENCY_HOURS} · ${config.workingDays} วัน × ${config.hoursPerDay} ชม./ปี · ตัวเผื่อ ${config.allowancePct}% · RN สามัญ ${config.rnPct.general}% ICU ${config.rnPct.icu}%`}</p> : <div className="mt-2 space-y-2">
         <div className="flex flex-wrap items-center gap-3">ชม.การพยาบาล/ผู้ป่วย/วัน: {form.hours.map((h, i) => <label key={i} className="flex items-center gap-1">{TYPES[i]} {input(h, (v) => setForm({ ...form, hours: form.hours.map((x, k) => (k === i ? v : x)) as WisnConfig['hours'] }), TYPES[i])}</label>)}</div>
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1">วันทำงาน/ปี {input(form.workingDays, (v) => setForm({ ...form, workingDays: v }), 'วันทำงานต่อปี', '1')}</label>

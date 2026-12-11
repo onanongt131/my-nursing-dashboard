@@ -14,7 +14,12 @@ interface AuditChartModalProps {
   onSuccess?: () => void;
   initialMode?: 'form' | 'pending'; 
   initialData?: any;
+  /** แก้ไขรายการที่รออนุมัติ (nursing_chart_audits.id) ด้วยหน้าตาเดียวกับการลงข้อมูล */
+  editId?: string | number;
+  onEdited?: () => void;
 }
+const SCORE_KEY=/^s[1-5]_(?!notes$)[a-z0-9_]+$/;
+const NOTE_LINE=/^(s[1-5]_[a-z0-9_]+):\s?(.*)$/;
 
 export default function AuditChartModal({
   isOpen,
@@ -24,8 +29,14 @@ export default function AuditChartModal({
   supabase,
   onSuccess,
   initialMode = 'form', 
-  initialData
+  initialData,
+  editId,
+  onEdited
 }: AuditChartModalProps) {
+  const editing = editId !== undefined && editId !== null && editId !== '';
+  const [editOriginal, setEditOriginal] = useState<Record<string, any> | null>(null);
+  const [editScoreKeys, setEditScoreKeys] = useState<string[]>([]);
+  const [editMessage, setEditMessage] = useState('');
 
   const [currentMode, setCurrentMode] = useState<'form' | 'pending'>(initialMode);
   const [pendingList, setPendingList] = useState<any[]>([]);
@@ -50,6 +61,34 @@ export default function AuditChartModal({
       }
     }
   }, [isOpen, initialMode, initialData, departmentId]);
+
+  // โหมดแก้ไข: โหลดรายการเดิมแล้วแปลงเป็นรูปแบบเดียวกับฟอร์มลงข้อมูล
+  useEffect(() => {
+    if (!isOpen || !editing) return;
+    const controller = new AbortController();
+    setEditOriginal(null); setEditMessage('');
+    fetch(`/api/review-records/nursing_chart_audits/${encodeURIComponent(String(editId))}`, { cache: 'no-store', signal: controller.signal })
+      .then(async r => { const b = await r.json(); if (!r.ok) throw new Error(b.error || 'โหลดรายการไม่สำเร็จ'); return b; })
+      .then(b => {
+        const row = b.item as Record<string, any>;
+        const keys = (b.fields as string[]).filter(k => SCORE_KEY.test(k));
+        const na: string[] = Array.isArray(row.audit_na_keys) ? row.audit_na_keys : [];
+        const form: Record<string, any> = { ...row, audit_month: row.audit_month || String(row.audit_date || '').slice(0, 7) };
+        for (const key of keys) form[key] = na.includes(key) ? 'NA' : row[key] == null ? '' : String(row[key]).toUpperCase();
+        for (let n = 1; n <= 5; n++) {
+          const extra: string[] = [];
+          for (const line of String(row[`s${n}_notes`] || '').split('\n')) {
+            if (!line.trim()) continue;
+            const m = line.match(NOTE_LINE);
+            if (m && keys.includes(m[1])) form[m[1] + '_note'] = m[2]; else extra.push(line);
+          }
+          form[`__s${n}_extra`] = extra;
+        }
+        setEditScoreKeys(keys); setEditOriginal(row); setAuditData(form); setIsViewingExisting(false); setCurrentMode('form');
+      })
+      .catch(e => { if (e.name !== 'AbortError') setEditMessage(e instanceof Error ? e.message : 'โหลดรายการไม่สำเร็จ'); });
+    return () => controller.abort();
+  }, [isOpen, editing, editId]);
 
   const fetchPendingAudits = async () => {
     if (!departmentId || saving) return;
@@ -84,6 +123,45 @@ export default function AuditChartModal({
     }catch(error){alert(error instanceof Error?error.message:'อนุมัติไม่สำเร็จ');}
     finally{setSaving(false);}
 
+  };
+
+  const handleEditSave = async () => {
+    const orig = editOriginal;
+    if (!orig || saving) return;
+    const naAsText = !('audit_na_keys' in orig);
+    const changes: Record<string, any> = {}, na: string[] = [];
+    const set = (key: string, value: any) => { if (key in orig && JSON.stringify(value ?? null) !== JSON.stringify(orig[key] ?? null)) changes[key] = value; };
+    for (const key of editScoreKeys) {
+      const v = String(auditData[key] ?? '').toUpperCase();
+      if (v === 'NA') { if (naAsText) set(key, 'NA'); else { na.push(key); set(key, null); } }
+      else if (v === '') set(key, null);
+      else set(key, typeof orig[key] === 'string' ? v : Number(v));
+    }
+    if (!naAsText) { const before = [...(Array.isArray(orig.audit_na_keys) ? orig.audit_na_keys : [])].sort(); if (JSON.stringify(before) !== JSON.stringify([...na].sort())) changes.audit_na_keys = na; }
+    for (let n = 1; n <= 5; n++) {
+      const lines: string[] = [...(auditData[`__s${n}_extra`] || [])];
+      for (const key of editScoreKeys.filter(k => k[1] === String(n))) {
+        const v = String(auditData[key] ?? '').toUpperCase(), note = String(auditData[key + '_note'] || '').trim();
+        if (v && v !== 'NA' && Number(v) < 4) { if (!note) { alert('กรุณาระบุข้อบกพร่องสำหรับคะแนนน้อยกว่า 4 (ข้อ ' + key.slice(1).replaceAll('_', '.') + ')'); return; } lines.push(key + ': ' + note); }
+      }
+      set(`s${n}_notes`, lines.join('\n') || null);
+    }
+    const month = String(auditData.audit_month || '');
+    set('audit_month', month);
+    if (String(orig.audit_date || '').slice(0, 7) !== month) set('audit_date', `${month}-01`);
+    for (const key of ['patient_hn', 'disease', 'notes', 'auditor_name']) set(key, String(auditData[key] ?? '').trim() || null);
+    if (!Object.keys(changes).length) { alert('ไม่มีข้อมูลที่เปลี่ยนแปลง'); return; }
+    const original = Object.fromEntries(Object.keys(changes).map(k => [k, orig[k] ?? null]));
+    setSaving(true);
+    try {
+      const r = await fetch(`/api/review-records/nursing_chart_audits/${encodeURIComponent(String(editId))}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes, original }) });
+      const b = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(b?.error || 'บันทึกไม่สำเร็จ');
+      alert('บันทึกการแก้ไขสำเร็จ — ยังคงรออนุมัติ');
+      window.dispatchEvent(new Event('review-record-updated'));
+      onEdited?.();
+    } catch (error) { alert(error instanceof Error ? error.message : 'บันทึกไม่สำเร็จ'); }
+    finally { setSaving(false); }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -219,13 +297,13 @@ export default function AuditChartModal({
 
   // --- ส่วนที่ 2: ฟอร์มกรอกข้อมูล / ตรวจสอบและอนุมัติ (Form View) ---
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="บันทึกผล Audit Chart" className="fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center z-[99999] p-2 sm:p-4">
+    <div role="dialog" aria-modal="true" aria-label={editing ? 'แก้ไข Audit Chart' : 'บันทึกผล Audit Chart'} className={`fixed inset-0 bg-emerald-950/60 backdrop-blur-xs flex items-center justify-center ${editing ? 'z-[2147483647]' : 'z-[99999]'} p-2 sm:p-4`}>
       <div className="bg-white rounded-2xl max-w-5xl w-full p-4 sm:p-6 shadow-xl border border-emerald-100 max-h-[95dvh] flex min-h-0 flex-col overflow-hidden gap-4">
         
         <div className="flex shrink-0 justify-between items-center border-b pb-3">
           <h3 className="text-lg font-extrabold text-emerald-950 flex items-center gap-2">
             <ClipboardDocumentCheckIcon className="w-6 h-6 text-emerald-700" />
-            {isViewingExisting ? 'ตรวจสอบรายละเอียดและอนุมัติ Audit Chart' : 'บันทึกผล Audit Chart'} ({departmentName || 'ไม่ระบุหน่วยงาน'})
+            {editing ? 'แก้ไข Audit Chart ก่อนอนุมัติ' : isViewingExisting ? 'ตรวจสอบรายละเอียดและอนุมัติ Audit Chart' : 'บันทึกผล Audit Chart'} ({departmentName || 'ไม่ระบุหน่วยงาน'})
           </h3>
           <div className="flex items-center gap-3">
             {initialMode === 'pending' && (
@@ -241,7 +319,8 @@ export default function AuditChartModal({
           </div>
         </div>
         
-        <form onSubmit={isViewingExisting ? (e) => { e.preventDefault(); handleApprove(); } : handleSave} className="min-h-0 flex-1 space-y-6 overflow-y-auto pr-1">
+        {editing && !editOriginal ? <p role="status" className="py-10 text-center text-sm text-slate-600">{editMessage || 'กำลังโหลดรายการ…'}</p> :
+        <form onSubmit={editing ? (e) => { e.preventDefault(); void handleEditSave(); } : isViewingExisting ? (e) => { e.preventDefault(); handleApprove(); } : handleSave} className="min-h-0 flex-1 space-y-6 overflow-y-auto pr-1">
           
           {/* ข้อมูลทั่วไป */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-gray-50 p-4 rounded-xl border">
@@ -470,12 +549,12 @@ export default function AuditChartModal({
       disabled={saving}
       className="flex-1 md:flex-none px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg shadow transition-colors text-sm cursor-pointer"
     >
-      {saving ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}
+      {saving ? 'กำลังบันทึก...' : editing ? 'บันทึกการแก้ไข' : 'บันทึกข้อมูล'}
     </button>
   )}
 </div>
           </div>
-        </form>
+        </form>}
       </div>
     </div>
   , document.body

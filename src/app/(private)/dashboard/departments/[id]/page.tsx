@@ -27,7 +27,6 @@ import {isDialysis,isEr} from '@/lib/dialysisStats';
 import DialysisMonthlyStats from '@/components/DialysisMonthlyStats';
 import DepartmentDailyStatsTab from '@/components/DepartmentDailyStatsTab';
 import dynamic from 'next/dynamic';
-const DepartmentP4P = dynamic(() => import('../../p4p/P4PClient'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิด P4P…</p>});
 const SubmittedRecordsTab = dynamic(() => import('@/components/SubmittedRecordsTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดข้อมูลที่ส่งแล้ว…</p>});
 
 
@@ -69,7 +68,7 @@ export default function SingleDepartmentPage() {
   const [activeModal, setActiveModal] = useState<'wp_qa' | 'iv_care' | 'fall' | 'audit' | 'readmit' | 'ama' | null>(null);
 
   // เพิ่ม State สำหรับจัดการสลับ Tab (ระหว่าง KPI เดิม กับ สถิติหอผู้ป่วย)
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'kpi' | 'daily_stats' | 'p4p' | 'submitted'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'kpi' | 'daily_stats' | 'submitted'>('dashboard');
   const [dialysisEntry, setDialysisEntry] = useState(0); // เปิดหน้าต่างบันทึกสถิติไตเทียมรายวัน
 
   const [userRole, setUserRole] = useState<string>('staff');
@@ -84,7 +83,7 @@ export default function SingleDepartmentPage() {
   const [pendingRevision, setPendingRevision] = useState(0);
   const pendingCountSeq = useRef(0);
   const pendingDetailsSeq = useRef(0);
-  // โหลดประวัติ 11 ตารางเฉพาะเมื่อต้องใช้ (ไม่โหลดทันทีที่เปิด Dashboard/P4P)
+  // โหลดประวัติ 11 ตารางเฉพาะเมื่อต้องใช้ (ไม่โหลดทันทีที่เปิด Dashboard)
   const [monthlyLoadedDept, setMonthlyLoadedDept] = useState<string>('');
   const [monthlyLoading, setMonthlyLoading] = useState(false);
   const [monthlyFailedKeys, setMonthlyFailedKeys] = useState<string[]>([]);
@@ -533,7 +532,6 @@ export default function SingleDepartmentPage() {
         >
           📈 สถิติหอผู้ป่วยรายเดือน
         </button>
-        <button type="button" onClick={() => setActiveTab('p4p')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='p4p'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>📑 P4P</button>
         <button type="button" onClick={() => setActiveTab('submitted')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='submitted'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🗂️ ข้อมูลที่ส่งแล้ว</button>
       </div>
 
@@ -542,8 +540,6 @@ export default function SingleDepartmentPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"><aside className="lg:col-span-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><DepartmentEditor departmentId={deptId}/></aside><div className="lg:col-span-9 min-w-0"><DepartmentKpiDashboard departmentId={deptId}/></div></div>
       ) : activeTab === 'submitted' ? (
         <SubmittedRecordsTab key={deptId} departmentId={deptId} pressureEnabled={departmentData?.pressure_sore_enabled === true} canApprove={canApprove} er={isEr(departmentData?.Department)} />
-      ) : activeTab === 'p4p' ? (
-        <DepartmentP4P key={deptId} departments={[{id:Number(deptId),name:String(departmentData.Department||departmentData.name||deptId)}]} defaultDepartment={Number(deptId)} />
       ) : activeTab === 'daily_stats' ? (
         isDialysis(departmentData.Department) ? <DialysisMonthlyStats key={deptId} departmentId={deptId} entryRequest={dialysisEntry} /> : <DepartmentDailyStatsTab departmentId={deptId} />
       ) : (

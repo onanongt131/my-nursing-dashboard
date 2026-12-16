@@ -51,6 +51,10 @@ export type PlanRow = PlanInput & {
   planRn: number | null;
   planAide: number | null;
   actual: number | null;
+  actualRn: number | null;
+  actualAide: number | null;
+  /** ที่มาของจำนวนมีจริง: plan = กรอกในแผน, wisn = RN ที่กรอกในแท็บ WISN, staff = รายชื่อเจ้าหน้าที่ */
+  actualSource: ActualSource;
   gap: number | null;
   gapPct: number | null;
   status: PlanStatus;
@@ -68,7 +72,11 @@ export const RN_SHARE = {general: 70, icu: 90};
 const up = (v: number) => Math.ceil(v - 1e-9);
 const sum = (...v: (number | null)[]) => v.every(x => x === null) ? null : v.reduce<number>((t, x) => t + (x ?? 0), 0);
 
-export function computePlanRow(base: {id: number; name: string; group: string; autoWorkload: number | null; productivity: number | null; icu: boolean}, input: PlanInput): PlanRow {
+export type ActualSource = 'plan' | 'wisn' | 'staff' | null;
+/** ค่ามีจริงสำรองเมื่อแผนไม่ได้กรอก: RN จากแท็บ WISN (กรอกเอง) หรือรายชื่อเจ้าหน้าที่ • ผู้ช่วยจากรายชื่อเจ้าหน้าที่ (PN/NA/TN) */
+export type ActualFallback = {rn: number | null; rnSource: ActualSource; aide: number | null};
+
+export function computePlanRow(base: {id: number; name: string; group: string; autoWorkload: number | null; productivity: number | null; icu: boolean; fallback?: ActualFallback}, input: PlanInput): PlanRow {
   const workload = input.workload_fte ?? base.autoWorkload;
   const need = workload === null && input.minimum_fte === null ? null : Math.max(workload ?? 0, input.minimum_fte ?? 0);
   // กรอบที่เสนอ: ใช้ RN+ผู้ช่วยที่กำหนดเอง ถ้าไม่กำหนดใช้ค่าที่คำนวณ (ปัดขึ้น)
@@ -77,7 +85,10 @@ export function computePlanRow(base: {id: number; name: string; group: string; a
   const rnTarget = base.icu ? RN_SHARE.icu : RN_SHARE.general;
   const planRn = proposedSplit !== null ? input.proposed_rn ?? 0 : proposed === null ? null : up(proposed * rnTarget / 100);
   const planAide = proposedSplit !== null ? input.proposed_aide ?? 0 : proposed === null || planRn === null ? null : proposed - planRn;
-  const actual = sum(input.actual_rn, input.actual_aide);
+  const fb = base.fallback;
+  const actualRn = input.actual_rn ?? fb?.rn ?? null, actualAide = input.actual_aide ?? fb?.aide ?? null;
+  const actual = sum(actualRn, actualAide);
+  const actualSource: ActualSource = input.actual_rn !== null || input.actual_aide !== null ? 'plan' : actual === null ? null : fb?.rnSource ?? 'staff';
   const gap = proposed !== null && actual !== null ? proposed - actual : null;
   const gapPct = gap !== null && proposed ? Number((gap / proposed * 100).toFixed(1)) : null;
   const missing: string[] = [], issues: string[] = [];
@@ -90,7 +101,7 @@ export function computePlanRow(base: {id: number; name: string; group: string; a
   return {
     ...base, ...input, workload: workload === null ? null : Number(workload.toFixed(1)),
     uplift: proposed !== null && workload !== null ? Number((proposed - workload).toFixed(1)) : null,
-    proposed, planRn, planAide, actual, gap, gapPct, status: statusOf(gapPct), missing, issues,
+    proposed, planRn, planAide, actual, actualRn, actualAide, actualSource, gap, gapPct, status: statusOf(gapPct), missing, issues,
     driver: need === null ? null : (input.minimum_fte ?? 0) > (workload ?? 0) ? 'minimum' : 'workload',
   };
 }

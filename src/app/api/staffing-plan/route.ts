@@ -3,7 +3,7 @@ import {currentUser, db, fail, type AuditUser} from '@/lib/audits/chartServer';
 import {WISN_DEFAULT, parseWisnConfig, wisnRequired} from '@/lib/wisn';
 import {isIcuUnit} from '@/lib/workforceUnits';
 import {usableNp} from '@/lib/productivityReport';
-import {EMPTY_INPUT, computePlanRow, isPlanMethod, parsePlanInput, type PlanInput} from '@/lib/staffingPlan';
+import {EMPTY_INPUT, computePlanRow, type ActualFallback, isPlanMethod, parsePlanInput, type PlanInput} from '@/lib/staffingPlan';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -43,10 +43,21 @@ export async function GET(request: NextRequest) {
     const ids = units.map(u => u.id);
 
     let tableReady = true, saved: Record<string, unknown>[] = [], wisnConfig: unknown = null;
-    const [plan, settings] = await Promise.all([
+    const [plan, settings, wisnStaff, staff] = await Promise.all([
       client.from('staffing_plan_units').select('*').eq('fiscal_year', year),
       client.from('wisn_settings').select('config').eq('fiscal_year', year).maybeSingle(),
+      client.from('wisn_unit_staff').select('department_id,rn_actual').eq('fiscal_year', year),
+      readAll((a, b) => client.from('staff').select('*').in('department_id', ids).order('id').range(a, b)),
     ]);
+    // RN/ผู้ช่วยมีจริงสำรอง: RN ที่กรอกในแท็บ WISN ก่อน แล้วจึงนับจากรายชื่อเจ้าหน้าที่ (เหมือนหน้า WISN) • ผู้ช่วย = PN/NA/TN
+    const wisnRn = new Map((wisnStaff.error ? [] : wisnStaff.data ?? []).map(r => [Number(r.department_id), Number(r.rn_actual)]));
+    const staffRn = new Map<number, number>(), staffAide = new Map<number, number>();
+    for (const st of staff) {
+      if (st.active === false) continue;
+      const pos = String(st.position || '').trim().toUpperCase(), id = Number(st.department_id);
+      if (pos === 'RN') staffRn.set(id, (staffRn.get(id) ?? 0) + 1);
+      else if (['PN', 'NA', 'TN'].includes(pos)) staffAide.set(id, (staffAide.get(id) ?? 0) + 1);
+    }
     if (plan.error) { if (!missingTable(plan.error)) throw plan.error; tableReady = false; } else saved = plan.data ?? [];
     if (!settings.error) wisnConfig = settings.data?.config ?? null;
     const config = wisnConfig ? parseWisnConfig(wisnConfig) ?? WISN_DEFAULT : WISN_DEFAULT;
@@ -91,7 +102,10 @@ export async function GET(request: NextRequest) {
         ot_shifts_per_day: num(s.ot_shifts_per_day), note: typeof s.note === 'string' ? s.note : null,
       } : {...EMPTY_INPUT, method: autoWorkload !== null ? 'patient_class' : null};
       const productivity = np.get(u.id);
-      return {...computePlanRow({...u, icu, autoWorkload, productivity: typeof productivity === 'number' && Number.isFinite(productivity) ? productivity : null}, input), icu, saved: !!s};
+      const fallback: ActualFallback = wisnRn.has(u.id)
+        ? {rn: wisnRn.get(u.id)!, rnSource: 'wisn', aide: staffAide.get(u.id) ?? null}
+        : staffRn.has(u.id) || staffAide.has(u.id) ? {rn: staffRn.get(u.id) ?? null, rnSource: 'staff', aide: staffAide.get(u.id) ?? null} : {rn: null, rnSource: null, aide: null};
+      return {...computePlanRow({...u, icu, autoWorkload, productivity: typeof productivity === 'number' && Number.isFinite(productivity) ? productivity : null, fallback}, input), icu, saved: !!s};
     });
 
     return NextResponse.json({year, period: {start, end: fyEnd}, tableReady, canEdit: tableReady && canEditPlan(user), items},

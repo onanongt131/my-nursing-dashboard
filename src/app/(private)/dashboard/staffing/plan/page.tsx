@@ -1,17 +1,13 @@
 'use client';
-import {useEffect, useMemo, useState} from 'react';
-import {PLAN_METHODS, STATUS, methodLabel, statusOf, type PlanRow, type PlanStatus} from '@/lib/staffingPlan';
+import {useEffect, useState} from 'react';
+import {PLAN_METHODS, STATUS, methodLabel, type PlanStatus} from '@/lib/staffingPlan';
+import PlanSummary, {fmt, usePlanSummary, type PlanItem} from '@/components/StaffingPlanSummary';
 
-type Row = PlanRow & {icu: boolean; saved: boolean};
+type Row = PlanItem;
 type Data = {year: number; period: {start: string; end: string}; tableReady: boolean; canEdit: boolean; items: Row[]};
 
-// สีคงที่ทุกกราฟ: กรอบที่เสนอ = เขียวเข้ม, มีจริง = ส้มเหลือง
-const C_PROPOSED = '#0f5257', C_ACTUAL = '#d99a2b';
-const fmt = (v: number | null | undefined, d = 0) => v === null || v === undefined ? '–' : v.toLocaleString('th-TH', {minimumFractionDigits: d, maximumFractionDigits: d});
 const pair = (a: number | null, b: number | null) => a === null && b === null ? '–' : `${fmt(a)}/${fmt(b)}`;
-const gapText = (gap: number | null, pct: number | null) => gap === null ? '–' : gap > 0 ? `ขาด ${fmt(gap)}` + (pct !== null ? ` (${fmt(pct, 1)}%)` : '') : gap < 0 ? `เกิน ${fmt(-gap)}` : 'พอดี';
 const currentFiscalYear = () => { const d = new Date(); return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); };
-const shortGroup = (g: string) => g.replace(/^กลุ่มงานการพยาบาล(ผู้ป่วย)?/, '').trim() || g;
 
 export default function StaffingPlanPage() {
   const [year, setYear] = useState(currentFiscalYear());
@@ -33,28 +29,9 @@ export default function StaffingPlanPage() {
   }, [year, reload]);
 
   const items = data?.items ?? [];
-  const summary = useMemo(() => {
-    const complete = items.filter(r => r.proposed !== null && r.actual !== null);
-    const add = (f: (r: Row) => number | null, list: Row[] = items) => list.reduce((t, r) => t + (f(r) ?? 0), 0);
-    const proposed = add(r => r.proposed, complete), actual = add(r => r.actual, complete);
-    const counts = {ok: 0, watch: 0, short: 0, none: 0} as Record<PlanStatus, number>;
-    items.forEach(r => counts[r.status]++);
-    const groups = new Map<string, {proposed: number; actual: number; units: number}>();
-    complete.forEach(r => { const g = groups.get(r.group) ?? {proposed: 0, actual: 0, units: 0}; g.proposed += r.proposed!; g.actual += r.actual!; g.units++; groups.set(r.group, g); });
-    const byGroup = [...groups].map(([group, g]) => ({group, ...g, gap: g.proposed - g.actual, pct: g.proposed ? (g.proposed - g.actual) / g.proposed * 100 : 0}))
-      .sort((a, b) => b.pct - a.pct);
-    return {
-      proposed, actual, gap: proposed - actual, pct: proposed ? (proposed - actual) / proposed * 100 : null, complete: complete.length,
-      workload: add(r => r.proposed !== null ? r.workload : null), uplift: add(r => r.uplift),
-      proposedRn: add(r => r.planRn, complete), proposedAide: add(r => r.planAide, complete),
-      actualRn: add(r => r.actual_rn, complete), actualAide: add(r => r.actual_aide, complete),
-      ot: add(r => r.ot_shifts_per_day), issues: items.filter(r => r.issues.length).length, counts, byGroup,
-    };
-  }, [items]);
-
+  const summary = usePlanSummary(items);
   const visible = items.filter(r => filter === 'all' ? true : filter === 'issues' ? r.issues.length > 0 : r.status === filter);
   const grouped = [...new Set(visible.map(r => r.group))].map(g => ({group: g, rows: visible.filter(r => r.group === g)}));
-  const maxBar = Math.max(1, ...summary.byGroup.map(g => Math.max(g.proposed, g.actual)));
 
   return (
     <div className="space-y-4 p-2 text-slate-800">
@@ -75,47 +52,7 @@ export default function StaffingPlanPage() {
       {loading && <div className="rounded-xl bg-white p-6 text-center text-sm text-slate-500">กำลังโหลด…</div>}
 
       {!loading && data && <>
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Card title="กรอบที่เสนอ" value={`${fmt(summary.proposed)} คน`} sub={`RN ${fmt(summary.proposedRn)} • ผู้ช่วย ${fmt(summary.proposedAide)} • ${summary.complete} หน่วยที่ข้อมูลครบ`} accent={C_PROPOSED} />
-          <Card title="มีจริง (นับได้)" value={`${fmt(summary.actual)} คน`} sub={`RN ${fmt(summary.actualRn)} • ผู้ช่วย ${fmt(summary.actualAide)}`} accent={C_ACTUAL} />
-          <Card title="ส่วนขาด" value={gapText(summary.gap, null)} sub={summary.pct === null ? 'ยังไม่มีข้อมูล' : `${fmt(summary.pct, 1)}% ของกรอบ`} accent={STATUS[statusOf(summary.pct)].color} valueColor={summary.gap > 0 ? STATUS.short.color : undefined} />
-          <Card title="สถานะหน่วยงาน" accent="#334155" value={<span><b style={{color: STATUS.ok.color}}>{summary.counts.ok}</b> / <b style={{color: STATUS.watch.color}}>{summary.counts.watch}</b> / <b style={{color: STATUS.short.color}}>{summary.counts.short}</b></span>}
-            sub={`เพียงพอ / ต้องติดตาม / ขาดมาก • ข้อมูลไม่ครบ ${summary.counts.none}`} />
-        </section>
-
-        <section className="grid gap-4 lg:grid-cols-[1fr_320px]">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold">กรอบที่เสนอ vs มีจริง รายกลุ่มงาน <span className="font-normal text-slate-500">(เรียงตาม % ขาด มากไปน้อย)</span></h2>
-              <Legend />
-            </div>
-            {summary.byGroup.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">ยังไม่มีหน่วยงานที่กรอกทั้งกรอบที่เสนอและที่มีจริง</p> : (
-              <div className="space-y-2">
-                {summary.byGroup.map(g => (
-                  <div key={g.group} className="grid grid-cols-[minmax(90px,30%)_1fr_auto] items-center gap-2 text-xs">
-                    <span className="truncate text-right" title={g.group}>{shortGroup(g.group)}</span>
-                    <div className="space-y-0.5">
-                      <Bar value={g.proposed} max={maxBar} color={C_PROPOSED} />
-                      <Bar value={g.actual} max={maxBar} color={C_ACTUAL} />
-                    </div>
-                    <span className="w-28 text-right font-semibold" style={{color: STATUS[statusOf(g.pct)].color}}>{gapText(g.gap, Number(g.pct.toFixed(1)))}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-3 text-sm font-bold">จากภาระงานถึงส่วนขาด</h2>
-            <dl className="space-y-2 text-sm">
-              <Step label="ภาระงาน (FTE)" value={fmt(summary.workload, 1)} />
-              <Step label="+ ขั้นต่ำ/อัตราส่วน/ปัดเศษ" value={fmt(summary.uplift, 1)} />
-              <Step label="= กรอบที่เสนอ" value={fmt(summary.proposed)} color={C_PROPOSED} strong />
-              <Step label="− มีจริง" value={fmt(summary.actual)} color={C_ACTUAL} />
-              <Step label="= ส่วนขาด" value={fmt(summary.gap)} color={summary.gap > 0 ? STATUS.short.color : STATUS.ok.color} strong />
-            </dl>
-            <p className="mt-3 text-xs text-slate-500">คิดเฉพาะหน่วยงานที่ข้อมูลครบ {summary.complete} หน่วย • OT ที่ใช้อยู่รวม {fmt(summary.ot, 1)} เวร/วัน</p>
-          </div>
-        </section>
+        <PlanSummary summary={summary} />
 
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -160,7 +97,7 @@ export default function StaffingPlanPage() {
                         <td className="text-right tabular-nums">{fmt(r.workload, 1)}{r.workload_fte === null && r.autoWorkload !== null && <div className="text-[10px] text-sky-700" title={`${methodLabel('patient_class')} จากข้อมูลรายเวร`}>อัตโนมัติ</div>}</td>
                         <td className="text-right tabular-nums">{fmt(r.minimum_fte, 1)}</td>
                         <td className="text-right tabular-nums"><b>{fmt(r.proposed)}</b>{r.planRn !== null && <div className="whitespace-nowrap text-[11px] text-slate-500" title={r.proposed_rn === null && r.proposed_aide === null ? `แบ่งอัตโนมัติ ${r.icu ? '90/10 (ICU)' : '70/30'}` : 'กรอกเอง'}>RN {fmt(r.planRn)} • ผช. {fmt(r.planAide)}</div>}</td>
-                        <td className="text-right tabular-nums"><b>{fmt(r.actual, Number.isInteger(r.actual ?? 0) ? 0 : 1)}</b>{(r.actual_rn !== null || r.actual_aide !== null) && <div className="whitespace-nowrap text-[11px] text-slate-500">RN {fmt(r.actual_rn)} • ผช. {fmt(r.actual_aide)}</div>}</td>
+                        <td className="text-right tabular-nums"><b>{fmt(r.actual, Number.isInteger(r.actual ?? 0) ? 0 : 1)}</b>{r.actual !== null && <div className="whitespace-nowrap text-[11px] text-slate-500" title={r.actualSource === 'wisn' ? 'RN จากแท็บ WISN • ผู้ช่วยจากรายชื่อเจ้าหน้าที่' : r.actualSource === 'staff' ? 'นับจากรายชื่อเจ้าหน้าที่' : 'กรอกในแผน'}>RN {fmt(r.actualRn)} • ผช. {fmt(r.actualAide)}{r.actualSource !== 'plan' && <span className="text-sky-700"> *</span>}</div>}</td>
                         <td className="text-right tabular-nums font-semibold" style={{color: (r.gap ?? 0) > 0 ? STATUS[r.status].color : (r.gap ?? 0) < 0 ? STATUS.ok.color : undefined}}>{r.gap === null ? '–' : r.gap > 0 ? fmt(r.gap) : r.gap < 0 ? `เกิน ${fmt(-r.gap)}` : '0'}</td>
                         <td className="text-right tabular-nums" style={{color: (r.gap ?? 0) > 0 ? STATUS[r.status].color : undefined}}>{r.gapPct === null ? '–' : `${fmt(r.gapPct, 1)}%`}</td>
                         <td className="text-right tabular-nums" style={{color: prodOut ? STATUS.watch.color : undefined}} title={prodOut ? 'อยู่นอกช่วง 85–115%' : undefined}>{r.productivity === null ? '–' : `${fmt(r.productivity, 0)}%`}{prodOut && ' ⚠'}</td>
@@ -175,32 +112,13 @@ export default function StaffingPlanPage() {
               ))}
             </table>
           </div>
-          <p className="mt-2 text-xs text-slate-500">ภาระงาน “อัตโนมัติ” = คำนวณจากประเภทผู้ป่วยในข้อมูลรายเวร (สูตร WISN) • กรอบ RN/ผู้ช่วย แบ่งอัตโนมัติ สามัญ 70/30 • ICU 90/10 (RN ปัดขึ้น) เมื่อไม่ได้กรอกเอง • Productivity ⚠ = นอกช่วง 85–115% • ผช. = ผู้ช่วย</p>
+          <p className="mt-2 text-xs text-slate-500">ภาระงาน “อัตโนมัติ” = คำนวณจากประเภทผู้ป่วยในข้อมูลรายเวร (สูตร WISN) • มีจริง * = ดึงจากแท็บ WISN/รายชื่อเจ้าหน้าที่ (กรอกในแผนเพื่อแทนค่า) • กรอบ RN/ผู้ช่วย แบ่งอัตโนมัติ สามัญ 70/30 • ICU 90/10 (RN ปัดขึ้น) เมื่อไม่ได้กรอกเอง • Productivity ⚠ = นอกช่วง 85–115% • ผช. = ผู้ช่วย</p>
         </section>
       </>}
 
       {editing && data && <EditDialog row={editing} year={data.year} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReload(k => k + 1); }} />}
     </div>
   );
-}
-
-function Card({title, value, sub, accent, valueColor}: {title: string; value: React.ReactNode; sub: string; accent: string; valueColor?: string}) {
-  return (
-    <div className="rounded-2xl border border-slate-200 border-t-4 bg-white p-3 shadow-sm" style={{borderTopColor: accent}}>
-      <div className="text-xs text-slate-500">{title}</div>
-      <div className="mt-1 text-2xl font-bold" style={{color: valueColor}}>{value}</div>
-      <div className="mt-0.5 text-xs text-slate-500">{sub}</div>
-    </div>
-  );
-}
-function Bar({value, max, color}: {value: number; max: number; color: string}) {
-  return <div className="flex items-center gap-1"><div className="h-3 rounded-sm" style={{width: `${Math.max(1, value / max * 100)}%`, background: color}} /><span className="tabular-nums text-slate-600">{fmt(value)}</span></div>;
-}
-function Legend() {
-  return <div className="flex gap-3 text-xs text-slate-600"><span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm" style={{background: C_PROPOSED}} />กรอบที่เสนอ</span><span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm" style={{background: C_ACTUAL}} />มีจริง</span></div>;
-}
-function Step({label, value, color, strong}: {label: string; value: string; color?: string; strong?: boolean}) {
-  return <div className={`flex justify-between ${strong ? 'border-t pt-2 font-bold' : ''}`}><dt>{label}</dt><dd className="tabular-nums" style={{color}}>{value}</dd></div>;
 }
 
 const input = 'w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm focus:border-emerald-600 focus:outline-none';
@@ -245,8 +163,8 @@ function EditDialog({row, year, onClose, onSaved}: {row: Row; year: number; onCl
           {num('minimum_fte', 'ขั้นต่ำ/อัตราส่วน/จุดบริการ (FTE)')}
           {num('proposed_rn', 'กรอบที่เสนอ: RN (คน)', `ว่าง = แบ่งอัตโนมัติ ${row.icu ? '90/10' : '70/30'}`, '1')}
           {num('proposed_aide', 'กรอบที่เสนอ: ผู้ช่วย (คน)', undefined, '1')}
-          {num('actual_rn', 'มีจริง: RN (คน)')}
-          {num('actual_aide', 'มีจริง: ผู้ช่วย (คน)')}
+          {num('actual_rn', 'มีจริง: RN (คน)', row.actualSource !== 'plan' && row.actualRn !== null ? `ว่าง = ใช้ ${row.actualRn} (${row.actualSource === 'wisn' ? 'จากแท็บ WISN' : 'จากรายชื่อเจ้าหน้าที่'})` : undefined)}
+          {num('actual_aide', 'มีจริง: ผู้ช่วย (คน)', row.actualSource !== 'plan' && row.actualAide !== null ? `ว่าง = ใช้ ${row.actualAide} (จากรายชื่อเจ้าหน้าที่)` : undefined)}
           {num('ot_shifts_per_day', 'OT ที่ใช้อยู่ (เวร/วัน)')}
           <label className="block text-xs font-semibold text-slate-600 sm:col-span-2">หมายเหตุ
             <input className={input + ' mt-1'} value={f.note} onChange={set('note')} maxLength={500} />

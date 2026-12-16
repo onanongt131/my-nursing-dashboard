@@ -27,9 +27,9 @@ const total = (list: Unit[], f: (u: Unit) => number | null) => list.reduce((t, u
 const COLS: Record<Mode, Col[]> = {
   wisn: [
     { label: 'ผู้ป่วย/วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน (รวมประเภท 1–5 และมากกว่าประเภท 5)', value: (u) => (u.daysWithData ? u.patients : null) },
-    { label: 'ชม.การพยาบาล/วัน', value: (u) => u.nursingHours },
-    { label: 'อัตรากำลังที่ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredTotal, digits: 0, total: true },
-    { label: 'RN ที่ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredRn, digits: 0, total: true, strong: true },
+    { label: 'ชม.พยาบาล/วัน', value: (u) => u.nursingHours },
+    { label: 'อัตรากำลังต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredTotal, digits: 0, total: true },
+    { label: 'RN ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredRn, digits: 0, total: true, strong: true },
   ],
   fte: [
     { label: 'ผป./วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน', value: (u) => (u.daysWithData ? u.patients : null), digits: 2 },
@@ -116,10 +116,10 @@ export default function WisnPanel({ month }: { month: string }) {
             <col className="w-[9%]" /><col className="w-[7%]" /><col className="w-[9%]" /><col className="w-[86px]" />
           </colgroup>
           <thead className="bg-gray-50">
-            <tr className="border-b border-gray-200 text-[11px] font-bold leading-tight text-gray-500">
+            <tr className="border-b border-gray-200 text-[11px] font-bold leading-tight text-gray-500 [&>th]:whitespace-nowrap">
               <th className="px-2.5 py-2.5 text-left">หน่วยงาน</th>
               {cols.map((c) => <th key={c.label} className="px-2.5 py-2.5 text-right" title={c.title}>{c.label}</th>)}
-              <th className="px-2.5 py-2.5 text-right">RN ที่มีจริง</th>
+              <th className="px-2.5 py-2.5 text-right">RN มีจริง</th>
               <th className="px-2.5 py-2.5 text-right">ขาด/เกิน</th>
               <th className="px-2.5 py-2.5 text-center" title={mode === 'fte' ? 'เขียว = ถึง พยบ.ตาม FTE · เหลือง = ถึงขั้นต่ำ (สามัญ 80%) · แดง = ต่ำกว่าขั้นต่ำ (ICU ขั้นต่ำ 100%)' : undefined}>{mode === 'fte' ? 'มีจริง/ตาม FTE' : 'WISN ratio'}</th>
               <th className="px-1 py-2.5"><span className="sr-only">แก้ไข</span></th>

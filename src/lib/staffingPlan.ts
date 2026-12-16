@@ -55,6 +55,8 @@ export type PlanRow = PlanInput & {
   actualAide: number | null;
   /** ที่มาของจำนวนมีจริง: plan = กรอกในแผน, wisn = RN ที่กรอกในแท็บ WISN, staff = รายชื่อเจ้าหน้าที่ */
   actualSource: ActualSource;
+  /** ที่มาของ RN มีจริง (wisn = บันทึกร่วมกับแท็บ WISN) */
+  actualRnSource: ActualSource;
   gap: number | null;
   gapPct: number | null;
   status: PlanStatus;
@@ -101,7 +103,8 @@ export function computePlanRow(base: {id: number; name: string; group: string; a
   return {
     ...base, ...input, workload: workload === null ? null : Number(workload.toFixed(1)),
     uplift: proposed !== null && workload !== null ? Number((proposed - workload).toFixed(1)) : null,
-    proposed, planRn, planAide, actual, actualRn, actualAide, actualSource, gap, gapPct, status: statusOf(gapPct), missing, issues,
+    proposed, planRn, planAide, actual, actualRn, actualAide, actualSource,
+    actualRnSource: input.actual_rn !== null ? 'plan' : actualRn === null ? null : fb?.rnSource ?? null, gap, gapPct, status: statusOf(gapPct), missing, issues,
     driver: need === null ? null : (input.minimum_fte ?? 0) > (workload ?? 0) ? 'minimum' : 'workload',
   };
 }

@@ -93,7 +93,7 @@ export default function WisnPanel({ month }: { month: string }) {
                 className={`rounded-md px-3 py-1 ${mode === k ? 'bg-white text-emerald-800 shadow-xs' : 'text-gray-500 hover:text-gray-800'}`}>{l}</button>)}
             </div>
           </div>
-          <p className="mt-1 text-xs text-gray-500">ภาระงานเฉลี่ยจากสถิติรายเวร {thDate(data.period.start)} – {thDate(lastDay)} · RN ที่มีจริงดึงจากตาราง staff ก่อน ผู้มีสิทธิ์แก้ได้</p>
+          <p className="mt-1 text-xs text-gray-500">ภาระงานเฉลี่ยจากสถิติรายเวร {thDate(data.period.start)} – {thDate(lastDay)} · RN ที่มีจริงดึงจากตาราง staff ก่อน ผู้มีสิทธิ์แก้ได้ (ใช้ค่าเดียวกับหน้าแผนอัตรากำลังประจำปี)</p>
         </div>
         <div className="flex shrink-0 gap-2 text-xs">
           <Stat label={`${ratioLabel} รวม`} value={fmt(overall, 2)} cls={overallTone} sub={mode === 'fte' ? (overall === null ? 'ไม่มีข้อมูล' : act >= req ? 'ถึงเกณฑ์ FTE' : act >= total(done, (u) => u.min) ? 'ถึงขั้นต่ำ' : 'ต่ำกว่าขั้นต่ำ') : wisnLabelOf(overall)} />

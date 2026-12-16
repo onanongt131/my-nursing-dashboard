@@ -97,7 +97,7 @@ export default function StaffingPlanPage() {
                         <td className="text-right tabular-nums">{fmt(r.workload, 1)}{r.workload_fte === null && r.autoWorkload !== null && <div className="text-[10px] text-sky-700" title={`${methodLabel('patient_class')} จากข้อมูลรายเวร`}>อัตโนมัติ</div>}</td>
                         <td className="text-right tabular-nums">{fmt(r.minimum_fte, 1)}</td>
                         <td className="text-right tabular-nums"><b>{fmt(r.proposed)}</b>{r.planRn !== null && <div className="whitespace-nowrap text-[11px] text-slate-500" title={r.proposed_rn === null && r.proposed_aide === null ? `แบ่งอัตโนมัติ ${r.icu ? '90/10 (ICU)' : '70/30'}` : 'กรอกเอง'}>RN {fmt(r.planRn)} • ผช. {fmt(r.planAide)}</div>}</td>
-                        <td className="text-right tabular-nums"><b>{fmt(r.actual, Number.isInteger(r.actual ?? 0) ? 0 : 1)}</b>{r.actual !== null && <div className="whitespace-nowrap text-[11px] text-slate-500" title={r.actualSource === 'wisn' ? 'RN จากแท็บ WISN • ผู้ช่วยจากรายชื่อเจ้าหน้าที่' : r.actualSource === 'staff' ? 'นับจากรายชื่อเจ้าหน้าที่' : 'กรอกในแผน'}>RN {fmt(r.actualRn)} • ผช. {fmt(r.actualAide)}{r.actualSource !== 'plan' && <span className="text-sky-700"> *</span>}</div>}</td>
+                        <td className="text-right tabular-nums"><b>{fmt(r.actual, Number.isInteger(r.actual ?? 0) ? 0 : 1)}</b>{r.actual !== null && <div className="whitespace-nowrap text-[11px] text-slate-500" title={`RN: ${r.actualRnSource === 'staff' ? 'นับจากรายชื่อเจ้าหน้าที่' : 'กรอกแล้ว (ใช้ร่วมกับแท็บ WISN)'} • ผู้ช่วย: ${r.actual_aide !== null ? 'กรอกในแผน' : 'นับจากรายชื่อเจ้าหน้าที่'}`}>RN {fmt(r.actualRn)} • ผช. {fmt(r.actualAide)}{(r.actualRnSource === 'staff' || (r.actual_aide === null && r.actualAide !== null)) && <span className="text-sky-700"> *</span>}</div>}</td>
                         <td className="text-right tabular-nums font-semibold" style={{color: (r.gap ?? 0) > 0 ? STATUS[r.status].color : (r.gap ?? 0) < 0 ? STATUS.ok.color : undefined}}>{r.gap === null ? '–' : r.gap > 0 ? fmt(r.gap) : r.gap < 0 ? `เกิน ${fmt(-r.gap)}` : '0'}</td>
                         <td className="text-right tabular-nums" style={{color: (r.gap ?? 0) > 0 ? STATUS[r.status].color : undefined}}>{r.gapPct === null ? '–' : `${fmt(r.gapPct, 1)}%`}</td>
                         <td className="text-right tabular-nums" style={{color: prodOut ? STATUS.watch.color : undefined}} title={prodOut ? 'อยู่นอกช่วง 85–115%' : undefined}>{r.productivity === null ? '–' : `${fmt(r.productivity, 0)}%`}{prodOut && ' ⚠'}</td>
@@ -112,7 +112,7 @@ export default function StaffingPlanPage() {
               ))}
             </table>
           </div>
-          <p className="mt-2 text-xs text-slate-500">ภาระงาน “อัตโนมัติ” = คำนวณจากประเภทผู้ป่วยในข้อมูลรายเวร (สูตร WISN) • มีจริง * = ดึงจากแท็บ WISN/รายชื่อเจ้าหน้าที่ (กรอกในแผนเพื่อแทนค่า) • กรอบ RN/ผู้ช่วย แบ่งอัตโนมัติ สามัญ 70/30 • ICU 90/10 (RN ปัดขึ้น) เมื่อไม่ได้กรอกเอง • Productivity ⚠ = นอกช่วง 85–115% • ผช. = ผู้ช่วย</p>
+          <p className="mt-2 text-xs text-slate-500">ภาระงาน “อัตโนมัติ” = คำนวณจากประเภทผู้ป่วยในข้อมูลรายเวร (สูตร WISN) • RN มีจริงใช้ค่าเดียวกับแท็บ WISN (กรอกหน้าไหนก็ได้) • * = นับจากรายชื่อเจ้าหน้าที่ • กรอบ RN/ผู้ช่วย แบ่งอัตโนมัติ สามัญ 70/30 • ICU 90/10 (RN ปัดขึ้น) เมื่อไม่ได้กรอกเอง • Productivity ⚠ = นอกช่วง 85–115% • ผช. = ผู้ช่วย</p>
         </section>
       </>}
 
@@ -126,7 +126,7 @@ function EditDialog({row, year, onClose, onSaved}: {row: Row; year: number; onCl
   const s = (v: number | null) => v === null ? '' : String(v);
   const [f, setF] = useState({
     method: row.method ?? '', workload_fte: s(row.workload_fte), minimum_fte: s(row.minimum_fte),
-    proposed_rn: s(row.proposed_rn), proposed_aide: s(row.proposed_aide), actual_rn: s(row.actual_rn), actual_aide: s(row.actual_aide),
+    proposed_rn: s(row.proposed_rn), proposed_aide: s(row.proposed_aide), actual_rn: s(row.actualRnSource === 'staff' ? null : row.actualRn), actual_aide: s(row.actual_aide),
     ot_shifts_per_day: s(row.ot_shifts_per_day), note: row.note ?? '',
   });
   const [saving, setSaving] = useState(false), [error, setError] = useState('');
@@ -163,7 +163,7 @@ function EditDialog({row, year, onClose, onSaved}: {row: Row; year: number; onCl
           {num('minimum_fte', 'ขั้นต่ำ/อัตราส่วน/จุดบริการ (FTE)')}
           {num('proposed_rn', 'กรอบที่เสนอ: RN (คน)', `ว่าง = แบ่งอัตโนมัติ ${row.icu ? '90/10' : '70/30'}`, '1')}
           {num('proposed_aide', 'กรอบที่เสนอ: ผู้ช่วย (คน)', undefined, '1')}
-          {num('actual_rn', 'มีจริง: RN (คน)', row.actualSource !== 'plan' && row.actualRn !== null ? `ว่าง = ใช้ ${row.actualRn} (${row.actualSource === 'wisn' ? 'จากแท็บ WISN' : 'จากรายชื่อเจ้าหน้าที่'})` : undefined)}
+          {num('actual_rn', 'มีจริง: RN (คน) • ใช้ร่วมกับแท็บ WISN', row.actualRnSource === 'staff' && row.actualRn !== null ? `ว่าง = นับจากรายชื่อเจ้าหน้าที่ (${row.actualRn})` : 'ว่าง = นับจากรายชื่อเจ้าหน้าที่')}
           {num('actual_aide', 'มีจริง: ผู้ช่วย (คน)', row.actualSource !== 'plan' && row.actualAide !== null ? `ว่าง = ใช้ ${row.actualAide} (จากรายชื่อเจ้าหน้าที่)` : undefined)}
           {num('ot_shifts_per_day', 'OT ที่ใช้อยู่ (เวร/วัน)')}
           <label className="block text-xs font-semibold text-slate-600 sm:col-span-2">หมายเหตุ

@@ -128,8 +128,15 @@ export async function PUT(request: NextRequest) {
     if (!year || !Number.isSafeInteger(departmentId) || departmentId <= 0) return fail('ปีงบประมาณหรือหน่วยงานไม่ถูกต้อง');
     const input = parsePlanInput(body);
     if (!input) return fail('ตัวเลขไม่ถูกต้อง (ต้องไม่ติดลบ และกรอบ RN/ผู้ช่วยเป็นจำนวนเต็ม)');
-    const {error} = await db().from('staffing_plan_units').upsert(
-      {fiscal_year: year, department_id: departmentId, ...input, updated_by: user.id, updated_at: new Date().toISOString()},
+    const client = db(), now = new Date().toISOString();
+    // RN มีจริงเก็บที่เดียวกับแท็บ WISN (wisn_unit_staff): กรอกหน้าไหนก็เห็นทั้งสองหน้า • ว่าง = กลับไปนับจากรายชื่อเจ้าหน้าที่
+    const rn = input.actual_rn;
+    const wisn = rn === null
+      ? await client.from('wisn_unit_staff').delete().eq('fiscal_year', year).eq('department_id', departmentId)
+      : await client.from('wisn_unit_staff').upsert({fiscal_year: year, department_id: departmentId, rn_actual: rn, updated_by: user.id, updated_at: now});
+    if (wisn.error) return fail(missingTable(wisn.error) ? 'ยังไม่ได้สร้างตาราง WISN (รัน supabase/wisn.sql)' : 'บันทึก RN มีจริงไม่สำเร็จ', missingTable(wisn.error) ? 503 : 500);
+    const {error} = await client.from('staffing_plan_units').upsert(
+      {fiscal_year: year, department_id: departmentId, ...input, actual_rn: null, updated_by: user.id, updated_at: now},
       {onConflict: 'fiscal_year,department_id'});
     if (error) return fail(missingTable(error) ? 'ยังไม่ได้สร้างตาราง staffing_plan_units (รัน supabase/staffing_plan.sql)' : 'บันทึกไม่สำเร็จ', missingTable(error) ? 503 : 500);
     return NextResponse.json({ok: true});

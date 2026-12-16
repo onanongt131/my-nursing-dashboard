@@ -175,7 +175,7 @@ function Row({ u, cols, onSave }: { u: Unit; cols: Col[]; onSave: (rn: number | 
   return (
     <tr className="text-gray-700 hover:bg-gray-50/70">
       <td className="truncate px-3 py-2"><span className="font-semibold text-gray-800">{u.name}</span>{u.icu && <span className="ml-1.5 rounded bg-sky-50 px-1 text-[10px] font-bold text-sky-700">ICU</span>}</td>
-      {cols.map((c, i) => <td key={c.label} className={`px-2.5 py-2 text-right tabular-nums ${c.strong ? 'font-semibold text-gray-900' : ''}`} title={i === 0 && u.daysWithData ? `${census} · ${u.daysWithData} วันที่มีข้อมูล` : undefined}>{fmt(c.value(u), c.digits ?? 1)}{c.raisedFrom?.(u) != null && <span className="ml-1 cursor-help text-[10px] font-normal text-amber-600" title={`คำนวณได้ ${c.raisedFrom(u)} คน ปรับเป็น RN ขั้นต่ำต่อหอ`}>▲ขั้นต่ำ</span>}</td>)}
+      {cols.map((c, i) => <td key={c.label} className={`px-2.5 py-2 text-right tabular-nums ${c.strong ? 'font-semibold text-gray-900' : ''}`} title={i === 0 && u.daysWithData ? `${census} · ${u.daysWithData} วันที่มีข้อมูล` : undefined}>{c.raisedFrom?.(u) != null && <span className="mr-1 cursor-help text-[10px] font-normal text-amber-600" title={`คำนวณได้ ${c.raisedFrom(u)} คน ปรับเป็น RN ขั้นต่ำต่อหอ`}>▲ขั้นต่ำ</span>}{fmt(c.value(u), c.digits ?? 1)}</td>)}
       <td className="relative px-2.5 py-2 text-right tabular-nums">
         {editing ? <input type="number" min={0} max={500} step="any" value={val} autoFocus onChange={(e) => setVal(e.target.value)} aria-label={`RN ที่มีจริง ${u.name}`}
           onKeyDown={(e) => { if (e.key === 'Enter' && ok) void commit(Number(val)); if (e.key === 'Escape') setEditing(false); }}

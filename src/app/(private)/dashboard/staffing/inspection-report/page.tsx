@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, Printer } from 'lucide-react';
 import {INSPECTION_WARDS} from '@/lib/inspectionWards';
+import ErShiftSection, {erSectionCss, type ErShiftReport} from '@/components/ErShiftSection';
 
 
 const reportHeaderCss = `
@@ -30,6 +31,7 @@ export default function NursingInspectionReportPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [reportData, setReportData] = useState<any[]>([]);
+  const [erData, setErData] = useState<ErShiftReport | null>(null);
   const [summaryData, setSummaryData] = useState({
     totalPatients: 0,
     admit: 0,
@@ -60,10 +62,12 @@ export default function NursingInspectionReportPage() {
         setLoading(true);
         setErrorMessage('');
         setReportData([]);
+        setErData(null);
         const response = await fetch(`/api/staffing/inspection-report-view?${new URLSearchParams({date:selectedDate,shift:selectedShift})}`, {cache:'no-store',signal:controller.signal});
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'โหลดรายงานไม่สำเร็จ');
         if (controller.signal.aborted) return;
+        setErData(result.er || null);
         const deptData = result.departments;
         const records = result.records || [];
         const normalizeWard = (name:string) => name.replace(/\s/g,'').replace('หลวงพอ','หลวงพ่อ');
@@ -194,6 +198,7 @@ export default function NursingInspectionReportPage() {
       table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px}
       th,td{border:1px solid #000;padding:4px 2px;overflow-wrap:break-word;vertical-align:top;text-align:center}
       ${reportHeaderCss}
+      ${erSectionCss}
       tbody td:nth-child(2),tbody td:last-child{text-align:left}thead{display:table-header-group}
       tfoot{display:table-row-group}tr{break-inside:avoid}th{background:#eee}strong{font-weight:bold}
     </style></head><body>${report.outerHTML}</body></html>`);
@@ -264,7 +269,7 @@ export default function NursingInspectionReportPage() {
         </div>
       </div>
 
-      <style>{reportHeaderCss}</style>
+      <style>{reportHeaderCss + erSectionCss}</style>
       <style jsx global>{`
         @import url('https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,300;0,400;0,600;0,700;1,300;1,400&display=swap');
 
@@ -429,6 +434,7 @@ export default function NursingInspectionReportPage() {
           </table>
         </div>
 
+        {!loading && !errorMessage && <ErShiftSection er={erData} />}
       </div>
     </div>
   );

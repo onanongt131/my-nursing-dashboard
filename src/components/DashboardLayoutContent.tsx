@@ -88,8 +88,6 @@ export default function DashboardLayoutContent({
     if (path.startsWith('/dashboard/nso-strategy')) return 'nso';
     if (path.startsWith('/dashboard/nursing-dashboard')) return 'dashboard';
     if (path === '/dashboard') return null;
-    // หน้ารวมระบบงานแสดงเมนูทั้งหมดในหน้าแล้ว ไม่ต้องมีเมนูซ้าย
-    if (path === '/dashboard/work') return null;
     // หน้าหน่วยงานของฉัน: ไม่ต้องแสดง Sidebar "ระบบงาน"
     // หน่วยงานของฉัน (หลัก + ที่ดูแลเพิ่ม)
     const ownIds = [profile?.department_id, ...((profile as { department_ids?: unknown[] } | null)?.department_ids ?? [])].filter(v => v != null && String(v).trim() !== '').map(String);
@@ -118,7 +116,13 @@ export default function DashboardLayoutContent({
   const pageContent=navigationTarget&&pathname===navigationTarget.from&&pathname!==navigationTarget.to?<div role="status" className="rounded-2xl border border-teal-100 bg-white p-8 text-center text-sm text-teal-800">กำลังเปิดหน้า…</div>:children;
   useEffect(()=>{if(navigationTarget&&pathname!==navigationTarget.from)setNavigationTarget(null);},[pathname,navigationTarget]);
   const isReport = selectedSidebar === 'report';
-  const hasTabs = sectionTabsFor(pathname) !== null;
+  const pressureSoreEntry = !!profile?.permissions?.includes('pressure_sore_all') || profile?.role === 'admin' || profile?.role === 'head_nurse';
+  const tabUnits = useMemo(() => departments.flatMap((d: { id?: unknown; Department?: string; department_name?: string; name?: string; group?: string | null; group_name?: string | null }) => {
+    const name = d.Department || d.department_name || d.name;
+    return d.id == null || !name ? [] : [{ id: String(d.id), name, group: d.group || d.group_name || 'กลุ่มงานทั่วไป' }];
+  }), [departments]);
+  // หน้าหน่วยงานของฉัน (sectionFromPath = null) ไม่แสดงแถบแท็บ
+  const hasTabs = sectionFromPath(pathname) !== null && sectionTabsFor(pathname) !== null;
   // หน่วยงานภายใน / 16 กลุ่มงาน ยังแสดงเมนูซ้ายตามเดิม ส่วนอื่นซ่อนไว้จนกว่าจะกด ☰
   const collapsible = hasTabs || isReport || selectedSidebar === 'nso' || selectedSidebar === 'dashboard';
   const showSidebar = selectedSidebar !== null && (!collapsible || sidebarPref);
@@ -148,7 +152,7 @@ export default function DashboardLayoutContent({
       </div>
 
       {hasTabs && (
-        <SectionTabs path={pathname} sidebarOpen={showSidebar} onToggleSidebar={() => toggleSidebarPref(!showSidebar)} />
+        <SectionTabs path={pathname} units={tabUnits} pressureSoreEntry={pressureSoreEntry} sidebarOpen={showSidebar} onToggleSidebar={() => toggleSidebarPref(!showSidebar)} />
       )}
 
       {selectedSidebar !== null && (showSidebar || (collapsible && !hasTabs)) ? (
@@ -157,7 +161,7 @@ export default function DashboardLayoutContent({
             <div className="w-full min-w-0 shrink-0 lg:w-64">
               <UniversalDashboardSidebar
                 departmentId={profile?.department_id ?? null}
-                pressureSoreEntry={!!profile?.permissions?.includes('pressure_sore_all') || profile?.role === 'admin' || profile?.role === 'head_nurse'}
+                pressureSoreEntry={pressureSoreEntry}
                 departments={departments}
                 selectedSection={selectedSidebar}
                 onClose={() => (collapsible ? toggleSidebarPref(false) : setSelectedSidebar(null))}

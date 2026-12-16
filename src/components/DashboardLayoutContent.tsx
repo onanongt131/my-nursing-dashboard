@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { DashboardHeader } from '@/components/DashboardHeader';
 import UniversalDashboardSidebar from '@/components/UniversalDashboardSidebar';
+import SectionTabs, { sectionTabsFor } from '@/components/SectionTabs';
 import { useIdleLogout } from '@/hooks/useIdleLogout';
 
 interface UserProfile {
@@ -46,6 +47,8 @@ const TAB_ROUTES: Record<string, string> = {
   nursing: '/dashboard/nursing',
   committee: '/dashboard/committee/executive',
 };
+
+const SIDEBAR_KEY = 'dashboard.sidebarOpen';
 
 function getActiveTab(pathname: string): string {
   if (pathname === '/dashboard' || pathname === '/dashboard/') return 'dashboard';
@@ -94,15 +97,35 @@ export default function DashboardLayoutContent({
     return 'work';
   };
   const [selectedSidebar, setSelectedSidebar] = useState<string | null>(() => sectionFromPath(pathname));
-  const [reportExpanded, setReportExpanded] = useState(false);
+  // เมนูซ้ายของหน้าที่มีแท็บ/รายงาน: ปิดเป็นค่าเริ่มต้น ผู้ใช้กด ☰ เปิดได้ และจำค่าไว้ในเครื่อง
+  const [sidebarPref, setSidebarPref] = useState(false);
+  useEffect(() => {
+    try { setSidebarPref(window.localStorage.getItem(SIDEBAR_KEY) === '1'); } catch { /* ใช้ค่าเริ่มต้น */ }
+  }, []);
+  const toggleSidebarPref = useCallback((open?: boolean) => {
+    setSidebarPref(prev => {
+      const next = open ?? !prev;
+      try { window.localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
   useEffect(() => {
     setSelectedSidebar(sectionFromPath(pathname));
-    setReportExpanded(false);
   }, [pathname]);
   const [navigationTarget,setNavigationTarget]=useState<{from:string;to:string}|null>(null);
   const pageContent=navigationTarget&&pathname===navigationTarget.from&&pathname!==navigationTarget.to?<div role="status" className="rounded-2xl border border-teal-100 bg-white p-8 text-center text-sm text-teal-800">กำลังเปิดหน้า…</div>:children;
   useEffect(()=>{if(navigationTarget&&pathname!==navigationTarget.from)setNavigationTarget(null);},[pathname,navigationTarget]);
   const isReport = selectedSidebar === 'report';
+  const pressureSoreEntry = !!profile?.permissions?.includes('pressure_sore_all') || profile?.role === 'admin' || profile?.role === 'head_nurse';
+  const tabUnits = useMemo(() => departments.flatMap((d: { id?: unknown; Department?: string; department_name?: string; name?: string; group?: string | null; group_name?: string | null }) => {
+    const name = d.Department || d.department_name || d.name;
+    return d.id == null || !name ? [] : [{ id: String(d.id), name, group: d.group || d.group_name || 'กลุ่มงานทั่วไป' }];
+  }), [departments]);
+  // หน้าหน่วยงานของฉัน (sectionFromPath = null) ไม่แสดงแถบแท็บ
+  const hasTabs = sectionFromPath(pathname) !== null && sectionTabsFor(pathname) !== null;
+  // หน่วยงานภายใน / 16 กลุ่มงาน ยังแสดงเมนูซ้ายตามเดิม ส่วนอื่นซ่อนไว้จนกว่าจะกด ☰
+  const collapsible = hasTabs || isReport || selectedSidebar === 'nso' || selectedSidebar === 'dashboard';
+  const showSidebar = selectedSidebar !== null && (!collapsible || sidebarPref);
 
   const handleTabChange = useCallback((tabName: string) => {
     const targetPath = TAB_ROUTES[tabName];
@@ -128,30 +151,34 @@ export default function DashboardLayoutContent({
         />
       </div>
 
-      {selectedSidebar !== null ? (
-        <div className="relative mt-4 flex w-full min-w-0 max-w-full flex-col items-start gap-4 lg:mt-6 lg:flex-row lg:gap-5">
-          {!reportExpanded && (
+      {hasTabs && (
+        <SectionTabs path={pathname} units={tabUnits} pressureSoreEntry={pressureSoreEntry} sidebarOpen={showSidebar} onToggleSidebar={() => toggleSidebarPref(!showSidebar)} />
+      )}
+
+      {selectedSidebar !== null && (showSidebar || (collapsible && !hasTabs)) ? (
+        <div className="relative mt-4 flex w-full min-w-0 max-w-full flex-col items-start gap-4 lg:flex-row lg:gap-5">
+          {showSidebar && (
             <div className="w-full min-w-0 shrink-0 lg:w-64">
               <UniversalDashboardSidebar
                 departmentId={profile?.department_id ?? null}
-                pressureSoreEntry={!!profile?.permissions?.includes('pressure_sore_all') || profile?.role === 'admin' || profile?.role === 'head_nurse'}
+                pressureSoreEntry={pressureSoreEntry}
                 departments={departments}
                 selectedSection={selectedSidebar}
-                onClose={() => setSelectedSidebar(null)}
+                onClose={() => (collapsible ? toggleSidebarPref(false) : setSelectedSidebar(null))}
               />
             </div>
           )}
           <main className="relative w-full min-w-0 max-w-full flex-1 overflow-visible">
-            {isReport && (
+            {collapsible && !hasTabs && (
               <button
                 type="button"
-                onClick={() => setReportExpanded(value => !value)}
+                onClick={() => toggleSidebarPref(!showSidebar)}
                 className="absolute right-2 top-2 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-emerald-200 bg-white/95 text-emerald-900 shadow-sm transition hover:bg-emerald-50 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 lg:-left-[26px] lg:right-auto lg:top-3"
-                aria-label={reportExpanded ? 'แสดง Sidebar รายงาน' : 'ขยายพื้นที่รายงาน'}
-                title={reportExpanded ? 'แสดง Sidebar รายงาน' : 'ขยายพื้นที่รายงาน'}
-                aria-pressed={reportExpanded}
+                aria-label={showSidebar ? 'ซ่อนเมนูด้านซ้าย' : 'แสดงเมนูด้านซ้าย'}
+                title={showSidebar ? 'ซ่อนเมนูด้านซ้าย' : 'แสดงเมนูด้านซ้าย'}
+                aria-pressed={showSidebar}
               >
-                {reportExpanded ? (
+                {!showSidebar ? (
                   <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <rect x="3" y="4" width="18" height="16" rx="2" />
                     <path d="M9 4v16" /><path d="m14 9-3 3 3 3" />
@@ -170,7 +197,7 @@ export default function DashboardLayoutContent({
           </main>
         </div>
       ) : (
-        <main className="relative mt-4 w-full min-w-0 max-w-full overflow-x-auto md:mt-6">
+        <main className="relative mt-4 w-full min-w-0 max-w-full overflow-x-auto">
           {pageContent}
         </main>
       )}

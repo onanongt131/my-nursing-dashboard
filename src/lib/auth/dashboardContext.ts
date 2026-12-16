@@ -1,4 +1,5 @@
 import 'server-only';
+import {cache} from 'react';
 import {auth} from '@/auth';
 import {createClient} from '@supabase/supabase-js';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -16,7 +17,8 @@ export function visibleDepartments<T extends {id:unknown;group?:unknown}>(list:T
  return list.filter(d=>own.has(String(d.id))||(profile.role==='head_group'&&!!profile.group&&d.group===profile.group));
 }
 // This server-only function derives the profile ID from NextAuth, never from a client input.
-export async function dashboardContext(){
+// cache: layout และหน้าเพจที่เรียกซ้ำใน request เดียวกันใช้ผลเดียวกัน
+export const dashboardContext=cache(async function dashboardContext(){
  const session=await auth();
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
  if(!url||!key)throw new Error('Missing server Supabase configuration');
@@ -35,4 +37,4 @@ export async function dashboardContext(){
  const all=(departmentResult.data||[]).map((d:any)=>({id:d.id,Department:d.Department,department_name:d.department_name,name:d.name,group:d.group,group_name:d.group_name}));
  const departments=visibleDepartments(all,profile);
  return {session,profile,departments,profileUnavailable:!!session?.user&&(!profile||!!profileResult.error),departmentUnavailable:!!departmentResult.error};
-}
+});

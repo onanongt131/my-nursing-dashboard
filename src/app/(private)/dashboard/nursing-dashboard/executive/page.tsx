@@ -66,7 +66,7 @@ export default function NursingExecutiveDashboard() {
   const strategicChange = strategic.all.score !== null && strategic.prev.score !== null ? strategic.all.score - strategic.prev.score : null;
 
   return (
-    <div className="min-h-screen bg-gray-100/60 pb-12">
+    <div className="min-h-screen space-y-5 bg-gray-100/60 pb-12">
         {/* 1. FILTER BAR SECTION */}
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-200 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">

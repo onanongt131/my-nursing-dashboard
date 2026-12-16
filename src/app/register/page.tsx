@@ -1,4 +1,5 @@
 'use client';
+import PasswordInput from '@/components/PasswordInput';
 import { useState, useEffect } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { useRouter } from 'next/navigation';
@@ -142,7 +143,7 @@ export default function RegisterPage() {
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">รหัสผ่าน</label>
-            <input className="w-full p-3 border border-gray-300 rounded-xl" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
+            <PasswordInput className="w-full p-3 border border-gray-300 rounded-xl" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">หน่วยงาน</label>

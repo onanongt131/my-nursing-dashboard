@@ -1,5 +1,6 @@
 'use client';
 
+import PasswordInput from '@/components/PasswordInput';
 import { useActionState, useState } from 'react';
 import { authenticate } from './actions';
 import Link from 'next/link'; // อย่าลืม import Link
@@ -24,7 +25,7 @@ export default function LoginForm({callbackUrl}:{callbackUrl:string}) {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">รหัสผ่าน</label>
-            <input name="password" type="password" autoComplete="current-password" required className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500" />
+            <PasswordInput name="password" autoComplete="current-password" required className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500" />
             
             {/* ย้ายลิงก์ลืมรหัสผ่านไว้ใต้ช่องรหัสผ่าน และจัดให้อยู่ชิดขวา */}
             <div className="flex justify-end mt-1">

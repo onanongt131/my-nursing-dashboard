@@ -1,5 +1,6 @@
 "use client";
 
+import PasswordInput from '@/components/PasswordInput';
 import { useEffect, useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -83,8 +84,8 @@ export default function UpdatePasswordPage() {
           <Link href="/forgot-password" className="block rounded-xl bg-purple-600 py-3 text-center font-bold text-white">ขอลิงก์ใหม่</Link>
         </div>}
         {phase === 'ready' && <form onSubmit={handleUpdate} className="space-y-3">
-          <input type="password" placeholder="รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-xl border p-3" />
-          <input type="password" placeholder="ยืนยันรหัสผ่านใหม่" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className="w-full rounded-xl border p-3" />
+          <PasswordInput placeholder="รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-xl border p-3" />
+          <PasswordInput placeholder="ยืนยันรหัสผ่านใหม่" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className="w-full rounded-xl border p-3" />
           <button type="submit" disabled={busy} className="w-full rounded-xl bg-blue-600 py-3 font-bold text-white hover:bg-blue-700 disabled:opacity-50">{busy ? 'กำลังบันทึก…' : 'อัปเดตรหัสผ่าน'}</button>
           {message && <p className="text-center text-sm text-red-700">{message}</p>}
         </form>}

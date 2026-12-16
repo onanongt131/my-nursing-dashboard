@@ -287,7 +287,6 @@ export default function CategoryPage() {
           </div>
         </div>
       </div>
-      <p className="text-[11px] text-slate-500">*สถานะสรุปใช้เกณฑ์เดิมของระบบ ซึ่งรวมรายการที่ไม่มีผลล่าสุดไว้ในจำนวนไม่ผ่าน</p>
 
       {selectedCategory && (
         <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

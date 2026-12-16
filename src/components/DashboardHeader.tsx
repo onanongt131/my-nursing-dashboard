@@ -66,7 +66,6 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
     { name: 'command-center', label: 'Ward Command Center', path: '/dashboard/staffing/command-center' },
     { name: 'shift-schedule', label: 'ตารางเวร', path: '/dashboard/staffing/schedule' },
     { name: 'staffing-dashboard', label: 'ภาพรวมอัตรากำลัง', path: '/dashboard/staffing/overview' },
-    { name: 'inspection-report', label: 'รายงานเวรตรวจการ', path: '/dashboard/staffing/inspection-report' },
   ];
 
   const kpiSubMenus = [
@@ -147,7 +146,8 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
     {id:'report', label:'รายงาน', items:[
       {label:'Executive Dashboard', href:'/dashboard/nursing-dashboard/executive'},
       {label:'Strategic Dashboard', href:'/dashboard/nursing-dashboard/strategic'},
-      {label:'KPI ตามหมวด',tab:'category'}, {label:'KPI ตามแผน',tab:'strategy'}, {label:'KPI RM',tab:'rm'}
+      {label:'KPI ตามหมวด',tab:'category'}, {label:'KPI ตามแผน',tab:'strategy'}, {label:'KPI RM',tab:'rm'},
+      {label:'รายงานเวรตรวจการ', href:'/dashboard/staffing/inspection-report'}
     ]},
   ];
   // Clicking a top-level section opens its Sidebar and navigates to its landing page.

@@ -43,12 +43,11 @@ export default function StaffingPlanPage() {
     complete.forEach(r => { const g = groups.get(r.group) ?? {proposed: 0, actual: 0, units: 0}; g.proposed += r.proposed!; g.actual += r.actual!; g.units++; groups.set(r.group, g); });
     const byGroup = [...groups].map(([group, g]) => ({group, ...g, gap: g.proposed - g.actual, pct: g.proposed ? (g.proposed - g.actual) / g.proposed * 100 : 0}))
       .sort((a, b) => b.pct - a.pct);
-    const withRn = items.filter(r => r.proposed_rn !== null || r.actual_rn !== null);
     return {
       proposed, actual, gap: proposed - actual, pct: proposed ? (proposed - actual) / proposed * 100 : null, complete: complete.length,
       workload: add(r => r.proposed !== null ? r.workload : null), uplift: add(r => r.uplift),
-      proposedRn: add(r => r.proposed_rn, withRn), proposedAide: add(r => r.proposed_aide, withRn),
-      actualRn: add(r => r.actual_rn, withRn), actualAide: add(r => r.actual_aide, withRn),
+      proposedRn: add(r => r.planRn, complete), proposedAide: add(r => r.planAide, complete),
+      actualRn: add(r => r.actual_rn, complete), actualAide: add(r => r.actual_aide, complete),
       ot: add(r => r.ot_shifts_per_day), issues: items.filter(r => r.issues.length).length, counts, byGroup,
     };
   }, [items]);
@@ -160,7 +159,7 @@ export default function StaffingPlanPage() {
                         <td className="font-medium">{r.name}</td>
                         <td className="text-right tabular-nums">{fmt(r.workload, 1)}{r.workload_fte === null && r.autoWorkload !== null && <div className="text-[10px] text-sky-700" title={`${methodLabel('patient_class')} จากข้อมูลรายเวร`}>อัตโนมัติ</div>}</td>
                         <td className="text-right tabular-nums">{fmt(r.minimum_fte, 1)}</td>
-                        <td className="text-right tabular-nums"><b>{fmt(r.proposed)}</b>{(r.proposed_rn !== null || r.proposed_aide !== null) && <div className="text-[11px] text-slate-500">RN {fmt(r.proposed_rn)} • ผช. {fmt(r.proposed_aide)}</div>}</td>
+                        <td className="text-right tabular-nums"><b>{fmt(r.proposed)}</b>{r.planRn !== null && <div className="text-[11px] text-slate-500" title={r.proposed_rn === null && r.proposed_aide === null ? `แบ่งอัตโนมัติ ${r.icu ? '90/10 (ICU)' : '70/30'}` : 'กรอกเอง'}>RN {fmt(r.planRn)} • ผช. {fmt(r.planAide)}</div>}</td>
                         <td className="text-right tabular-nums"><b>{fmt(r.actual, Number.isInteger(r.actual ?? 0) ? 0 : 1)}</b>{(r.actual_rn !== null || r.actual_aide !== null) && <div className="text-[11px] text-slate-500">RN {fmt(r.actual_rn)} • ผช. {fmt(r.actual_aide)}</div>}</td>
                         <td className="text-right tabular-nums font-semibold" style={{color: (r.gap ?? 0) > 0 ? STATUS[r.status].color : (r.gap ?? 0) < 0 ? STATUS.ok.color : undefined}}>{r.gap === null ? '–' : r.gap > 0 ? fmt(r.gap) : r.gap < 0 ? `เกิน ${fmt(-r.gap)}` : '0'}</td>
                         <td className="text-right tabular-nums" style={{color: (r.gap ?? 0) > 0 ? STATUS[r.status].color : undefined}}>{r.gapPct === null ? '–' : `${fmt(r.gapPct, 1)}%`}</td>
@@ -176,7 +175,7 @@ export default function StaffingPlanPage() {
               ))}
             </table>
           </div>
-          <p className="mt-2 text-xs text-slate-500">ภาระงาน “อัตโนมัติ” = คำนวณจากประเภทผู้ป่วยในข้อมูลรายเวร (สูตร WISN) • Productivity ⚠ = นอกช่วง 85–115% • ผช. = ผู้ช่วย</p>
+          <p className="mt-2 text-xs text-slate-500">ภาระงาน “อัตโนมัติ” = คำนวณจากประเภทผู้ป่วยในข้อมูลรายเวร (สูตร WISN) • กรอบ RN/ผู้ช่วย แบ่งอัตโนมัติ สามัญ 70/30 • ICU 90/10 (RN ปัดขึ้น) เมื่อไม่ได้กรอกเอง • Productivity ⚠ = นอกช่วง 85–115% • ผช. = ผู้ช่วย</p>
         </section>
       </>}
 
@@ -244,7 +243,7 @@ function EditDialog({row, year, onClose, onSaved}: {row: Row; year: number; onCl
           </label>
           {num('workload_fte', 'ภาระงาน (FTE)', row.autoWorkload !== null ? `ว่าง = ใช้ค่าคำนวณ ${row.autoWorkload}` : 'กรอก FTE')}
           {num('minimum_fte', 'ขั้นต่ำ/อัตราส่วน/จุดบริการ (FTE)')}
-          {num('proposed_rn', 'กรอบที่เสนอ: RN (คน)', 'ว่าง = ใช้ค่าคำนวณ', '1')}
+          {num('proposed_rn', 'กรอบที่เสนอ: RN (คน)', `ว่าง = แบ่งอัตโนมัติ ${row.icu ? '90/10' : '70/30'}`, '1')}
           {num('proposed_aide', 'กรอบที่เสนอ: ผู้ช่วย (คน)', undefined, '1')}
           {num('actual_rn', 'มีจริง: RN (คน)')}
           {num('actual_aide', 'มีจริง: ผู้ช่วย (คน)')}

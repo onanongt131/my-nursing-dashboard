@@ -47,6 +47,9 @@ export type PlanRow = PlanInput & {
   /** ส่วนเพิ่มจากขั้นต่ำ/ปัดเศษ = กรอบที่เสนอ − ภาระงาน */
   uplift: number | null;
   proposed: number | null;
+  /** กรอบ RN/ผู้ช่วย: ใช้ค่าที่กรอก ถ้าไม่กรอกแบ่งตามสัดส่วน สามัญ 70/30 • ICU 90/10 (RN ปัดขึ้น) */
+  planRn: number | null;
+  planAide: number | null;
   actual: number | null;
   gap: number | null;
   gapPct: number | null;
@@ -59,6 +62,9 @@ export type PlanRow = PlanInput & {
   driver: 'workload' | 'minimum' | null;
 };
 
+/** สัดส่วน RN ในกรอบที่เสนอ (%) */
+export const RN_SHARE = {general: 70, icu: 90};
+
 const up = (v: number) => Math.ceil(v - 1e-9);
 const sum = (...v: (number | null)[]) => v.every(x => x === null) ? null : v.reduce<number>((t, x) => t + (x ?? 0), 0);
 
@@ -68,6 +74,9 @@ export function computePlanRow(base: {id: number; name: string; group: string; a
   // กรอบที่เสนอ: ใช้ RN+ผู้ช่วยที่กำหนดเอง ถ้าไม่กำหนดใช้ค่าที่คำนวณ (ปัดขึ้น)
   const proposedSplit = sum(input.proposed_rn, input.proposed_aide);
   const proposed = proposedSplit ?? (need === null ? null : up(need));
+  const rnTarget = base.icu ? RN_SHARE.icu : RN_SHARE.general;
+  const planRn = proposedSplit !== null ? input.proposed_rn ?? 0 : proposed === null ? null : up(proposed * rnTarget / 100);
+  const planAide = proposedSplit !== null ? input.proposed_aide ?? 0 : proposed === null || planRn === null ? null : proposed - planRn;
   const actual = sum(input.actual_rn, input.actual_aide);
   const gap = proposed !== null && actual !== null ? proposed - actual : null;
   const gapPct = gap !== null && proposed ? Number((gap / proposed * 100).toFixed(1)) : null;
@@ -77,12 +86,11 @@ export function computePlanRow(base: {id: number; name: string; group: string; a
   if (need !== null && proposed !== null && proposed < up(need)) issues.push(`กรอบที่เสนอต่ำกว่าที่คำนวณได้ (${up(need)})`);
   if (input.minimum_fte !== null && proposed !== null && proposed < input.minimum_fte) issues.push('กรอบที่เสนอต่ำกว่าขั้นต่ำ');
   const rnShare = input.proposed_rn !== null && proposed ? input.proposed_rn / proposed * 100 : null;
-  const rnTarget = base.icu ? 90 : 70;
   if (rnShare !== null && rnShare < rnTarget) issues.push(`สัดส่วน RN ในกรอบ ${rnShare.toFixed(0)}% ต่ำกว่า ${rnTarget}%`);
   return {
     ...base, ...input, workload: workload === null ? null : Number(workload.toFixed(1)),
     uplift: proposed !== null && workload !== null ? Number((proposed - workload).toFixed(1)) : null,
-    proposed, actual, gap, gapPct, status: statusOf(gapPct), missing, issues,
+    proposed, planRn, planAide, actual, gap, gapPct, status: statusOf(gapPct), missing, issues,
     driver: need === null ? null : (input.minimum_fte ?? 0) > (workload ?? 0) ? 'minimum' : 'workload',
   };
 }

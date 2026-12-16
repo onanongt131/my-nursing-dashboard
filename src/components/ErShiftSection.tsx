@@ -12,107 +12,123 @@ export type ErShiftReport = {
 };
 
 export const erSectionCss = `
-.er-section{margin-top:16px;color:#000;font-size:12px}
-.er-section h3{font-size:13px;font-weight:bold;margin:10px 0 4px}
+.er-section{color:#000;font-size:13px;margin-top:24px;font-family:'TH Sarabun PSK','Sarabun',Tahoma,sans-serif}
+.er-section .er-head{text-align:center;margin-bottom:8px}
+.er-section .er-head h2{font-size:18px;font-weight:bold;margin:0}
+.er-section .er-head div{font-size:14px;margin-top:2px}
 .er-section table{width:100%;border-collapse:collapse;table-layout:fixed}
-.er-section th,.er-section td{border:1px solid #000;padding:4px;vertical-align:top;text-align:left;overflow-wrap:break-word}
-.er-section th{background:#eee;text-align:center}
-.er-section .er-num{text-align:center;font-weight:bold}
-.er-section .er-empty{padding:12px;text-align:center;color:#555}
-.er-section .er-sign{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px}
-.er-section .er-sign>div{flex:1 1 30%;min-width:180px;border:1px solid #000;padding:6px;min-height:90px}
-.er-section .er-sign img{max-height:48px;max-width:100%;display:block;margin:4px auto}
-.er-section .er-muted{color:#444;font-size:11px}
-@media print{.er-section{break-before:page;page-break-before:always;margin-top:0}}
+.er-section td,.er-section th{border:1px solid #000;padding:2px 6px;height:24px;vertical-align:middle;text-align:left;overflow-wrap:break-word;font-weight:normal}
+.er-section .er-title{text-align:center;font-weight:bold}
+.er-section .er-center{text-align:center}
+.er-section .er-v{display:inline-block;min-width:22px;text-align:center;font-weight:bold}
+.er-section .er-diag{position:relative;padding:0;background:linear-gradient(to top right,transparent calc(50% - .6px),#000 calc(50% - .6px),#000 calc(50% + .6px),transparent calc(50% + .6px))}
+.er-section .er-diag span{position:absolute;font-size:11px;line-height:1.1}
+.er-section .er-diag .tl{left:6px;top:3px}
+.er-section .er-diag .br{right:6px;bottom:3px;font-weight:bold}
+.er-section .er-problems{border-top:0}
+.er-section .er-problems th{text-align:center;font-weight:bold}
+.er-section .er-problems td{height:26px;vertical-align:top;white-space:pre-wrap}
+.er-section .er-foot{display:flex;gap:24px;margin-top:14px}
+.er-section .er-sign-left{flex:0 0 40%;text-align:center;padding-top:30px;line-height:1.6}
+.er-section .er-sign-left img{display:inline-block;max-height:40px;max-width:60%;vertical-align:middle}
+.er-section .er-comment-right{flex:1}
+.er-section .er-comment-title{font-weight:bold;margin-top:6px}
+.er-section .er-line{border-bottom:1px dotted #555;height:26px}
+.er-section .er-signline{text-align:center;margin-top:8px}
+@media print{.er-section{break-before:page;page-break-before:always;margin-top:0}.er-section td,.er-section th{height:21px}.er-section .er-problems td{height:22px}}
 `;
 
-const num = (v: unknown) => (v === null || v === undefined || v === '' ? '-' : String(v));
-const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : '-');
-const slots = (v: unknown) => (Array.isArray(v) ? v.slice(0, 3).map((x) => (x === null || x === undefined || String(x).trim() === '' ? '-' : String(x))) : ['-', '-', '-']);
-// Same order as the paper form.
-const SLOT_LABELS = ['08.30-12.30 น.', '12.30-16.30 น.', '16.30-20.30 น.'];
+const has = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== '';
+const V = ({ v }: { v: unknown }) => <span className="er-v">{has(v) ? String(v) : ''}</span>;
+const txt = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+// Paper-form order of the clinic rows; vc/ari array index follows the same order.
+const SLOT_LABELS = ['16.30 - 20.30 น.', '12.30 - 16.30 น.', '08.30 - 12.30 น.'];
+
+// A clinic slot holds "แพทย์เวร + ยอดผู้ป่วย": accepts {doctor,count}, "doctor/count" or a plain value.
+function slot(list: unknown, i: number): { doctor: string; count: string } {
+  const x = Array.isArray(list) ? list[i] : undefined;
+  if (x && typeof x === 'object') {
+    const o = x as Record<string, unknown>;
+    return { doctor: has(o.doctor) ? String(o.doctor) : '', count: has(o.count) ? String(o.count) : has(o.total) ? String(o.total) : '' };
+  }
+  if (!has(x)) return { doctor: '', count: '' };
+  const t = String(x).trim(), m = t.match(/^(.*?)[/|]\s*(\d+)\s*$/);
+  if (m) return { doctor: m[1].trim(), count: m[2] };
+  return /^\d+$/.test(t) ? { doctor: '', count: t } : { doctor: t, count: '' };
+}
+const Diag = ({ list, i }: { list: unknown; i: number }) => {
+  const s = slot(list, i);
+  return <td className="er-diag"><span className="tl">{s.doctor}</span><span className="br">{s.count}</span></td>;
+};
 
 type Problem = { unit?: string; problem?: string; action?: string };
 
-export default function ErShiftSection({ er }: { er: ErShiftReport | null }) {
-  const problems: Problem[] = Array.isArray(er?.problems) ? (er!.problems as Problem[]).filter((p) => p && (p.unit || p.problem || p.action)) : [];
-  const vc = slots(er?.vc), ari = slots(er?.ari);
+export default function ErShiftSection({ er, dateText, shift }: { er: ErShiftReport | null; dateText: string; shift: string }) {
+  const e = er || {};
+  const problems: Problem[] = Array.isArray(e.problems) ? (e.problems as Problem[]).filter((p) => p && (p.unit || p.problem || p.action)) : [];
+  const rows = [...problems, ...Array.from({ length: Math.max(0, 20 - problems.length) }, () => ({} as Problem))];
   return (
     <section className="er-section">
-      <h3>ห้องอุบัติเหตุ-ฉุกเฉิน</h3>
-      {!er ? (
-        <table><tbody><tr><td className="er-empty">ยังไม่มีข้อมูล ER ของวันที่และเวรนี้</td></tr></tbody></table>
-      ) : (
-        <>
-          <table>
-            <thead>
-              <tr>{['ยอดผู้ป่วยทั้งหมด', 'Admit', 'Emergency', 'ใส่ ET Tube', 'ออก EMS A (ครั้ง)', 'ออก EMS B (ครั้ง)', 'ถึงแก่กรรม'].map((h) => <th key={h}>{h}</th>)}</tr>
-            </thead>
-            <tbody>
-              <tr>{[er.total, er.admit, er.emergency, er.et_tube, er.ems_a, er.ems_b, er.dead].map((v, i) => <td key={i} className="er-num">{num(v)}</td>)}</tr>
-            </tbody>
-          </table>
-          <table style={{ marginTop: 6 }}>
-            <colgroup><col style={{ width: '22%' }} /><col /></colgroup>
-            <tbody>
-              <tr><th>แพทย์เวร ER</th><td>{text(er.er_doctors)}</td></tr>
-              <tr><th>พยาบาลเวร ER</th><td>{text(er.er_nurses)}</td></tr>
-            </tbody>
-          </table>
-
-          <h3>ข้อมูลห้องตรวจ (ยอดผู้ป่วย)</h3>
-          <table>
-            <thead><tr><th>คลินิก</th>{SLOT_LABELS.map((s) => <th key={s}>{s}</th>)}</tr></thead>
-            <tbody>
-              <tr><th>คลินิก VC</th>{vc.map((v, i) => <td key={i} className="er-num">{v}</td>)}</tr>
-              <tr><th>คลินิก ARI</th>{ari.map((v, i) => <td key={i} className="er-num">{v}</td>)}</tr>
-            </tbody>
-          </table>
-
-          <h3>ศูนย์ Refer / สั่งการ</h3>
-          <table>
-            <thead><tr>{['พยาบาลศูนย์ Refer', 'Refer in', 'Refer out', 'Refer back', 'พยาบาลสั่งการ', 'จำนวนสั่งการ'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-            <tbody>
-              <tr>
-                <td>{text(er.refer_nurse)}</td>
-                <td className="er-num">{num(er.refer_in)}</td>
-                <td className="er-num">{num(er.refer_out)}</td>
-                <td className="er-num">{num(er.refer_back)}</td>
-                <td>{text(er.command_nurse)}</td>
-                <td className="er-num">{num(er.command_count)}</td>
-              </tr>
-            </tbody>
-          </table>
-          <table style={{ marginTop: 6 }}>
-            <colgroup><col style={{ width: '22%' }} /><col /></colgroup>
-            <tbody><tr><th>เจ้าหน้าที่เวชกิจฉุกเฉิน</th><td>{text(er.ems_staff)}</td></tr></tbody>
-          </table>
-        </>
-      )}
-
-      <h3>ปัญหา/เหตุการณ์ที่เกิดขึ้น</h3>
+      <div className="er-head">
+        <h2>รายงานพยาบาลเวรตรวจการ โรงพยาบาลวชิระภูเก็ต จังหวัดภูเก็ต</h2>
+        <div>{dateText}&nbsp; {shift} • หน้าหลัง{!er && ' (ยังไม่มีข้อมูลจาก ER)'}</div>
+      </div>
       <table>
-        <colgroup><col style={{ width: '20%' }} /><col style={{ width: '40%' }} /><col style={{ width: '40%' }} /></colgroup>
-        <thead><tr><th>หน่วยงาน</th><th>ปัญหา/เหตุการณ์ที่เกิดขึ้น</th><th>การแก้ปัญหาที่ได้ดำเนินการแล้ว</th></tr></thead>
+        <colgroup><col style={{ width: '31%' }} /><col style={{ width: '17%' }} /><col style={{ width: '26%' }} /><col style={{ width: '26%' }} /></colgroup>
         <tbody>
-          {problems.length === 0 ? (
-            <tr><td colSpan={3} className="er-empty">-</td></tr>
-          ) : problems.map((p, i) => (
-            <tr key={i}><td>{text(p.unit)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{text(p.problem)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{text(p.action)}</td></tr>
-          ))}
+          <tr>
+            <td className="er-title">ห้องอุบัติเหตุ - ฉุกเฉิน</td>
+            <td className="er-title" rowSpan={2}>ข้อมูลห้องตรวจ</td>
+            <td className="er-title">คลินิก VC</td>
+            <td className="er-title">คลินิก ARI</td>
+          </tr>
+          <tr>
+            <td>ยอดผู้ป่วยทั้งหมด <V v={e.total} /> ราย</td>
+            <td className="er-center">แพทย์เวร + ยอดผู้ป่วย</td>
+            <td className="er-center">แพทย์เวร + ยอดผู้ป่วย</td>
+          </tr>
+          <tr><td>Admit <V v={e.admit} /> ราย</td><td>{SLOT_LABELS[0]}</td><Diag list={e.vc} i={0} /><Diag list={e.ari} i={0} /></tr>
+          <tr><td>Emergency <V v={e.emergency} /> ราย</td><td>{SLOT_LABELS[1]}</td><Diag list={e.vc} i={1} /><Diag list={e.ari} i={1} /></tr>
+          <tr><td>ใส่ ET Tube <V v={e.et_tube} /> ราย</td><td>{SLOT_LABELS[2]}</td><Diag list={e.vc} i={2} /><Diag list={e.ari} i={2} /></tr>
+          <tr><td>ออก EMS A <V v={e.ems_a} /> ครั้ง&nbsp; B <V v={e.ems_b} /> ครั้ง</td><td>พยาบาลห้องตรวจ</td><td colSpan={2}></td></tr>
+          <tr><td>ถึงแก่กรรม <V v={e.dead} /> ราย</td><td>พยาบาลห้องฉีดยา</td><td></td><td>พยาบาลห้องทำแผล :</td></tr>
+          <tr>
+            <td colSpan={2}>แพทย์เวร ER : {txt(e.er_doctors)}</td>
+            <td>พยาบาลศูนย์ Refer : {txt(e.refer_nurse)}</td>
+            <td>จำนวน refer in <V v={e.refer_in} /> out <V v={e.refer_out} /> back <V v={e.refer_back} /></td>
+          </tr>
+          <tr>
+            <td colSpan={2} rowSpan={2} style={{ verticalAlign: 'top' }}>พยาบาลเวร ER : {txt(e.er_nurses)}</td>
+            <td>พยาบาลสั่งการ : {txt(e.command_nurse)}</td>
+            <td>จำนวนสั่งการ <V v={e.command_count} /> ราย</td>
+          </tr>
+          <tr><td colSpan={2}>เจ้าหน้าที่เวชกิจฉุกเฉิน : {txt(e.ems_staff)}</td></tr>
         </tbody>
       </table>
-
-      <div className="er-sign">
-        <div>
-          <strong>พยาบาลเวรตรวจการ</strong>
-          {er?.inspector_signature ? <img src={er.inspector_signature} alt="ลายเซ็นพยาบาลเวรตรวจการ" /> : <div style={{ height: 48 }} />}
-          <div style={{ textAlign: 'center' }}>({er?.inspector_name || '..............................'})</div>
-          <div className="er-muted" style={{ textAlign: 'center' }}>{er?.inspector_position || ''}</div>
+      <table className="er-problems">
+        <colgroup><col style={{ width: '12%' }} /><col style={{ width: '36%' }} /><col style={{ width: '52%' }} /></colgroup>
+        <thead><tr><th>หน่วยงาน</th><th>ปัญหา/ เหตุการณ์ที่เกิดขึ้น</th><th>การแก้ปัญหาที่ได้ดำเนินการแล้ว</th></tr></thead>
+        <tbody>
+          {rows.map((p, i) => <tr key={i}><td>{txt(p.unit)}</td><td>{txt(p.problem)}</td><td>{txt(p.action)}</td></tr>)}
+        </tbody>
+      </table>
+      <div className="er-foot">
+        <div className="er-sign-left">
+          {e.inspector_signature
+            ? <div>ลงชื่อ <img src={e.inspector_signature} alt="ลายเซ็นพยาบาลเวรตรวจการ" /></div>
+            : <div>ลงชื่อ .............................................</div>}
+          <div>( {e.inspector_name || '.............................................'} )</div>
+          <div>พยาบาลเวรตรวจการ</div>
         </div>
-        <div><strong>ความเห็นหัวหน้าพยาบาล</strong></div>
-        <div><strong>ความเห็นผู้อำนวยการ</strong></div>
+        <div className="er-comment-right">
+          <div className="er-comment-title" style={{ textAlign: 'center' }}>ความเห็นหัวหน้าพยาบาล</div>
+          <div className="er-line" /><div className="er-line" /><div className="er-line" />
+          <div className="er-signline">ลงชื่อ............................................. หัวหน้าพยาบาล</div>
+        </div>
       </div>
+      <div className="er-comment-title">ความเห็นผู้อำนวยการ</div>
+      <div className="er-line" /><div className="er-line" /><div className="er-line" />
+      <div className="er-signline" style={{ textAlign: 'right' }}>ลงชื่อ............................................. ผู้อำนวยการโรงพยาบาล</div>
     </section>
   );
 }

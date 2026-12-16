@@ -434,7 +434,7 @@ export default function NursingInspectionReportPage() {
           </table>
         </div>
 
-        {!loading && !errorMessage && <ErShiftSection er={erData} />}
+        {!loading && !errorMessage && <ErShiftSection er={erData} dateText={formatThaiDate(selectedDate)} shift={selectedShift} />}
       </div>
     </div>
   );

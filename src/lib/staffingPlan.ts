@@ -50,6 +50,8 @@ export type PlanRow = PlanInput & {
   /** กรอบ RN/ผู้ช่วย: ใช้ค่าที่กรอก ถ้าไม่กรอกแบ่งตามสัดส่วน สามัญ 70/30 • ICU 90/10 (RN ปัดขึ้น) */
   planRn: number | null;
   planAide: number | null;
+  /** RN ที่คำนวณได้ก่อนปรับเป็นขั้นต่ำต่อหอ (null = ไม่ได้ปรับ) */
+  rnRaisedFrom: number | null;
   actual: number | null;
   actualRn: number | null;
   actualAide: number | null;
@@ -78,19 +80,25 @@ export type ActualSource = 'plan' | 'wisn' | 'staff' | null;
 /** ค่ามีจริงสำรองเมื่อแผนไม่ได้กรอก: RN จากแท็บ WISN (กรอกเอง) หรือรายชื่อเจ้าหน้าที่ • ผู้ช่วยจากรายชื่อเจ้าหน้าที่ (PN/NA/TN) */
 export type ActualFallback = {rn: number | null; rnSource: ActualSource; aide: number | null};
 
-export function computePlanRow(base: {id: number; name: string; group: string; autoWorkload: number | null; productivity: number | null; icu: boolean; fallback?: ActualFallback; rnPct?: {general: number; icu: number}}, input: PlanInput): PlanRow {
+export function computePlanRow(base: {id: number; name: string; group: string; autoWorkload: number | null; productivity: number | null; icu: boolean; fallback?: ActualFallback; rnPct?: {general: number; icu: number}; minRn?: number}, input: PlanInput): PlanRow {
   const workload = input.workload_fte ?? base.autoWorkload;
   const need = workload === null && input.minimum_fte === null ? null : Math.max(workload ?? 0, input.minimum_fte ?? 0);
   // กรอบที่เสนอ: ใช้ RN+ผู้ช่วยที่กำหนดเอง ถ้าไม่กำหนดใช้ค่าที่คำนวณ (ปัดขึ้น)
   const proposedSplit = sum(input.proposed_rn, input.proposed_aide);
-  const proposed = proposedSplit ?? (need === null ? null : up(need));
+  const proposedBase = proposedSplit ?? (need === null ? null : up(need));
   const share = base.rnPct ?? RN_SHARE, rnTarget = base.icu ? share.icu : share.general;
-  const planRn = proposedSplit !== null ? input.proposed_rn ?? 0 : proposed === null ? null : up(proposed * rnTarget / 100);
-  const planAide = proposedSplit !== null ? input.proposed_aide ?? 0 : proposed === null || planRn === null ? null : proposed - planRn;
+  const minRn = base.minRn ?? 0;
+  const calcRn = proposedSplit !== null || proposedBase === null ? null : up(proposedBase * rnTarget / 100);
+  // RN ขั้นต่ำต่อหอ (ค่ามาตรฐาน WISN): ใช้เฉพาะหอที่คำนวณภาระงานจากประเภทผู้ป่วย
+  const rnRaisedFrom = calcRn !== null && base.autoWorkload !== null && calcRn < minRn ? calcRn : null;
+  const planRn = proposedSplit !== null ? input.proposed_rn ?? 0 : calcRn === null ? null : rnRaisedFrom !== null ? minRn : calcRn;
+  const planAide = proposedSplit !== null ? input.proposed_aide ?? 0 : proposedBase === null || planRn === null ? null : Math.max(0, proposedBase - planRn);
   const fb = base.fallback;
   const actualRn = input.actual_rn ?? fb?.rn ?? null, actualAide = input.actual_aide ?? fb?.aide ?? null;
   const actual = sum(actualRn, actualAide);
   const actualSource: ActualSource = input.actual_rn !== null || input.actual_aide !== null ? 'plan' : actual === null ? null : fb?.rnSource ?? 'staff';
+  // RN ขั้นต่ำอาจทำให้กรอบรวมเพิ่ม (เช่น คำนวณได้ 5 คน → RN 6)
+  const proposed = proposedBase !== null && planRn !== null && planAide !== null ? Math.max(proposedBase, planRn + planAide) : proposedBase;
   const gap = proposed !== null && actual !== null ? proposed - actual : null;
   const gapPct = gap !== null && proposed ? Number((gap / proposed * 100).toFixed(1)) : null;
   const missing: string[] = [], issues: string[] = [];
@@ -103,7 +111,7 @@ export function computePlanRow(base: {id: number; name: string; group: string; a
   return {
     ...base, ...input, workload: workload === null ? null : Number(workload.toFixed(1)),
     uplift: proposed !== null && workload !== null ? Number((proposed - workload).toFixed(1)) : null,
-    proposed, planRn, planAide, actual, actualRn, actualAide, actualSource,
+    proposed, planRn, planAide, rnRaisedFrom, actual, actualRn, actualAide, actualSource,
     actualRnSource: input.actual_rn !== null ? 'plan' : actualRn === null ? null : fb?.rnSource ?? null, gap, gapPct, status: statusOf(gapPct), missing, issues,
     driver: need === null ? null : (input.minimum_fte ?? 0) > (workload ?? 0) ? 'minimum' : 'workload',
   };

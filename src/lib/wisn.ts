@@ -17,6 +17,8 @@ export type WisnConfig = {
   /** ตัวเผื่องานสนับสนุน/งานอื่น (%) */
   allowancePct: number;
   rnPct: { general: number; icu: number };
+  /** RN ขั้นต่ำต่อหอ (คน): RN ที่ต้องมีคำนวณได้ต่ำกว่านี้ให้ใช้ค่านี้ */
+  minRn: number;
   /** สูตร FTE เดิมของโรงพยาบาล */
   fte: { dayOff: number; leave: number; shiftHours: number; yearHours: number; minPct: number; minPctIcu: number };
 };
@@ -29,6 +31,7 @@ export const WISN_DEFAULT: WisnConfig = {
   hoursPerDay: 7,
   allowancePct: 0,
   rnPct: { general: 70, icu: 90 },
+  minRn: 6,
   fte: { dayOff: 1.4, leave: 1.2, shiftHours: 7, yearHours: 1512, minPct: 80, minPctIcu: 100 },
 };
 
@@ -50,6 +53,8 @@ export function parseWisnConfig(raw: unknown, strict = false): WisnConfig | null
     hours, workingDays: pick(r.workingDays, d.workingDays, 100, 365), hoursPerDay: pick(r.hoursPerDay, d.hoursPerDay, 1, 24),
     allowancePct: pick(r.allowancePct, d.allowancePct, 0, 100),
     rnPct: { general: pick(r.rnPct?.general, d.rnPct.general, 0, 100), icu: pick(r.rnPct?.icu, d.rnPct.icu, 0, 100) },
+    // ค่าที่บันทึกก่อนมี RN ขั้นต่ำ จะใช้ค่าเริ่มต้น 6
+    minRn: r.minRn != null ? pick(r.minRn, d.minRn, 0, 50) : d.minRn,
     // ค่าที่บันทึกก่อนมีสูตร FTE จะไม่มี fte จึงใช้ค่าเริ่มต้นเสมอ
     fte: {
       dayOff: r.fte ? pick(r.fte.dayOff, d.fte.dayOff, 1, 3) : d.fte.dayOff,
@@ -60,7 +65,7 @@ export function parseWisnConfig(raw: unknown, strict = false): WisnConfig | null
       minPctIcu: r.fte?.minPctIcu != null ? pick(r.fte.minPctIcu, d.fte.minPctIcu, 0, 100) : d.fte.minPctIcu,
     },
   };
-  if ([...cfg.hours, cfg.workingDays, cfg.hoursPerDay, cfg.allowancePct, cfg.rnPct.general, cfg.rnPct.icu, ...Object.values(cfg.fte)].some((v) => v === null)) return null;
+  if ([...cfg.hours, cfg.workingDays, cfg.hoursPerDay, cfg.allowancePct, cfg.rnPct.general, cfg.rnPct.icu, cfg.minRn, ...Object.values(cfg.fte)].some((v) => v === null)) return null;
   return cfg as WisnConfig;
 }
 

@@ -82,7 +82,9 @@ export async function GET(request: NextRequest) {
       const up = (v: number) => Math.ceil(v - 1e-9);
       // RN ที่ต้องมี = อัตรากำลังที่ต้องมี (ปัดเป็นคน) × สัดส่วน RN แล้วปัดขึ้น • ตรงกับกรอบ RN ในหน้าแผนอัตรากำลังประจำปี
       const needTotal = req ? up(req.total) : null;
-      const needRn = needTotal === null ? null : up(needTotal * (icu ? config.rnPct.icu : config.rnPct.general) / 100);
+      const calcRn = needTotal === null ? null : up(needTotal * (icu ? config.rnPct.icu : config.rnPct.general) / 100);
+      // RN ขั้นต่ำต่อหอ (ค่าเริ่มต้น 6 คน)
+      const needRn = calcRn === null ? null : Math.max(calcRn, config.minRn);
       const rnActual = manual.has(u.id) ? manual.get(u.id)! : staffRn.get(u.id) ?? null;
       const ratio = needRn && rnActual !== null ? rnActual / needRn : null;
       return {
@@ -90,8 +92,9 @@ export async function GET(request: NextRequest) {
         census: census.map((v) => Number(v.toFixed(2))),
         patients: Number(census.reduce((t, v) => t + v, 0).toFixed(1)),
         nursingHours: req ? Number(req.nursingHours.toFixed(1)) : null,
-        requiredTotal: needTotal,
+        requiredTotal: needTotal === null || needRn === null ? needTotal : Math.max(needTotal, needRn),
         requiredRn: needRn,
+        rnRaisedFrom: calcRn !== null && calcRn < config.minRn ? calcRn : null,
         rnActual, rnSource: manual.has(u.id) ? 'manual' : staffRn.has(u.id) ? 'staff' : null,
         staffRn: staffRn.get(u.id) ?? null,
         ratio: ratio === null ? null : Number(ratio.toFixed(2)),

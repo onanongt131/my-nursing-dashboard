@@ -6,14 +6,14 @@ import { HIGH_DEPENDENCY_HOURS, WISN_DEFAULT, fteLegacy, fteLevelOf, wisnLabelOf
 type Item = {
   id: number; name: string; group: string; icu: boolean; daysWithData: number;
   census: number[]; patients: number; nursingHours: number | null;
-  requiredTotal: number | null; requiredRn: number | null;
+  requiredTotal: number | null; requiredRn: number | null; rnRaisedFrom?: number | null;
   rnActual: number | null; rnSource: 'manual' | 'staff' | null; staffRn: number | null;
   ratio: number | null; gap: number | null; canEdit: boolean;
 };
 type Data = { month: string; fiscalYear: number; period: { start: string; end: string }; config: WisnConfig; configSaved: boolean; tableReady: boolean; canEditConfig: boolean; items: Item[] };
 type Mode = 'wisn' | 'fte';
 type Unit = Item & { nhppd: number | null; fte: number | null; fteRn: number | null; fteMin: number | null; minPct: number | null; need: number | null; min: number | null };
-type Col = { label: string; title?: string; value: (u: Unit) => number | null; digits?: number; total?: boolean; strong?: boolean };
+type Col = { label: string; title?: string; value: (u: Unit) => number | null; digits?: number; total?: boolean; strong?: boolean; raisedFrom?: (u: Unit) => number | null | undefined };
 
 const TYPES = ['ประเภท 1', 'ประเภท 2', 'ประเภท 3', 'ประเภท 4', 'ประเภท 5'];
 const CENSUS_TYPES = [...TYPES, 'มากกว่าประเภท 5'];
@@ -29,7 +29,7 @@ const COLS: Record<Mode, Col[]> = {
     { label: 'ผู้ป่วย/วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน (รวมประเภท 1–5 และมากกว่าประเภท 5)', value: (u) => (u.daysWithData ? u.patients : null) },
     { label: 'ชม.พยาบาล/วัน', value: (u) => u.nursingHours },
     { label: 'อัตรากำลังต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredTotal, digits: 0, total: true },
-    { label: 'RN ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredRn, digits: 0, total: true, strong: true },
+    { label: 'RN ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน • ไม่ต่ำกว่า RN ขั้นต่ำต่อหอ', value: (u) => u.requiredRn, digits: 0, total: true, strong: true, raisedFrom: (u) => u.rnRaisedFrom },
   ],
   fte: [
     { label: 'ผป./วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน', value: (u) => (u.daysWithData ? u.patients : null), digits: 2 },
@@ -175,7 +175,7 @@ function Row({ u, cols, onSave }: { u: Unit; cols: Col[]; onSave: (rn: number | 
   return (
     <tr className="text-gray-700 hover:bg-gray-50/70">
       <td className="truncate px-3 py-2"><span className="font-semibold text-gray-800">{u.name}</span>{u.icu && <span className="ml-1.5 rounded bg-sky-50 px-1 text-[10px] font-bold text-sky-700">ICU</span>}</td>
-      {cols.map((c, i) => <td key={c.label} className={`px-2.5 py-2 text-right tabular-nums ${c.strong ? 'font-semibold text-gray-900' : ''}`} title={i === 0 && u.daysWithData ? `${census} · ${u.daysWithData} วันที่มีข้อมูล` : undefined}>{fmt(c.value(u), c.digits ?? 1)}</td>)}
+      {cols.map((c, i) => <td key={c.label} className={`px-2.5 py-2 text-right tabular-nums ${c.strong ? 'font-semibold text-gray-900' : ''}`} title={i === 0 && u.daysWithData ? `${census} · ${u.daysWithData} วันที่มีข้อมูล` : undefined}>{fmt(c.value(u), c.digits ?? 1)}{c.raisedFrom?.(u) != null && <span className="ml-1 cursor-help text-[10px] font-normal text-amber-600" title={`คำนวณได้ ${c.raisedFrom(u)} คน ปรับเป็น RN ขั้นต่ำต่อหอ`}>▲ขั้นต่ำ</span>}</td>)}
       <td className="relative px-2.5 py-2 text-right tabular-nums">
         {editing ? <input type="number" min={0} max={500} step="any" value={val} autoFocus onChange={(e) => setVal(e.target.value)} aria-label={`RN ที่มีจริง ${u.name}`}
           onKeyDown={(e) => { if (e.key === 'Enter' && ok) void commit(Number(val)); if (e.key === 'Escape') setEditing(false); }}
@@ -217,7 +217,7 @@ function ConfigBox({ mode, config, saved, canEdit, editing, setEditing, onSave, 
       </div>
       {!editing ? <p className="mt-1 truncate text-gray-600" title="ชม.การพยาบาลต่อผู้ป่วยต่อวัน แยกประเภท 1–5">{mode === 'fte'
         ? `ตัวคูณ ${config.fte.dayOff} × ${config.fte.leave} ÷ ${config.fte.shiftHours} ชม. · 1 FTE = ${config.fte.yearHours} ชม./ปี · RN ขั้นต่ำ สามัญ ${config.fte.minPct}% ICU ${config.fte.minPctIcu}% · NHPPD จากประเภทผู้ป่วย ${config.hours.join(' / ')} ชม.`
-        : `ชม.การพยาบาล ประเภท 1–5: ${config.hours.join(' / ')} · มากกว่า 5: ${HIGH_DEPENDENCY_HOURS} · ${config.workingDays} วัน × ${config.hoursPerDay} ชม./ปี · ตัวเผื่อ ${config.allowancePct}% · RN สามัญ ${config.rnPct.general}% ICU ${config.rnPct.icu}%`}</p> : <div className="mt-2 space-y-2">
+        : `ชม.การพยาบาล ประเภท 1–5: ${config.hours.join(' / ')} · มากกว่า 5: ${HIGH_DEPENDENCY_HOURS} · ${config.workingDays} วัน × ${config.hoursPerDay} ชม./ปี · ตัวเผื่อ ${config.allowancePct}% · RN สามัญ ${config.rnPct.general}% ICU ${config.rnPct.icu}% · RN ขั้นต่ำ ${config.minRn} คน/หอ`}</p> : <div className="mt-2 space-y-2">
         <div className="flex flex-wrap items-center gap-3">ชม.การพยาบาล/ผู้ป่วย/วัน: {form.hours.map((h, i) => <label key={i} className="flex items-center gap-1">{TYPES[i]} {input(h, (v) => setForm({ ...form, hours: form.hours.map((x, k) => (k === i ? v : x)) as WisnConfig['hours'] }), TYPES[i])}</label>)}</div>
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1">วันทำงาน/ปี {input(form.workingDays, (v) => setForm({ ...form, workingDays: v }), 'วันทำงานต่อปี', '1')}</label>
@@ -225,6 +225,7 @@ function ConfigBox({ mode, config, saved, canEdit, editing, setEditing, onSave, 
           <label className="flex items-center gap-1">ตัวเผื่อ % {input(form.allowancePct, (v) => setForm({ ...form, allowancePct: v }), 'ตัวเผื่อ', '1')}</label>
           <label className="flex items-center gap-1">RN สามัญ % {input(form.rnPct.general, (v) => setForm({ ...form, rnPct: { ...form.rnPct, general: v } }), 'สัดส่วน RN สามัญ', '1')}</label>
           <label className="flex items-center gap-1">RN ICU % {input(form.rnPct.icu, (v) => setForm({ ...form, rnPct: { ...form.rnPct, icu: v } }), 'สัดส่วน RN ICU', '1')}</label>
+          <label className="flex items-center gap-1">RN ขั้นต่ำ/หอ {input(form.minRn, (v) => setForm({ ...form, minRn: v }), 'RN ขั้นต่ำต่อหอ', '1')}</label>
         </div>
         <div className="flex flex-wrap items-center gap-3">สูตร FTE:
           <label className="flex items-center gap-1">ตัวคูณวันหยุด {input(form.fte.dayOff, (v) => setForm({ ...form, fte: { ...form.fte, dayOff: v } }), 'ตัวคูณวันหยุด', '0.1')}</label>

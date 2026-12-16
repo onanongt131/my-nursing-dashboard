@@ -1,5 +1,5 @@
 /**
- * ซิงก์ชีต "ER หน้าหลัง" → Supabase ตาราง er_shift_reports
+ * ซิงก์แท็บ "ER_หน้าหลัง" → Supabase ตาราง er_shift_reports
  *
  * วิธีติดตั้ง (ทำครั้งเดียว)
  * 1. วางไฟล์นี้ใน Apps Script ของสเปรดชีต "รายงานเวรตรวจการ_2570" (ไฟล์ .gs ใหม่)
@@ -13,7 +13,7 @@
  * ถ้าต้องการให้ขึ้นทันทีหลังบันทึก ให้เรียก syncErRowToSupabase(date, shift)
  * ต่อท้ายฟังก์ชันที่บันทึก ER หรือบันทึกเวรตรวจการ (date = วันที่ตารางเวร yyyy-mm-dd)
  */
-var ER_SYNC_SHEET_NAME = 'ER หน้าหลัง';
+var ER_SYNC_SHEET_NAMES = ['ER_หน้าหลัง', 'ER หน้าหลัง'];
 var ER_SYNC_RECENT_DAYS = 7;
 
 function syncAllErToSupabase() { return erSync_(null); }
@@ -37,8 +37,9 @@ function erSync_(recentDays, filter) {
   if (!url || !key) throw new Error('ยังไม่ได้ตั้งค่า ER_SUPABASE_URL / ER_SUPABASE_SERVICE_KEY ใน Script properties');
   var sheetId = props.getProperty('ER_SHEET_ID');
   var ss = sheetId ? SpreadsheetApp.openById(sheetId) : SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(ER_SYNC_SHEET_NAME);
-  if (!sheet) throw new Error('ไม่พบชีต ' + ER_SYNC_SHEET_NAME);
+  var sheet = null;
+  ER_SYNC_SHEET_NAMES.forEach(function (n) { sheet = sheet || ss.getSheetByName(n); });
+  if (!sheet) throw new Error('ไม่พบแท็บ ' + ER_SYNC_SHEET_NAMES.join(' หรือ '));
   var values = sheet.getDataRange().getValues();
   if (values.length < 2) return 0;
   var header = values[0].map(function (h) { return String(h).trim(); });

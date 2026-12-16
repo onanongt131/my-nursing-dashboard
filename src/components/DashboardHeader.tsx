@@ -66,6 +66,7 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
     { name: 'command-center', label: 'Ward Command Center', path: '/dashboard/staffing/command-center' },
     { name: 'shift-schedule', label: 'ตารางเวร', path: '/dashboard/staffing/schedule' },
     { name: 'staffing-dashboard', label: 'ภาพรวมอัตรากำลัง', path: '/dashboard/staffing/overview' },
+    { name: 'staffing-plan', label: 'แผนอัตรากำลังประจำปี', path: '/dashboard/staffing/plan' },
     { name: 'inspection-report', label: 'รายงานเวรตรวจการ', path: '/dashboard/staffing/inspection-report' },
   ];
 

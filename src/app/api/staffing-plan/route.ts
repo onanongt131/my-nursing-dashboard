@@ -1,0 +1,125 @@
+import {NextRequest, NextResponse} from 'next/server';
+import {currentUser, db, fail, type AuditUser} from '@/lib/audits/chartServer';
+import {WISN_DEFAULT, parseWisnConfig, wisnRequired} from '@/lib/wisn';
+import {isIcuUnit} from '@/lib/workforceUnits';
+import {usableNp} from '@/lib/productivityReport';
+import {EMPTY_INPUT, computePlanRow, isPlanMethod, parsePlanInput, type PlanInput} from '@/lib/staffingPlan';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const FIRST_DATE = '2026-10-01'; // เริ่มเก็บสถิติรายเวร
+/** กรอกแผนอัตรากำลังได้: ผู้ดูแลระบบ หรือสิทธิ์พิเศษ wisn_edit */
+const canEditPlan = (u: AuditUser) => u.role === 'admin' || u.permissions.includes('wisn_edit');
+const yearOf = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n >= 2569 && n <= 2600 ? n : null; };
+const missingTable = (e: unknown) => /staffing_plan|wisn_|does not exist|schema cache/i.test(String((e as {message?: string})?.message || ''));
+
+async function readAll(build: (from: number, to: number) => PromiseLike<{data: any[] | null; error: unknown}>) {
+  const rows: any[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const {data, error} = await build(offset, offset + 999);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if ((data?.length ?? 0) < 1000) return rows;
+  }
+}
+
+/** แผนอัตรากำลังทุกหน่วยงานของปีงบประมาณ (ข้อมูลรวม ไม่มีรายชื่อ) */
+export async function GET(request: NextRequest) {
+  try {
+    const user = await currentUser();
+    if (!user) return fail('กรุณาเข้าสู่ระบบด้วยบัญชีที่ได้รับอนุมัติ', 401);
+    const year = yearOf(request.nextUrl.searchParams.get('year'));
+    if (!year) return fail('ปีงบประมาณไม่ถูกต้อง');
+    const ce = year - 543;
+    const fyStart = `${ce - 1}-10-01`, fyEnd = `${ce}-10-01`;
+    const start = fyStart < FIRST_DATE ? FIRST_DATE : fyStart;
+    const client = db();
+
+    const {data: depts, error: deptError} = await client.from('departments').select('id,Department,"group"').order('id');
+    if (deptError) throw deptError;
+    const units = (depts ?? []).map(d => ({id: Number(d.id), name: String(d.Department ?? `หน่วยงาน ${d.id}`).trim(), group: String(d.group ?? '').trim()}))
+      .filter(d => d.group && d.group !== 'ไม่ระบุกลุ่มงาน');
+    const ids = units.map(u => u.id);
+
+    let tableReady = true, saved: Record<string, unknown>[] = [], wisnConfig: unknown = null;
+    const [plan, settings] = await Promise.all([
+      client.from('staffing_plan_units').select('*').eq('fiscal_year', year),
+      client.from('wisn_settings').select('config').eq('fiscal_year', year).maybeSingle(),
+    ]);
+    if (plan.error) { if (!missingTable(plan.error)) throw plan.error; tableReady = false; } else saved = plan.data ?? [];
+    if (!settings.error) wisnConfig = settings.data?.config ?? null;
+    const config = wisnConfig ? parseWisnConfig(wisnConfig) ?? WISN_DEFAULT : WISN_DEFAULT;
+
+    const staffing = start < fyEnd ? await readAll((a, b) => client.from('daily_staffing')
+      .select('department_id,date,np,score_1,score_2,score_3,score_4,score_5,score_gt_5')
+      .gte('date', start).lt('date', fyEnd).in('department_id', ids).order('id').range(a, b)) : [];
+
+    // ผู้ป่วยเฉลี่ยต่อวันแต่ละประเภท: เฉลี่ยทุกเวรในวันเดียวกันก่อน แล้วเฉลี่ยทุกวันที่มีข้อมูล (เหมือนหน้า WISN)
+    const days = new Map<number, Map<string, {sum: number[]; n: number}>>();
+    for (const r of staffing) {
+      const c = [r.score_1, r.score_2, r.score_3, r.score_4, r.score_5, r.score_gt_5].map(v => Number(v) || 0);
+      if (!c.some(v => v > 0)) continue;
+      const byDay = days.get(Number(r.department_id)) ?? new Map();
+      const d = byDay.get(r.date) ?? {sum: [0, 0, 0, 0, 0, 0], n: 0};
+      c.forEach((v, i) => { d.sum[i] += v; }); d.n++;
+      byDay.set(r.date, d); days.set(Number(r.department_id), byDay);
+    }
+    // Productivity ทั้งปีงบประมาณ: เฉลี่ย NP ที่ใช้ได้ของทุกเวรในวันก่อน แล้วเฉลี่ยทุกวัน (สูตรเดียวกับรายงาน Productivity)
+    const npDays = new Map<number, Map<string, {sum: number; n: number}>>();
+    for (const r of staffing) {
+      const v = usableNp(r.np); if (v === null) continue;
+      const byDay = npDays.get(Number(r.department_id)) ?? new Map();
+      const d = byDay.get(r.date) ?? {sum: 0, n: 0}; d.sum += v; d.n++;
+      byDay.set(r.date, d); npDays.set(Number(r.department_id), byDay);
+    }
+    const np = new Map([...npDays].map(([id, byDay]) => [id, Number(([...byDay.values()].reduce((t, d) => t + d.sum / d.n, 0) / byDay.size).toFixed(2))]));
+    const byUnit = new Map(saved.map(r => [Number(r.department_id), r]));
+
+    const items = units.map(u => {
+      const byDay = [...(days.get(u.id)?.values() ?? [])];
+      const icu = isIcuUnit(u.name);
+      const census = [0, 1, 2, 3, 4, 5].map(i => byDay.length ? byDay.reduce((t, d) => t + d.sum[i] / d.n, 0) / byDay.length : 0);
+      const autoWorkload = byDay.length ? Number(wisnRequired(census, config, icu).total.toFixed(1)) : null;
+      const s = byUnit.get(u.id);
+      const num = (v: unknown) => v === null || v === undefined ? null : Number(v);
+      const input: PlanInput = s ? {
+        method: isPlanMethod(s.method) ? s.method : null,
+        workload_fte: num(s.workload_fte), minimum_fte: num(s.minimum_fte),
+        proposed_rn: num(s.proposed_rn), proposed_aide: num(s.proposed_aide),
+        actual_rn: num(s.actual_rn), actual_aide: num(s.actual_aide),
+        ot_shifts_per_day: num(s.ot_shifts_per_day), note: typeof s.note === 'string' ? s.note : null,
+      } : {...EMPTY_INPUT, method: autoWorkload !== null ? 'patient_class' : null};
+      const productivity = np.get(u.id);
+      return {...computePlanRow({...u, icu, autoWorkload, productivity: typeof productivity === 'number' && Number.isFinite(productivity) ? productivity : null}, input), icu, saved: !!s};
+    });
+
+    return NextResponse.json({year, period: {start, end: fyEnd}, tableReady, canEdit: tableReady && canEditPlan(user), items},
+      {headers: {'Cache-Control': 'private, no-store'}});
+  } catch (error) {
+    console.error('Staffing plan read failed', {code: (error as {code?: string})?.code || 'unknown'});
+    return fail('อ่านแผนอัตรากำลังไม่สำเร็จ', 500);
+  }
+}
+
+/** บันทึกแผนของหน่วยงานเดียว (ผู้ดูแลระบบ / สิทธิ์ wisn_edit) */
+export async function PUT(request: NextRequest) {
+  try {
+    const user = await currentUser();
+    if (!user) return fail('กรุณาเข้าสู่ระบบด้วยบัญชีที่ได้รับอนุมัติ', 401);
+    if (!canEditPlan(user)) return fail('ไม่มีสิทธิ์แก้แผนอัตรากำลัง', 403);
+    const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+    if (!body) return fail('ข้อมูลไม่ถูกต้อง');
+    const year = yearOf(body.fiscal_year), departmentId = Number(body.department_id);
+    if (!year || !Number.isSafeInteger(departmentId) || departmentId <= 0) return fail('ปีงบประมาณหรือหน่วยงานไม่ถูกต้อง');
+    const input = parsePlanInput(body);
+    if (!input) return fail('ตัวเลขไม่ถูกต้อง (ต้องไม่ติดลบ และกรอบ RN/ผู้ช่วยเป็นจำนวนเต็ม)');
+    const {error} = await db().from('staffing_plan_units').upsert(
+      {fiscal_year: year, department_id: departmentId, ...input, updated_by: user.id, updated_at: new Date().toISOString()},
+      {onConflict: 'fiscal_year,department_id'});
+    if (error) return fail(missingTable(error) ? 'ยังไม่ได้สร้างตาราง staffing_plan_units (รัน supabase/staffing_plan.sql)' : 'บันทึกไม่สำเร็จ', missingTable(error) ? 503 : 500);
+    return NextResponse.json({ok: true});
+  } catch {
+    return fail('บันทึกไม่สำเร็จ', 500);
+  }
+}

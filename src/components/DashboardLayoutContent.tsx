@@ -88,6 +88,8 @@ export default function DashboardLayoutContent({
     if (path.startsWith('/dashboard/nso-strategy')) return 'nso';
     if (path.startsWith('/dashboard/nursing-dashboard')) return 'dashboard';
     if (path === '/dashboard') return null;
+    // หน้ารวมระบบงานแสดงเมนูทั้งหมดในหน้าแล้ว ไม่ต้องมีเมนูซ้าย
+    if (path === '/dashboard/work') return null;
     // หน้าหน่วยงานของฉัน: ไม่ต้องแสดง Sidebar "ระบบงาน"
     // หน่วยงานของฉัน (หลัก + ที่ดูแลเพิ่ม)
     const ownIds = [profile?.department_id, ...((profile as { department_ids?: unknown[] } | null)?.department_ids ?? [])].filter(v => v != null && String(v).trim() !== '').map(String);

@@ -67,7 +67,6 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
     { name: 'shift-schedule', label: 'ตารางเวร', path: '/dashboard/staffing/schedule' },
     { name: 'staffing-dashboard', label: 'ภาพรวมอัตรากำลัง', path: '/dashboard/staffing/overview' },
     { name: 'staffing-plan', label: 'แผนอัตรากำลังประจำปี', path: '/dashboard/staffing/plan' },
-    { name: 'inspection-report', label: 'รายงานเวรตรวจการ', path: '/dashboard/staffing/inspection-report' },
   ];
 
   const kpiSubMenus = [
@@ -148,7 +147,8 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
     {id:'report', label:'รายงาน', items:[
       {label:'Executive Dashboard', href:'/dashboard/nursing-dashboard/executive'},
       {label:'Strategic Dashboard', href:'/dashboard/nursing-dashboard/strategic'},
-      {label:'KPI ตามหมวด',tab:'category'}, {label:'KPI ตามแผน',tab:'strategy'}, {label:'KPI RM',tab:'rm'}
+      {label:'KPI ตามหมวด',tab:'category'}, {label:'KPI ตามแผน',tab:'strategy'}, {label:'KPI RM',tab:'rm'},
+      {label:'รายงานเวรตรวจการ', href:'/dashboard/staffing/inspection-report'}
     ]},
   ];
   // Clicking a top-level section opens its Sidebar and navigates to its landing page.
@@ -167,7 +167,7 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
     onSidebarSelect?.(section);
     if(destination&&pathname!==destination)router.push(destination);
   };
-  const active = (id:string) => id==='dashboard' ? pathname.startsWith('/dashboard/nursing-dashboard') : id==='nso' ? pathname.startsWith('/dashboard/nso-strategy') : id==='work' ? ['/dashboard/work','/dashboard/pressure-sore-entry','/dashboard/departments','/dashboard/nursing/','/dashboard/committee','/dashboard/staffing'].some(p=>pathname.startsWith(p)) : false;
+  const active = (id:string) => id==='dashboard' ? pathname.startsWith('/dashboard/nursing-dashboard') : id==='nso' ? pathname.startsWith('/dashboard/nso-strategy') : id==='work' ? ['/dashboard/work','/dashboard/pressure-sore-entry','/dashboard/departments','/dashboard/nursing/','/dashboard/committee','/dashboard/staffing'].some(p=>pathname.startsWith(p)) && !pathname.startsWith('/dashboard/staffing/inspection-report') : false;
   const hasDepartment = departmentId != null && String(departmentId).trim() !== '';
   const myDeptHref = hasDepartment ? `/dashboard/departments/${encodeURIComponent(String(departmentId))}` : '/dashboard/departments';
   const onMyDept = !!userName && (pathname===myDeptHref || pathname.startsWith(myDeptHref+'/'));

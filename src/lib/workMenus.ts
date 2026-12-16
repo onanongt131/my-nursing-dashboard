@@ -7,7 +7,6 @@ export const workforce: WorkItem[] = [
   {label:'ตารางเวร',href:'/dashboard/staffing/schedule'},
   {label:'ภาพรวมอัตรากำลัง',href:'/dashboard/staffing/overview'},
   {label:'แผนอัตรากำลังประจำปี',href:'/dashboard/staffing/plan'},
-  {label:'รายงานเวรตรวจการ',href:'/dashboard/staffing/inspection-report'},
 ];
 
 export const committees: WorkItem[] = [

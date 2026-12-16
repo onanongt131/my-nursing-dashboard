@@ -42,12 +42,16 @@ const monthly: Item[] = [
   {label:'จำหน่ายไม่สมัครใจ (AMA)',href:'/dashboard/ama-report'},
   {label:'วันนอนผู้ป่วยใน',href:'/dashboard/inpatient-days'},
 ];
+const dailyReports: Item[] = [
+  {label:'รายงานเวรตรวจการ',href:'/dashboard/staffing/inspection-report'},
+];
 const matching = (path:string, href:string) => path===href || (!['/dashboard/nso-strategy','/dashboard/staffing'].includes(href) && path.startsWith(href+'/'));
 function sectionFor(path:string){
   if(path.startsWith('/dashboard/nso-strategy'))return 'nso';
   if(path.startsWith('/dashboard/nursing-dashboard'))return 'dash';
   if(path.startsWith('/dashboard/departments'))return 'units';
   if(path.startsWith('/dashboard/nursing/'))return 'branches';
+  if(path==='/dashboard/staffing/inspection-report'||path.startsWith('/dashboard/staffing/inspection-report/'))return 'daily';
   if(path.startsWith('/dashboard/staffing'))return 'staff';
   if(path.startsWith('/dashboard/committee'))return 'committee';
   if(path.startsWith('/dashboard/pressure-sore-entry'))return 'entry';
@@ -84,13 +88,14 @@ export default function UniversalDashboardSidebar({departmentId,departments=[],s
     {label:'บันทึกข้อมูล',items:pressureSoreEntry?[{label:'บันทึก Pressure sore (ทุกหน่วยงาน)',href:'/dashboard/pressure-sore-entry'}]:[]},
     {label:'ตัวชี้วัดตามแผน',items:kpis},
     {label:'ตัวชี้วัดรายเดือน',items:monthly},
+    {label:'รายงานประจำวัน',items:dailyReports},
   ],[units,pressureSoreEntry]);
-  const groupIndex:Record<string,number>={dash:0,nso:1,units:2,branches:3,committee:4,staff:5,entry:6,kpis:7,monthly:8};
+  const groupIndex:Record<string,number>={dash:0,nso:1,units:2,branches:3,committee:4,staff:5,entry:6,kpis:7,monthly:8,daily:9};
   const sectionGroups = useMemo(() => {
     if (selectedSection === 'dashboard') return groups.slice(0,1);
     if (selectedSection === 'nso') return groups.slice(1,2);
     if (selectedSection === 'work') return groups.slice(2,7).filter(g=>g.items.length>0);
-    if (selectedSection === 'report') return groups.slice(7,9);
+    if (selectedSection === 'report') return groups.slice(7,10);
     return groups.filter(g=>g.items.length>0);
   }, [selectedSection, groups]);
   useEffect(() => {

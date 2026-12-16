@@ -128,20 +128,20 @@ export default function StaffingPlanPage() {
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
+            <table className="w-full min-w-[1040px] text-sm">
               <colgroup>
-                <col /><col className="w-[92px]" /><col className="w-[84px]" /><col className="w-[92px]" /><col className="w-[92px]" />
-                <col className="w-[72px]" /><col className="w-[72px]" /><col className="w-[96px]" /><col className="w-[120px]" /><col className="w-[22%]" />
+                <col /><col className="w-[104px]" /><col className="w-[96px]" /><col className="w-[120px]" /><col className="w-[112px]" />
+                <col className="w-[80px]" /><col className="w-[72px]" /><col className="w-[104px]" /><col className="w-[112px]" /><col className="w-[18%]" />
                 {data.canEdit && <col className="w-[64px]" />}
               </colgroup>
               <thead className="bg-slate-100 text-xs text-slate-700">
-                <tr className="[&>th]:whitespace-nowrap [&>th]:p-2 [&>th]:align-bottom">
+                <tr className="[&>th]:whitespace-nowrap [&>th]:p-2 [&>th]:align-middle">
                   <th className="text-left">หน่วยงาน</th>
-                  <th className="text-right">ภาระงาน<div className="font-normal text-slate-500">FTE</div></th>
-                  <th className="text-right">ขั้นต่ำ<div className="font-normal text-slate-500">FTE</div></th>
-                  <th className="text-right">กรอบที่เสนอ<div className="font-normal text-slate-500">คน</div></th>
-                  <th className="text-right">มีจริง<div className="font-normal text-slate-500">คน</div></th>
-                  <th className="text-right">ขาด<div className="font-normal text-slate-500">คน</div></th>
+                  <th className="text-right">ภาระงาน (FTE)</th>
+                  <th className="text-right">ขั้นต่ำ (FTE)</th>
+                  <th className="text-right">กรอบที่เสนอ (คน)</th>
+                  <th className="text-right">มีจริง (คน)</th>
+                  <th className="text-right">ขาด (คน)</th>
                   <th className="text-right">% ขาด</th>
                   <th className="text-right" title="เฉลี่ยตั้งแต่ต้นปีงบประมาณ • ช่วงเหมาะสม 85–115%">Productivity</th>
                   <th className="text-left">สถานะ</th>
@@ -156,11 +156,11 @@ export default function StaffingPlanPage() {
                     const prodOut = r.productivity !== null && (r.productivity < 85 || r.productivity > 115);
                     return (
                       <tr key={r.id} className="[&>td]:p-2 [&>td]:align-top">
-                        <td className="font-medium">{r.name}</td>
+                        <td className="whitespace-nowrap font-medium">{r.name}</td>
                         <td className="text-right tabular-nums">{fmt(r.workload, 1)}{r.workload_fte === null && r.autoWorkload !== null && <div className="text-[10px] text-sky-700" title={`${methodLabel('patient_class')} จากข้อมูลรายเวร`}>อัตโนมัติ</div>}</td>
                         <td className="text-right tabular-nums">{fmt(r.minimum_fte, 1)}</td>
-                        <td className="text-right tabular-nums"><b>{fmt(r.proposed)}</b>{r.planRn !== null && <div className="text-[11px] text-slate-500" title={r.proposed_rn === null && r.proposed_aide === null ? `แบ่งอัตโนมัติ ${r.icu ? '90/10 (ICU)' : '70/30'}` : 'กรอกเอง'}>RN {fmt(r.planRn)} • ผช. {fmt(r.planAide)}</div>}</td>
-                        <td className="text-right tabular-nums"><b>{fmt(r.actual, Number.isInteger(r.actual ?? 0) ? 0 : 1)}</b>{(r.actual_rn !== null || r.actual_aide !== null) && <div className="text-[11px] text-slate-500">RN {fmt(r.actual_rn)} • ผช. {fmt(r.actual_aide)}</div>}</td>
+                        <td className="text-right tabular-nums"><b>{fmt(r.proposed)}</b>{r.planRn !== null && <div className="whitespace-nowrap text-[11px] text-slate-500" title={r.proposed_rn === null && r.proposed_aide === null ? `แบ่งอัตโนมัติ ${r.icu ? '90/10 (ICU)' : '70/30'}` : 'กรอกเอง'}>RN {fmt(r.planRn)} • ผช. {fmt(r.planAide)}</div>}</td>
+                        <td className="text-right tabular-nums"><b>{fmt(r.actual, Number.isInteger(r.actual ?? 0) ? 0 : 1)}</b>{(r.actual_rn !== null || r.actual_aide !== null) && <div className="whitespace-nowrap text-[11px] text-slate-500">RN {fmt(r.actual_rn)} • ผช. {fmt(r.actual_aide)}</div>}</td>
                         <td className="text-right tabular-nums font-semibold" style={{color: (r.gap ?? 0) > 0 ? STATUS[r.status].color : (r.gap ?? 0) < 0 ? STATUS.ok.color : undefined}}>{r.gap === null ? '–' : r.gap > 0 ? fmt(r.gap) : r.gap < 0 ? `เกิน ${fmt(-r.gap)}` : '0'}</td>
                         <td className="text-right tabular-nums" style={{color: (r.gap ?? 0) > 0 ? STATUS[r.status].color : undefined}}>{r.gapPct === null ? '–' : `${fmt(r.gapPct, 1)}%`}</td>
                         <td className="text-right tabular-nums" style={{color: prodOut ? STATUS.watch.color : undefined}} title={prodOut ? 'อยู่นอกช่วง 85–115%' : undefined}>{r.productivity === null ? '–' : `${fmt(r.productivity, 0)}%`}{prodOut && ' ⚠'}</td>

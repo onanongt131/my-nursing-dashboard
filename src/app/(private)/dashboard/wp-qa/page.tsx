@@ -62,11 +62,6 @@ export default function WpQaDashboard() {
     detailPanel.current?.hidePopover();
   }
 
-  function scheduleCloseDetail() {
-    window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(closeDetail, 180);
-  }
-
   function showDetail(anchor: HTMLButtonElement, title: string, scores: IndicatorScore[]) {
     window.clearTimeout(closeTimer.current);
     const panel = detailPanel.current;
@@ -96,7 +91,7 @@ export default function WpQaDashboard() {
     const open = (event: React.SyntheticEvent<HTMLButtonElement>) => showDetail(event.currentTarget, title, scores);
     return <button type="button" className={className + ' cursor-pointer focus-visible:outline focus-visible:outline-purple-500'}
       aria-label={title + ' ' + Number(value).toFixed(1) + '% ดูรายละเอียด'}
-      onMouseEnter={open} onMouseLeave={scheduleCloseDetail} onFocus={open} onBlur={scheduleCloseDetail} onClick={open}>
+      onClick={open}>
       {Number(value).toFixed(1)}
     </button>;
   }
@@ -499,9 +494,12 @@ export default function WpQaDashboard() {
 
       <div ref={detailPanel} popover="auto" role="region" aria-label="รายละเอียดตัวชี้วัด WP/QA"
         className="fixed inset-auto m-0 overflow-auto rounded-lg border border-purple-200 bg-white p-3 text-left text-xs text-slate-700 shadow-lg"
-        onMouseEnter={() => window.clearTimeout(closeTimer.current)} onMouseLeave={scheduleCloseDetail}>
+      >
         {detail && <>
-          <h3 className="mb-2 font-bold text-slate-900">{detail.title}</h3>
+          <div className="mb-2 flex items-start justify-between gap-2">
+            <h3 className="font-bold text-slate-900">{detail.title}</h3>
+            <button type="button" onClick={closeDetail} aria-label="ปิดรายละเอียด" className="-mr-1 -mt-1 rounded px-1.5 text-base leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700">✕</button>
+          </div>
           <table className="w-full">
             <thead>
               <tr className="border-b border-slate-200 text-slate-600">

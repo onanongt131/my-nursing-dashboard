@@ -13,7 +13,7 @@ export async function GET(request:NextRequest){try{
  for(const row of data||[]){if(Object.prototype.hasOwnProperty.call(counts,row.wound_level)){counts[row.wound_level]++;(row.status==='approved'?approved:pending)[row.wound_level]++;}}if(!data||data.length<1000)break;}
  const {data:item,error}=await db().from('pressure_sore_monthly_summaries').select('*').eq('department_id',dept).eq('month',month).maybeSingle();if(error)return unexpected(error);
  const patient_days=await pressurePatientDays(dept,month);
- return NextResponse.json({item,patient_days,counts,pending_counts:pending,approved_counts:approved,can_approve:canApprove(user,dept),user_id:user.id},{headers:{'Cache-Control':'no-store'}});
+ return NextResponse.json({item,patient_days,counts,pending_counts:pending,approved_counts:approved,can_approve:canApprove(user,dept),user_id:user.id,self_approve:user.role==='admin'},{headers:{'Cache-Control':'no-store'}});
 }catch(e){return unexpected(e);}}
 export async function POST(request:NextRequest){try{
  const user=await currentUser();if(!user)return fail('กรุณาเข้าสู่ระบบ',401);const body:unknown=await request.json().catch(()=>null);if(!isRecord(body))return fail('ข้อมูลไม่ถูกต้อง');

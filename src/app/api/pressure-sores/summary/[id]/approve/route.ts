@@ -8,7 +8,7 @@ export async function POST(_request:NextRequest,context:{params:Promise<{id:stri
  const {id}=await context.params;if(!validId(id))return fail('ID ไม่ถูกต้อง');
  const {data:item,error}=await db().from('pressure_sore_monthly_summaries').select('id,department_id,status,created_by,month,surveillance_patient_days').eq('id',id).maybeSingle();
  if(error)return unexpected(error);if(!item)return fail('ไม่พบรายการ',404);if(!requiresReview(item))return fail('ข้อมูลก่อนปีงบประมาณ 2570 ไม่ต้องอนุมัติ',409);
- if(!canApprove(user,item.department_id)||item.created_by===user.id)return fail('ไม่มีสิทธิ์อนุมัติ หรือเป็นรายการของตนเอง',403);
+ if(!canApprove(user,item.department_id)||(item.created_by===user.id&&user.role!=='admin'))return fail('ไม่มีสิทธิ์อนุมัติ หรือเป็นรายการของตนเอง',403);
  if(!await isPressureSoreIpd(item.department_id))return fail('Pressure sore ใช้เฉพาะ IPD',403);
  if(item.status!=='pending')return fail('อนุมัติได้เฉพาะรายการรออนุมัติ',409);
  const patientDays=await pressurePatientDays(item.department_id,item.month);

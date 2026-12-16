@@ -7,7 +7,7 @@ const unitName=(type:string)=>isSpecialUnitForm(type)?specialUnitAuditForms[type
 type Item = {id:string;department_id:number;form_type:string;audit_month:string;reference_number?:string;auditor_name?:string;created_by:string;status:string;notes?:string;answers:Record<string,{score?:number;na?:boolean;note?:string}>};
 export default function SpecialAuditApprovalPanel({departmentId,onCountsChange}:{departmentId:string|number;onCountsChange?:(counts:{pending:number;total:number})=>void}) {
  const [items,setItems]=useState<Item[]>([]),[selected,setSelected]=useState<Item|null>(null);
- const [canApprove,setCanApprove]=useState(false),[userId,setUserId]=useState('');
+ const [canApprove,setCanApprove]=useState(false),[userId,setUserId]=useState(''),[selfApprove,setSelfApprove]=useState(false);
  const [,setLoading]=useState(false),[message,setMessage]=useState('');
  const generation=useRef(0);
  const load=useCallback(async()=>{
@@ -19,7 +19,7 @@ export default function SpecialAuditApprovalPanel({departmentId,onCountsChange}:
    }));
    if(token!==generation.current)return;
    setItems(responses.flatMap(b=>b.items||[]).filter((i:Item)=>requiresReview(i)&&['lr','dialysis','er','anesthesia','hbot'].includes(i.form_type)));
-   setCanApprove(responses[0].can_approve===true);setUserId(responses[0].user_id||'');
+   setCanApprove(responses[0].can_approve===true);setUserId(responses[0].user_id||'');setSelfApprove(responses[0].self_approve===true);
   }catch(e){if(token===generation.current)setMessage(e instanceof Error?e.message:'โหลดรายการไม่สำเร็จ');}
   finally{if(token===generation.current)setLoading(false);}
  },[departmentId]);
@@ -41,7 +41,7 @@ export default function SpecialAuditApprovalPanel({departmentId,onCountsChange}:
       onClose={()=>setSelected(null)}
       batchGroup={{type:`audit_${selected.form_type}`,audit_month:selected.audit_month,items:[{...selected,source_table:'nso_special_audits'}],auditor_name:selected.auditor_name}}
       departmentName={unitName(selected.form_type)}
-      canApprove={canApprove&&selected.created_by!==userId}
+      canApprove={canApprove&&(selected.created_by!==userId||selfApprove)}
       onApprove={()=>{setSelected(null);void load();}}
     />
   </td></tr>}

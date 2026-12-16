@@ -55,7 +55,7 @@ export default function NsoOverviewPage() {
   const dictStats = useMemo(() => {
     if (!dict) return null;
     const plan = dict.filter((k) => !blank(k.strategic_id));
-    const complete = (k: any) => ['definition', 'numerator_def', 'unit', 'data_source', 'owner', 'target_value', 'frequency'].every((f) => !blank(k[f])) && ['>=', '>', '<=', '<', '≥', '≤'].includes(String(k.operator ?? '').trim());
+    const complete = (k: any) => ['definition', 'numerator_def', 'unit', 'data_source', 'owner', 'target_value', 'frequency'].every((f) => !blank(k[f])) && ['>=', '>', '=', '<=', '<', '≥', '≤'].includes(String(k.operator ?? '').trim());
     return { total: dict.length, complete: dict.filter(complete).length, planTotal: plan.length, planComplete: plan.filter(complete).length };
   }, [dict]);
   const projStats = useMemo(() => ({

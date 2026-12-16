@@ -130,7 +130,7 @@ export default function StaffingPlanPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1040px] text-sm">
               <colgroup>
-                <col /><col className="w-[104px]" /><col className="w-[96px]" /><col className="w-[120px]" /><col className="w-[112px]" />
+                <col /><col className="w-[104px]" /><col className="w-[96px]" /><col className="w-[124px]" /><col className="w-[124px]" />
                 <col className="w-[80px]" /><col className="w-[72px]" /><col className="w-[104px]" /><col className="w-[112px]" /><col className="w-[18%]" />
                 {data.canEdit && <col className="w-[64px]" />}
               </colgroup>

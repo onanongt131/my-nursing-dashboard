@@ -52,16 +52,16 @@ function workTabs(units: TabUnit[], pressureSoreEntry: boolean): Tab[] {
   if (pressureSoreEntry) tabs.push({ label: 'บันทึกข้อมูล', children: [{ label: 'บันทึก Pressure sore (ทุกหน่วยงาน)', href: '/dashboard/pressure-sore-entry' }] });
   return tabs;
 }
-export const isWorkPath = (path: string) => path === '/dashboard/work' || under(path, '/dashboard/departments') || path.startsWith('/dashboard/nursing/') || under(path, '/dashboard/pressure-sore-entry');
+export const isWorkPath = (path: string) =>
+  path === '/dashboard/work' || under(path, '/dashboard/departments') || path.startsWith('/dashboard/nursing/') ||
+  under(path, '/dashboard/pressure-sore-entry') || under(path, '/dashboard/committee') ||
+  (under(path, '/dashboard/staffing') && !under(path, '/dashboard/staffing/inspection-report'));
 
 /** ชุดแท็บของหน้าปัจจุบัน หรือ null ถ้าหน้านี้ไม่มีแท็บ (เช่น หน่วยงานภายใน, 16 กลุ่มงาน) */
 export function sectionTabsFor(path: string, units: TabUnit[] = [], pressureSoreEntry = false): { title: string; items: Tab[] } | null {
   if (isWorkPath(path)) return { title: 'ระบบงาน', items: workTabs(units, pressureSoreEntry) };
   if (under(path, '/dashboard/nso-strategy')) return { title: 'บริหารยุทธศาสตร์ NSO', items: NSO };
   if (under(path, '/dashboard/nursing-dashboard')) return { title: 'Nursing Dashboard', items: DASH };
-  if (under(path, '/dashboard/staffing/inspection-report')) return null;
-  if (under(path, '/dashboard/staffing')) return { title: 'อัตรากำลัง', items: workforce };
-  if (under(path, '/dashboard/committee')) return { title: 'คณะกรรมการ', items: committees };
   if (KPIS.some(i => under(path, i.href))) return { title: 'ตัวชี้วัดตามแผน', items: KPIS };
   if (MONTHLY.some(i => under(path, i.href)) || under(path, '/dashboard/readmit-ama')) return { title: 'ตัวชี้วัดรายเดือน', items: MONTHLY };
   return null;

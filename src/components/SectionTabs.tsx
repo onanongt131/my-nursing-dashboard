@@ -44,7 +44,6 @@ export type TabUnit = { id: string; name: string; group: string };
 /** แถบเมนู "ระบบงาน": แต่ละกลุ่มเป็นปุ่มเลื่อนลงแสดงเมนูย่อย */
 function workTabs(units: TabUnit[], pressureSoreEntry: boolean): Tab[] {
   const tabs: Tab[] = [
-    { label: 'ภาพรวม', href: '/dashboard/work' },
     { label: 'หน่วยงานภายใน', children: units.map(u => ({ label: u.name, group: u.group, href: `/dashboard/departments/${encodeURIComponent(u.id)}` })) },
     { label: '16 กลุ่มงาน', children: nursingBranches.map((b, i) => ({ label: `${i + 1}. ${b.label}`, href: b.href })) },
     { label: 'คณะกรรมการ', children: committees },

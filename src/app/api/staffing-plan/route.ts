@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
       const fallback: ActualFallback = wisnRn.has(u.id)
         ? {rn: wisnRn.get(u.id)!, rnSource: 'wisn', aide: staffAide.get(u.id) ?? null}
         : staffRn.has(u.id) || staffAide.has(u.id) ? {rn: staffRn.get(u.id) ?? null, rnSource: 'staff', aide: staffAide.get(u.id) ?? null} : {rn: null, rnSource: null, aide: null};
-      return {...computePlanRow({...u, icu, autoWorkload, productivity: typeof productivity === 'number' && Number.isFinite(productivity) ? productivity : null, fallback}, input), icu, saved: !!s};
+      return {...computePlanRow({...u, icu, autoWorkload, productivity: typeof productivity === 'number' && Number.isFinite(productivity) ? productivity : null, fallback, rnPct: config.rnPct}, input), icu, saved: !!s};
     });
 
     return NextResponse.json({year, period: {start, end: fyEnd}, tableReady, canEdit: tableReady && canEditPlan(user), items},

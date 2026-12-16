@@ -78,13 +78,13 @@ export type ActualSource = 'plan' | 'wisn' | 'staff' | null;
 /** ค่ามีจริงสำรองเมื่อแผนไม่ได้กรอก: RN จากแท็บ WISN (กรอกเอง) หรือรายชื่อเจ้าหน้าที่ • ผู้ช่วยจากรายชื่อเจ้าหน้าที่ (PN/NA/TN) */
 export type ActualFallback = {rn: number | null; rnSource: ActualSource; aide: number | null};
 
-export function computePlanRow(base: {id: number; name: string; group: string; autoWorkload: number | null; productivity: number | null; icu: boolean; fallback?: ActualFallback}, input: PlanInput): PlanRow {
+export function computePlanRow(base: {id: number; name: string; group: string; autoWorkload: number | null; productivity: number | null; icu: boolean; fallback?: ActualFallback; rnPct?: {general: number; icu: number}}, input: PlanInput): PlanRow {
   const workload = input.workload_fte ?? base.autoWorkload;
   const need = workload === null && input.minimum_fte === null ? null : Math.max(workload ?? 0, input.minimum_fte ?? 0);
   // กรอบที่เสนอ: ใช้ RN+ผู้ช่วยที่กำหนดเอง ถ้าไม่กำหนดใช้ค่าที่คำนวณ (ปัดขึ้น)
   const proposedSplit = sum(input.proposed_rn, input.proposed_aide);
   const proposed = proposedSplit ?? (need === null ? null : up(need));
-  const rnTarget = base.icu ? RN_SHARE.icu : RN_SHARE.general;
+  const share = base.rnPct ?? RN_SHARE, rnTarget = base.icu ? share.icu : share.general;
   const planRn = proposedSplit !== null ? input.proposed_rn ?? 0 : proposed === null ? null : up(proposed * rnTarget / 100);
   const planAide = proposedSplit !== null ? input.proposed_aide ?? 0 : proposed === null || planRn === null ? null : proposed - planRn;
   const fb = base.fallback;

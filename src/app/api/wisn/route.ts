@@ -80,7 +80,9 @@ export async function GET(request: NextRequest) {
       const req = byDay.length ? wisnRequired(census, config, icu) : null;
       // อัตรากำลังปัดเศษขึ้นเป็นจำนวนคน (กันค่าทศนิยมคลาดเคลื่อน เช่น 20.0000001)
       const up = (v: number) => Math.ceil(v - 1e-9);
-      const needTotal = req ? up(req.total) : null, needRn = req ? up(req.rn) : null;
+      // RN ที่ต้องมี = อัตรากำลังที่ต้องมี (ปัดเป็นคน) × สัดส่วน RN แล้วปัดขึ้น • ตรงกับกรอบ RN ในหน้าแผนอัตรากำลังประจำปี
+      const needTotal = req ? up(req.total) : null;
+      const needRn = needTotal === null ? null : up(needTotal * (icu ? config.rnPct.icu : config.rnPct.general) / 100);
       const rnActual = manual.has(u.id) ? manual.get(u.id)! : staffRn.get(u.id) ?? null;
       const ratio = needRn && rnActual !== null ? rnActual / needRn : null;
       return {

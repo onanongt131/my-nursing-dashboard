@@ -35,6 +35,13 @@ const MONTHLY: WorkItem[] = [
   { label: 'วันนอนผู้ป่วยใน', href: '/dashboard/inpatient-days' },
 ];
 
+/** แถบเมนู "รายงาน": แต่ละกลุ่มเป็นปุ่มเลื่อนลง */
+const REPORT_TABS: { label: string; children: WorkItem[] }[] = [
+  { label: 'ตัวชี้วัดตามแผน', children: KPIS },
+  { label: 'ตัวชี้วัดรายเดือน', children: MONTHLY },
+  { label: 'รายงานประจำวัน', children: [{ label: 'รายงานเวรตรวจการ', href: '/dashboard/staffing/inspection-report' }] },
+];
+
 const under = (path: string, p: string) => path === p || path.startsWith(p + '/');
 
 type MenuItem = WorkItem & { group?: string };
@@ -62,8 +69,9 @@ export function sectionTabsFor(path: string, units: TabUnit[] = [], pressureSore
   if (isWorkPath(path)) return { title: 'ระบบงาน', items: workTabs(units, pressureSoreEntry) };
   if (under(path, '/dashboard/nso-strategy')) return { title: 'บริหารยุทธศาสตร์ NSO', items: NSO };
   if (under(path, '/dashboard/nursing-dashboard')) return { title: 'Nursing Dashboard', items: DASH };
-  if (KPIS.some(i => under(path, i.href))) return { title: 'ตัวชี้วัดตามแผน', items: KPIS };
-  if (MONTHLY.some(i => under(path, i.href)) || under(path, '/dashboard/readmit-ama')) return { title: 'ตัวชี้วัดรายเดือน', items: MONTHLY };
+  if (KPIS.some(i => under(path, i.href)) || MONTHLY.some(i => under(path, i.href)) || under(path, '/dashboard/readmit-ama') || under(path, '/dashboard/staffing/inspection-report')) {
+    return { title: 'รายงาน', items: REPORT_TABS };
+  }
   return null;
 }
 

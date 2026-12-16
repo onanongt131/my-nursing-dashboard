@@ -72,7 +72,7 @@ export default function ErShiftSection({ er, dateText, shift }: { er: ErShiftRep
     <section className="er-section">
       <div className="er-head">
         <h2>รายงานพยาบาลเวรตรวจการ โรงพยาบาลวชิระภูเก็ต จังหวัดภูเก็ต</h2>
-        <div>{dateText}&nbsp; {shift} • หน้าหลัง{!er && ' (ยังไม่มีข้อมูลจาก ER)'}</div>
+        <div>{dateText}&nbsp; {shift} • หน้าหลัง{(!er || (er.total == null && er.er_status == null)) && ' (ยังไม่มีข้อมูลจาก ER)'}</div>
       </div>
       <table>
         <colgroup><col style={{ width: '31%' }} /><col style={{ width: '17%' }} /><col style={{ width: '26%' }} /><col style={{ width: '26%' }} /></colgroup>

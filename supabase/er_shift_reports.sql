@@ -32,9 +32,18 @@ create table if not exists public.er_shift_reports (
   er_status text,
   er_data jsonb,
   inspection_data jsonb,
+  -- ปัญหา/เหตุการณ์ • ลงชื่อ ที่บันทึกจากแดชบอร์ด (สคริปต์ซิงก์ไม่เขียนทับ)
+  inspection_entry jsonb,
   synced_at timestamptz not null default now(),
   unique (report_date, shift)
 );
 
 -- Only the server (service role) reads/writes; no public policies.
 alter table public.er_shift_reports enable row level security;
+
+-- รันซ้ำได้: เพิ่มคอลัมน์ให้ตารางที่สร้างไว้ก่อนแล้ว
+alter table public.er_shift_reports add column if not exists inspection_entry jsonb;
+notify pgrst, 'reload schema';
+
+-- ผู้บันทึกปัญหา/เหตุการณ์ • ลงชื่อ ได้ = ผู้ดูแลระบบ, หัวหน้าพยาบาล และผู้มีสิทธิ์พิเศษ 'inspection_report'
+-- กำหนดที่หน้า "อนุมัติสมาชิกใหม่" > ค้นหาสมาชิก > ติ๊ก "บันทึกรายงานเวรตรวจการ"

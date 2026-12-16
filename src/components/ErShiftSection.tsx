@@ -22,9 +22,8 @@ export const erSectionCss = `
 .er-section .er-center{text-align:center}
 .er-section .er-v{display:inline-block;min-width:22px;text-align:center;font-weight:bold}
 .er-section .er-diag{position:relative;padding:0;background:linear-gradient(to top right,transparent calc(50% - .6px),#000 calc(50% - .6px),#000 calc(50% + .6px),transparent calc(50% + .6px))}
-.er-section .er-diag span{position:absolute;font-size:11px;line-height:1.1}
-.er-section .er-diag .tl{left:6px;top:3px}
-.er-section .er-diag .br{right:6px;bottom:3px;font-weight:bold}
+.er-section .er-edit{outline:none}
+@media screen{.er-section .er-edit{background:#fffbeb;cursor:text}.er-section .er-edit:focus{background:#fef3c7;box-shadow:inset 0 0 0 2px #f59e0b}}
 .er-section .er-problems{border-top:0}
 .er-section .er-problems th{text-align:center;font-weight:bold}
 .er-section .er-problems td{height:26px;vertical-align:top;white-space:pre-wrap}
@@ -56,15 +55,17 @@ function slot(list: unknown, i: number): { doctor: string; count: string } {
   if (m) return { doctor: m[1].trim(), count: m[2] };
   return /^\d+$/.test(t) ? { doctor: '', count: t } : { doctor: t, count: '' };
 }
-const Diag = ({ list, i }: { list: unknown; i: number }) => {
-  const s = slot(list, i);
-  return <td className="er-diag"><span className="tl">{s.doctor}</span><span className="br">{s.count}</span></td>;
+// เวรดึก: คลินิกปิด ขีดทแยง • เวรเช้า/บ่าย: ช่องว่างพิมพ์เพิ่มได้ก่อนสั่งพิมพ์ (ไม่บันทึกกลับ)
+const ClinicCell = ({ list, i, night }: { list: unknown; i: number; night: boolean }) => {
+  if (night) return <td className="er-diag" />;
+  const s = slot(list, i), text = [s.doctor, s.count].filter(Boolean).join(' ');
+  return <td className="er-edit" contentEditable suppressContentEditableWarning title="พิมพ์แพทย์เวร + ยอดผู้ป่วย">{text}</td>;
 };
 
 type Problem = { unit?: string; problem?: string; action?: string };
 
 export default function ErShiftSection({ er, dateText, shift }: { er: ErShiftReport | null; dateText: string; shift: string }) {
-  const e = er || {};
+  const e = er || {}, night = shift === 'เวรดึก';
   const problems: Problem[] = Array.isArray(e.problems) ? (e.problems as Problem[]).filter((p) => p && (p.unit || p.problem || p.action)) : [];
   const rows = [...problems, ...Array.from({ length: Math.max(0, 20 - problems.length) }, () => ({} as Problem))];
   return (
@@ -87,9 +88,9 @@ export default function ErShiftSection({ er, dateText, shift }: { er: ErShiftRep
             <td className="er-center">แพทย์เวร + ยอดผู้ป่วย</td>
             <td className="er-center">แพทย์เวร + ยอดผู้ป่วย</td>
           </tr>
-          <tr><td>Admit <V v={e.admit} /> ราย</td><td>{SLOT_LABELS[0]}</td><Diag list={e.vc} i={0} /><Diag list={e.ari} i={0} /></tr>
-          <tr><td>Emergency <V v={e.emergency} /> ราย</td><td>{SLOT_LABELS[1]}</td><Diag list={e.vc} i={1} /><Diag list={e.ari} i={1} /></tr>
-          <tr><td>ใส่ ET Tube <V v={e.et_tube} /> ราย</td><td>{SLOT_LABELS[2]}</td><Diag list={e.vc} i={2} /><Diag list={e.ari} i={2} /></tr>
+          <tr><td>Admit <V v={e.admit} /> ราย</td><td>{SLOT_LABELS[0]}</td><ClinicCell list={e.vc} i={0} night={night} /><ClinicCell list={e.ari} i={0} night={night} /></tr>
+          <tr><td>Emergency <V v={e.emergency} /> ราย</td><td>{SLOT_LABELS[1]}</td><ClinicCell list={e.vc} i={1} night={night} /><ClinicCell list={e.ari} i={1} night={night} /></tr>
+          <tr><td>ใส่ ET Tube <V v={e.et_tube} /> ราย</td><td>{SLOT_LABELS[2]}</td><ClinicCell list={e.vc} i={2} night={night} /><ClinicCell list={e.ari} i={2} night={night} /></tr>
           <tr><td>ออก EMS A <V v={e.ems_a} /> ครั้ง&nbsp; B <V v={e.ems_b} /> ครั้ง</td><td>พยาบาลห้องตรวจ</td><td colSpan={2}></td></tr>
           <tr><td>ถึงแก่กรรม <V v={e.dead} /> ราย</td><td>พยาบาลห้องฉีดยา</td><td></td><td>พยาบาลห้องทำแผล :</td></tr>
           <tr>

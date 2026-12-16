@@ -6,7 +6,6 @@ export const workforce: WorkItem[] = [
   {label:'Ward Command Center',href:'/dashboard/staffing/command-center'},
   {label:'ตารางเวร',href:'/dashboard/staffing/schedule'},
   {label:'ภาพรวมอัตรากำลัง',href:'/dashboard/staffing/overview'},
-  {label:'รายงานเวรตรวจการ',href:'/dashboard/staffing/inspection-report'},
 ];
 
 export const committees: WorkItem[] = [

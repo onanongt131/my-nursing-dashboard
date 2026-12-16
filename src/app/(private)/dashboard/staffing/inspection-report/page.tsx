@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, Printer } from 'lucide-react';
 import {INSPECTION_WARDS} from '@/lib/inspectionWards';
+import InspectionEntryDialog from '@/components/InspectionEntryDialog';
+import ErShiftSection, {erSectionCss, type ErShiftReport} from '@/components/ErShiftSection';
 
 
 const reportHeaderCss = `
@@ -30,6 +32,10 @@ export default function NursingInspectionReportPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [reportData, setReportData] = useState<any[]>([]);
+  const [erData, setErData] = useState<ErShiftReport | null>(null);
+  const [canRecordInspection, setCanRecordInspection] = useState(false);
+  const [entryOpen, setEntryOpen] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [summaryData, setSummaryData] = useState({
     totalPatients: 0,
     admit: 0,
@@ -60,10 +66,13 @@ export default function NursingInspectionReportPage() {
         setLoading(true);
         setErrorMessage('');
         setReportData([]);
+        setErData(null);
         const response = await fetch(`/api/staffing/inspection-report-view?${new URLSearchParams({date:selectedDate,shift:selectedShift})}`, {cache:'no-store',signal:controller.signal});
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'โหลดรายงานไม่สำเร็จ');
         if (controller.signal.aborted) return;
+        setErData(result.er || null);
+        setCanRecordInspection(result.canRecordInspection === true);
         const deptData = result.departments;
         const records = result.records || [];
         const normalizeWard = (name:string) => name.replace(/\s/g,'').replace('หลวงพอ','หลวงพ่อ');
@@ -178,28 +187,54 @@ export default function NursingInspectionReportPage() {
 
     fetchReportData();
     return () => controller.abort();
-  }, [selectedDate, selectedShift]);
+  }, [selectedDate, selectedShift, reloadKey]);
 
   const handlePrint = () => {
     const report = document.querySelector('.report-page-container');
     if (!report) return;
+    // หน้าหน้า = ตารางหอผู้ป่วย, หน้าหลัง = ER แยกเป็นคนละแผ่น
+    const front = report.cloneNode(true) as HTMLElement;
+    front.querySelector('.er-section')?.remove();
+    const back = report.querySelector('.er-section')?.outerHTML || '';
     const popup = window.open('', '_blank', 'width=1100,height=800');
     if (!popup) {setErrorMessage('กรุณาอนุญาตหน้าต่างป๊อปอัปสำหรับพิมพ์รายงาน');return;}
     popup.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8"><title>รายงานเวรตรวจการ</title><style>
       @page{size:A4 portrait;margin:8mm 6mm}
       *{box-sizing:border-box}body{margin:0;color:#000;font:11px Tahoma,sans-serif}
-      .report-page-container{width:100%;margin:0;padding:0}h2{text-align:center;font-size:15px;margin:0 0 5px}
-      .report-page-container>div:first-child{text-align:center;margin-bottom:8px}
-      .report-page-container>div:first-child>div{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 12px}
-      table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px}
-      th,td{border:1px solid #000;padding:4px 2px;overflow-wrap:break-word;vertical-align:top;text-align:center}
+      @media screen{body{width:198mm;margin:0 auto}}
+      .sheet{width:198mm;overflow:hidden}.sheet-front{break-after:page;page-break-after:always}
+      .sheet-front .report-page-container{width:100%;margin:0;padding:0}.sheet-front h2{text-align:center;font-size:15px;margin:0 0 5px}
+      .sheet-front .report-page-container>div:first-child{text-align:center;margin-bottom:8px}
+      .sheet-front .report-page-container>div:first-child>div{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 12px}
+      .sheet-front table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px}
+      .sheet-front th,.sheet-front td{border:1px solid #000;padding:4px 2px;overflow-wrap:break-word;vertical-align:middle;text-align:center}
       ${reportHeaderCss}
-      tbody td:nth-child(2),tbody td:last-child{text-align:left}thead{display:table-header-group}
-      tfoot{display:table-row-group}tr{break-inside:avoid}th{background:#eee}strong{font-weight:bold}
-    </style></head><body>${report.outerHTML}</body></html>`);
+      ${erSectionCss}
+      .er-section{margin-top:0!important;break-before:auto!important;page-break-before:auto!important}
+      .sheet-front tbody td:nth-child(2),.sheet-front tbody td:last-child{text-align:left}.sheet-front thead{display:table-header-group}
+      .sheet-front tfoot{display:table-row-group}tr{break-inside:avoid}.sheet-front th{background:#eee}strong{font-weight:bold}
+    </style></head><body><div class="sheet sheet-front">${front.outerHTML}</div>${back ? `<div class="sheet sheet-back">${back}</div>` : ''}
+    <script>
+      // พอดีหน้า A4: ล้น → ตัดแถวว่างท้ายตาราง (หน้าหลัง) แล้วลดขนาดตัวอักษร • ขาด → ยืดความสูงแถวให้เต็มหน้า
+      (function(){
+        var probe=document.createElement('div');probe.style.height='276mm';document.body.appendChild(probe);
+        var H=probe.getBoundingClientRect().height;probe.remove();
+        function fit(sheet,selector,trimEmpty){
+          if(!sheet)return;
+          var rows=function(){return [].slice.call(sheet.querySelectorAll(selector));};
+          var h=function(){return sheet.getBoundingClientRect().height;};
+          while(trimEmpty&&h()>H){var last=rows().pop();if(!last||last.textContent.trim()||rows().length<=3)break;last.remove();}
+          for(var fs=10;h()>H&&fs>6;fs-=0.5){sheet.querySelectorAll('table').forEach(function(t){t.style.fontSize=fs+'px';});
+            sheet.querySelectorAll('td,th').forEach(function(c){c.style.paddingTop=c.style.paddingBottom='1px';});}
+          var list=rows(),gap=H-h();
+          if(gap>0&&list.length){var add=gap/list.length;list.forEach(function(r){r.style.height=(r.getBoundingClientRect().height+add)+'px';});}
+        }
+        fit(document.querySelector('.sheet-front'),'.inspection-table tbody tr',false);
+        fit(document.querySelector('.sheet-back'),'.er-problems tbody tr',true);
+        setTimeout(function(){window.focus();window.print();},300);
+      })();
+    <\/script></body></html>`);
     popup.document.close();
-    popup.focus();
-    popup.print();
   };
 
   const formatThaiDate = (dateString: string) => {
@@ -253,6 +288,17 @@ export default function NursingInspectionReportPage() {
             ))}
           </div>
 
+          {canRecordInspection && (
+            <button
+              type="button"
+              onClick={() => setEntryOpen(true)}
+              disabled={loading}
+              className="rounded-xl border border-emerald-700 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
+            >
+              ปัญหา/เหตุการณ์ • ลงชื่อ
+            </button>
+          )}
+
           <button 
             onClick={handlePrint}
             disabled={loading || !!errorMessage || reportData.length === 0}
@@ -264,7 +310,7 @@ export default function NursingInspectionReportPage() {
         </div>
       </div>
 
-      <style>{reportHeaderCss}</style>
+      <style>{reportHeaderCss + erSectionCss}</style>
       <style jsx global>{`
         @import url('https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,300;0,400;0,600;0,700;1,300;1,400&display=swap');
 
@@ -321,6 +367,16 @@ export default function NursingInspectionReportPage() {
         }
       `}</style>
 
+      {entryOpen && (
+        <InspectionEntryDialog
+          date={selectedDate}
+          shift={selectedShift}
+          dateText={formatThaiDate(selectedDate)}
+          initial={erData ? {problems: erData.problems, name: erData.inspector_name, position: erData.inspector_position, signature: erData.inspector_signature} : null}
+          onClose={() => setEntryOpen(false)}
+          onSaved={() => { setEntryOpen(false); setReloadKey(k => k + 1); }}
+        />
+      )}
       {errorMessage && <div role="alert" className="w-full mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800 print:hidden">{errorMessage}</div>}
       {/* กรอบรายงาน */}
       <div className="report-page-container bg-white w-full p-4 rounded-xl border border-gray-300 shadow-md">
@@ -429,6 +485,7 @@ export default function NursingInspectionReportPage() {
           </table>
         </div>
 
+        {!loading && !errorMessage && <ErShiftSection key={`${selectedDate}|${selectedShift}`} er={erData} dateText={formatThaiDate(selectedDate)} shift={selectedShift} />}
       </div>
     </div>
   );

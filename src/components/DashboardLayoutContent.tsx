@@ -89,6 +89,7 @@ export default function DashboardLayoutContent({
     // หน่วยงานของฉัน (หลัก + ที่ดูแลเพิ่ม)
     const ownIds = [profile?.department_id, ...((profile as { department_ids?: unknown[] } | null)?.department_ids ?? [])].filter(v => v != null && String(v).trim() !== '').map(String);
     if (ownIds.some(id => { const own = `/dashboard/departments/${encodeURIComponent(id)}`; return path === own || path.startsWith(own + '/'); })) return null;
+    if (path === '/dashboard/staffing/inspection-report' || path.startsWith('/dashboard/staffing/inspection-report/')) return 'report';
     if (['/dashboard/category','/dashboard/strategy','/dashboard/rm','/dashboard/productivity','/dashboard/wp-qa','/dashboard/iv-care','/dashboard/audit-chart','/dashboard/fall-report','/dashboard/pressure-sore-report','/dashboard/readmit-report','/dashboard/ama-report','/dashboard/readmit-ama','/dashboard/inpatient-days'].some(p => path === p || path.startsWith(p+'/'))) return 'report';
     return 'work';
   };

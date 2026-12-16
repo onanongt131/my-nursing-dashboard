@@ -19,7 +19,7 @@ export const isPlanMethod = (k: unknown): k is PlanMethod => PLAN_METHODS.some(m
 export const STATUS = {
   ok: {label: 'เพียงพอ', color: '#15803d'},
   watch: {label: 'ต้องติดตาม', color: '#b45309'},
-  short: {label: 'ขาดมาก/เกินเกณฑ์', color: '#b91c1c'},
+  short: {label: 'ขาดมาก', color: '#b91c1c'},
   none: {label: 'ข้อมูลไม่ครบ', color: '#64748b'},
 } as const;
 export type PlanStatus = keyof typeof STATUS;
@@ -51,6 +51,9 @@ export type PlanRow = PlanInput & {
   gap: number | null;
   gapPct: number | null;
   status: PlanStatus;
+  /** ข้อมูลที่ยังไม่กรอก (สถานะ = ข้อมูลไม่ครบ) */
+  missing: string[];
+  /** ผิดหลักเกณฑ์ */
   issues: string[];
   /** ภาระงาน หรือ ขั้นต่ำ เป็นตัวกำหนดคำตอบ */
   driver: 'workload' | 'minimum' | null;
@@ -68,20 +71,18 @@ export function computePlanRow(base: {id: number; name: string; group: string; a
   const actual = sum(input.actual_rn, input.actual_aide);
   const gap = proposed !== null && actual !== null ? proposed - actual : null;
   const gapPct = gap !== null && proposed ? Number((gap / proposed * 100).toFixed(1)) : null;
-  const issues: string[] = [];
-  if (!input.method) issues.push('ยังไม่ระบุวิธีคำนวณ');
-  if (workload === null) issues.push('ไม่มีภาระงาน (FTE)');
-  if (actual === null) issues.push('ยังไม่กรอกจำนวนที่มีจริง');
+  const missing: string[] = [], issues: string[] = [];
+  if (workload === null && input.minimum_fte === null && proposedSplit === null) missing.push('ภาระงาน/กรอบ');
+  if (actual === null) missing.push('จำนวนที่มีจริง');
   if (need !== null && proposed !== null && proposed < up(need)) issues.push(`กรอบที่เสนอต่ำกว่าที่คำนวณได้ (${up(need)})`);
   if (input.minimum_fte !== null && proposed !== null && proposed < input.minimum_fte) issues.push('กรอบที่เสนอต่ำกว่าขั้นต่ำ');
   const rnShare = input.proposed_rn !== null && proposed ? input.proposed_rn / proposed * 100 : null;
   const rnTarget = base.icu ? 90 : 70;
   if (rnShare !== null && rnShare < rnTarget) issues.push(`สัดส่วน RN ในกรอบ ${rnShare.toFixed(0)}% ต่ำกว่า ${rnTarget}%`);
-  if (base.productivity !== null && (base.productivity < 85 || base.productivity > 115)) issues.push(`Productivity ${base.productivity.toFixed(0)}% อยู่นอกช่วง 85–115%`);
   return {
     ...base, ...input, workload: workload === null ? null : Number(workload.toFixed(1)),
     uplift: proposed !== null && workload !== null ? Number((proposed - workload).toFixed(1)) : null,
-    proposed, actual, gap, gapPct, status: statusOf(gapPct), issues,
+    proposed, actual, gap, gapPct, status: statusOf(gapPct), missing, issues,
     driver: need === null ? null : (input.minimum_fte ?? 0) > (workload ?? 0) ? 'minimum' : 'workload',
   };
 }

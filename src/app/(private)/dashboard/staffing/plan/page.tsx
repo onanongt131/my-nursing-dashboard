@@ -129,38 +129,54 @@ export default function StaffingPlanPage() {
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-sm">
+            <table className="w-full min-w-[900px] text-sm">
+              <colgroup>
+                <col /><col className="w-[92px]" /><col className="w-[84px]" /><col className="w-[92px]" /><col className="w-[92px]" />
+                <col className="w-[72px]" /><col className="w-[72px]" /><col className="w-[96px]" /><col className="w-[120px]" /><col className="w-[22%]" />
+                {data.canEdit && <col className="w-[64px]" />}
+              </colgroup>
               <thead className="bg-slate-100 text-xs text-slate-700">
-                <tr>
-                  <th className="p-2 text-left">หน่วยงาน</th><th className="p-2 text-left">วิธีคำนวณ</th>
-                  <th className="p-2 text-right">ภาระงาน (FTE)</th><th className="p-2 text-right">ขั้นต่ำ (FTE)</th>
-                  <th className="p-2 text-right">กรอบที่เสนอ<br /><span className="font-normal">รวม (RN/ผู้ช่วย)</span></th>
-                  <th className="p-2 text-right">มีจริง<br /><span className="font-normal">รวม (RN/ผู้ช่วย)</span></th>
-                  <th className="p-2 text-right">ส่วนขาด</th><th className="p-2 text-left">สถานะ</th><th className="p-2 text-left">ตรวจสอบหลักเกณฑ์</th>
-                  {data.canEdit && <th className="p-2" />}
+                <tr className="[&>th]:whitespace-nowrap [&>th]:p-2 [&>th]:align-bottom">
+                  <th className="text-left">หน่วยงาน</th>
+                  <th className="text-right">ภาระงาน<div className="font-normal text-slate-500">FTE</div></th>
+                  <th className="text-right">ขั้นต่ำ<div className="font-normal text-slate-500">FTE</div></th>
+                  <th className="text-right">กรอบที่เสนอ<div className="font-normal text-slate-500">คน</div></th>
+                  <th className="text-right">มีจริง<div className="font-normal text-slate-500">คน</div></th>
+                  <th className="text-right">ขาด<div className="font-normal text-slate-500">คน</div></th>
+                  <th className="text-right">% ขาด</th>
+                  <th className="text-right" title="เฉลี่ยตั้งแต่ต้นปีงบประมาณ • ช่วงเหมาะสม 85–115%">Productivity</th>
+                  <th className="text-left">สถานะ</th>
+                  <th className="text-left">ตรวจสอบหลักเกณฑ์</th>
+                  {data.canEdit && <th />}
                 </tr>
               </thead>
               {grouped.map(({group, rows}) => (
                 <tbody key={group} className="divide-y divide-slate-100">
-                  <tr className="bg-slate-50"><td colSpan={data.canEdit ? 10 : 9} className="p-2 text-xs font-bold text-slate-600">{group}</td></tr>
-                  {rows.map(r => (
-                    <tr key={r.id} className="align-top">
-                      <td className="p-2">{r.name}</td>
-                      <td className="p-2 text-xs">{methodLabel(r.method)}</td>
-                      <td className="p-2 text-right tabular-nums">{fmt(r.workload, 1)}{r.workload_fte === null && r.autoWorkload !== null && <span className="ml-1 rounded bg-sky-50 px-1 text-[10px] text-sky-700" title="คำนวณจากประเภทผู้ป่วยในข้อมูลรายเวร">อัตโนมัติ</span>}</td>
-                      <td className="p-2 text-right tabular-nums">{fmt(r.minimum_fte, 1)}</td>
-                      <td className="p-2 text-right tabular-nums"><b>{fmt(r.proposed)}</b> <span className="text-xs text-slate-500">({pair(r.proposed_rn, r.proposed_aide)})</span></td>
-                      <td className="p-2 text-right tabular-nums"><b>{fmt(r.actual, Number.isInteger(r.actual ?? 0) ? 0 : 1)}</b> <span className="text-xs text-slate-500">({pair(r.actual_rn, r.actual_aide)})</span></td>
-                      <td className="p-2 text-right tabular-nums font-semibold" style={{color: (r.gap ?? 0) > 0 ? STATUS[r.status].color : undefined}}>{gapText(r.gap, r.gapPct)}</td>
-                      <td className="p-2"><span className="inline-flex items-center gap-1 text-xs"><span className="h-2.5 w-2.5 rounded-full" style={{background: STATUS[r.status].color}} />{STATUS[r.status].label}</span></td>
-                      <td className="p-2 text-xs text-amber-800">{r.issues.length ? <ul className="list-disc pl-4">{r.issues.map(i => <li key={i}>{i}</li>)}</ul> : <span className="text-emerald-700">ผ่าน</span>}</td>
-                      {data.canEdit && <td className="p-2"><button type="button" onClick={() => setEditing(r)} className="rounded-lg border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">แก้ไข</button></td>}
-                    </tr>
-                  ))}
+                  <tr className="bg-slate-50"><td colSpan={data.canEdit ? 11 : 10} className="p-2 text-xs font-bold text-slate-600">{group}</td></tr>
+                  {rows.map(r => {
+                    const prodOut = r.productivity !== null && (r.productivity < 85 || r.productivity > 115);
+                    return (
+                      <tr key={r.id} className="[&>td]:p-2 [&>td]:align-top">
+                        <td className="font-medium">{r.name}</td>
+                        <td className="text-right tabular-nums">{fmt(r.workload, 1)}{r.workload_fte === null && r.autoWorkload !== null && <div className="text-[10px] text-sky-700" title={`${methodLabel('patient_class')} จากข้อมูลรายเวร`}>อัตโนมัติ</div>}</td>
+                        <td className="text-right tabular-nums">{fmt(r.minimum_fte, 1)}</td>
+                        <td className="text-right tabular-nums"><b>{fmt(r.proposed)}</b>{(r.proposed_rn !== null || r.proposed_aide !== null) && <div className="text-[11px] text-slate-500">RN {fmt(r.proposed_rn)} • ผช. {fmt(r.proposed_aide)}</div>}</td>
+                        <td className="text-right tabular-nums"><b>{fmt(r.actual, Number.isInteger(r.actual ?? 0) ? 0 : 1)}</b>{(r.actual_rn !== null || r.actual_aide !== null) && <div className="text-[11px] text-slate-500">RN {fmt(r.actual_rn)} • ผช. {fmt(r.actual_aide)}</div>}</td>
+                        <td className="text-right tabular-nums font-semibold" style={{color: (r.gap ?? 0) > 0 ? STATUS[r.status].color : (r.gap ?? 0) < 0 ? STATUS.ok.color : undefined}}>{r.gap === null ? '–' : r.gap > 0 ? fmt(r.gap) : r.gap < 0 ? `เกิน ${fmt(-r.gap)}` : '0'}</td>
+                        <td className="text-right tabular-nums" style={{color: (r.gap ?? 0) > 0 ? STATUS[r.status].color : undefined}}>{r.gapPct === null ? '–' : `${fmt(r.gapPct, 1)}%`}</td>
+                        <td className="text-right tabular-nums" style={{color: prodOut ? STATUS.watch.color : undefined}} title={prodOut ? 'อยู่นอกช่วง 85–115%' : undefined}>{r.productivity === null ? '–' : `${fmt(r.productivity, 0)}%`}{prodOut && ' ⚠'}</td>
+                        <td><span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{background: STATUS[r.status].color}} />{STATUS[r.status].label}</span>
+                          {r.missing.length > 0 && <div className="text-[11px] text-slate-500">ขาด: {r.missing.join(', ')}</div>}</td>
+                        <td className="text-xs">{r.issues.length ? <ul className="list-disc pl-4 text-amber-800">{r.issues.map(i => <li key={i}>{i}</li>)}</ul> : r.status === 'none' ? <span className="text-slate-400">–</span> : <span className="text-emerald-700">ผ่าน</span>}</td>
+                        {data.canEdit && <td><button type="button" onClick={() => setEditing(r)} className="rounded-lg border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">แก้ไข</button></td>}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               ))}
             </table>
           </div>
+          <p className="mt-2 text-xs text-slate-500">ภาระงาน “อัตโนมัติ” = คำนวณจากประเภทผู้ป่วยในข้อมูลรายเวร (สูตร WISN) • Productivity ⚠ = นอกช่วง 85–115% • ผช. = ผู้ช่วย</p>
         </section>
       </>}
 

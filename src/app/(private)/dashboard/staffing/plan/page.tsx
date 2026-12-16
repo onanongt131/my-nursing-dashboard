@@ -128,20 +128,20 @@ export default function StaffingPlanPage() {
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] text-sm">
+            <table className="w-full min-w-[860px] text-sm">
               <colgroup>
-                <col /><col className="w-[104px]" /><col className="w-[96px]" /><col className="w-[124px]" /><col className="w-[124px]" />
-                <col className="w-[80px]" /><col className="w-[72px]" /><col className="w-[104px]" /><col className="w-[112px]" /><col className="w-[18%]" />
-                {data.canEdit && <col className="w-[64px]" />}
+                <col /><col className="w-[92px]" /><col className="w-[80px]" /><col className="w-[116px]" /><col className="w-[108px]" />
+                <col className="w-[64px]" /><col className="w-[64px]" /><col className="w-[92px]" /><col className="w-[96px]" /><col />
+                {data.canEdit && <col className="w-[56px]" />}
               </colgroup>
               <thead className="bg-slate-100 text-xs text-slate-700">
-                <tr className="[&>th]:whitespace-nowrap [&>th]:p-2 [&>th]:align-middle">
+                <tr className="[&>th]:whitespace-nowrap [&>th]:px-1.5 [&>th]:py-2 [&>th]:align-middle">
                   <th className="text-left">หน่วยงาน</th>
                   <th className="text-right">ภาระงาน (FTE)</th>
                   <th className="text-right">ขั้นต่ำ (FTE)</th>
                   <th className="text-right">กรอบที่เสนอ (คน)</th>
                   <th className="text-right">มีจริง (คน)</th>
-                  <th className="text-right">ขาด (คน)</th>
+                  <th className="text-right">ขาด</th>
                   <th className="text-right">% ขาด</th>
                   <th className="text-right" title="เฉลี่ยตั้งแต่ต้นปีงบประมาณ • ช่วงเหมาะสม 85–115%">Productivity</th>
                   <th className="text-left">สถานะ</th>
@@ -155,7 +155,7 @@ export default function StaffingPlanPage() {
                   {rows.map(r => {
                     const prodOut = r.productivity !== null && (r.productivity < 85 || r.productivity > 115);
                     return (
-                      <tr key={r.id} className="[&>td]:p-2 [&>td]:align-top">
+                      <tr key={r.id} className="[&>td]:px-1.5 [&>td]:py-2 [&>td]:align-top">
                         <td className="whitespace-nowrap font-medium">{r.name}</td>
                         <td className="text-right tabular-nums">{fmt(r.workload, 1)}{r.workload_fte === null && r.autoWorkload !== null && <div className="text-[10px] text-sky-700" title={`${methodLabel('patient_class')} จากข้อมูลรายเวร`}>อัตโนมัติ</div>}</td>
                         <td className="text-right tabular-nums">{fmt(r.minimum_fte, 1)}</td>
@@ -167,7 +167,7 @@ export default function StaffingPlanPage() {
                         <td><span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{background: STATUS[r.status].color}} />{STATUS[r.status].label}</span>
                           {r.missing.length > 0 && <div className="text-[11px] text-slate-500">ขาด: {r.missing.join(', ')}</div>}</td>
                         <td className="text-xs">{r.issues.length ? <ul className="list-disc pl-4 text-amber-800">{r.issues.map(i => <li key={i}>{i}</li>)}</ul> : r.status === 'none' ? <span className="text-slate-400">–</span> : <span className="text-emerald-700">ผ่าน</span>}</td>
-                        {data.canEdit && <td><button type="button" onClick={() => setEditing(r)} className="rounded-lg border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">แก้ไข</button></td>}
+                        {data.canEdit && <td><button type="button" onClick={() => setEditing(r)} className="whitespace-nowrap rounded-lg border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">แก้ไข</button></td>}
                       </tr>
                     );
                   })}

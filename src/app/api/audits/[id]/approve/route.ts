@@ -15,7 +15,7 @@ export async function POST(_request: NextRequest, context: Context) {
     if (!item) return fail('ไม่พบรายการ', 404);
     if(!requiresReview(item))return fail('ข้อมูลก่อนปีงบประมาณ 2570 ไม่ต้องอนุมัติ',409);
     if (!canApprove(user, item.department_id)) return fail('ไม่มีสิทธิ์อนุมัติ', 403);
-    if (item.created_by === user.id) return fail('ไม่สามารถอนุมัติรายการของตนเอง', 403);
+    if (item.created_by === user.id && user.role !== 'admin') return fail('ไม่สามารถอนุมัติรายการของตนเอง', 403);
     if (item.status !== 'pending') return fail('อนุมัติได้เฉพาะรายการรอตรวจสอบ', 409);
     const { data, error: updateError } = await db().from('nso_special_audits')
       .update({ status: 'approved', approved_by: user.id, approved_at: new Date().toISOString(), updated_at: new Date().toISOString() })

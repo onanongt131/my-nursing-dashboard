@@ -100,7 +100,7 @@ async function autoValues(): Promise<Record<number, { value: number; note: strin
   return out;
 }
 
-const OP: Record<string, string> = { '≥': '>=', '≤': '<=', '=>': '>=', '=<': '<=' };
+const OP: Record<string, string> = { '≥': '>=', '≤': '<=', '=>': '>=', '=<': '<=', '==': '=' };
 
 // ตัวชี้วัด + ผลที่บันทึก (อ่านฝั่งเซิร์ฟเวอร์) และเติมค่าปีงบ 2570 ที่คำนวณจากข้อมูลในระบบ
 export async function GET(request: NextRequest) {

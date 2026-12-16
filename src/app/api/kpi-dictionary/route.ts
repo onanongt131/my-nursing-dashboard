@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 const BASE = ['id', 'name', 'category', 'dimension', 'strategic_id', 'kpi_type', 'Type', 'operator', 'target_value', 'frequency', 'departments_id', 'parent_id', 'disease_name'];
 const DICT = ['definition', 'objective', 'numerator_def', 'denominator_def', 'multiplier', 'unit', 'data_source', 'owner', 'dictionary_updated_at'];
 const TEXT_FIELDS = { name: 500, definition: 4000, objective: 2000, numerator_def: 1000, denominator_def: 1000, unit: 100, data_source: 500, owner: 300 } as const;
-const OPERATORS = ['>=', '>', '<=', '<'];
+const OPERATORS = ['>=', '>', '=', '<=', '<'];
 const TYPES = ['percent', 'rate', 'count'];
 const FREQUENCIES = ['monthly', 'quarterly', 'half-yearly', 'yearly'];
 const editor = (u: AuditUser) => u.role === 'admin' || u.role === 'head_nurse';

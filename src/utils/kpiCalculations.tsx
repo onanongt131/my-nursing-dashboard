@@ -62,6 +62,7 @@ export const checkStatus = (value: number, target: number, operator: string, isH
       case '>=': return value >= target;
       case '<': return value < target;
       case '<=': return value <= target;
+      case '=': case '==': return Math.abs(value - target) < 1e-9;
       default: return value >= target;
     }
   })();
@@ -110,7 +111,11 @@ export const getYearlyTrend = (
     }
   }
 
-  const isImproved = isLessIsBetter ? valCurrent < valPrev : valCurrent > valPrev;
+  // เป้าแบบ "=" : เข้าใกล้ค่าเป้าหมายมากขึ้น = ดีขึ้น
+  const isEqualTarget = (safeOperator === '=' || safeOperator === '==') && target !== undefined && target !== null && Number.isFinite(Number(target));
+  const isImproved = isEqualTarget
+    ? Math.abs(valCurrent - Number(target)) < Math.abs(valPrev - Number(target))
+    : isLessIsBetter ? valCurrent < valPrev : valCurrent > valPrev;
 
   if (isImproved) {
     // ดีขึ้น (สีเขียว)

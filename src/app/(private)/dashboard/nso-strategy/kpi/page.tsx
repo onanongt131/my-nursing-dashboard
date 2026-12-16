@@ -5,9 +5,9 @@ import { createPortal } from 'react-dom';
 
 // KPI Dictionary — ข้อมูลประจำตัวของตัวชี้วัดทุกตัว (นิยาม สูตร แหล่งข้อมูล ผู้รับผิดชอบ เป้าหมาย)
 type Kpi = Record<string, any>;
-const OP_NORMAL: Record<string, string> = { '≥': '>=', '=>': '>=', '≤': '<=', '=<': '<=' };
+const OP_NORMAL: Record<string, string> = { '≥': '>=', '=>': '>=', '≤': '<=', '=<': '<=', '==': '=' };
 const normOp = (v: unknown) => { const s = String(v ?? '').trim(); return OP_NORMAL[s] ?? s; };
-const OP_LABEL: Record<string, string> = { '>=': '≥', '>': '>', '<=': '≤', '<': '<' };
+const OP_LABEL: Record<string, string> = { '>=': '≥', '>': '>', '=': '=', '<=': '≤', '<': '<' };
 const TYPE_LABEL: Record<string, string> = { percent: 'ร้อยละ', rate: 'อัตรา', count: 'จำนวน' };
 const FREQ_LABEL: Record<string, string> = { monthly: 'รายเดือน', quarterly: 'รายไตรมาส', 'half-yearly': 'ราย 6 เดือน', yearly: 'รายปี' };
 const STRATEGY_NAME: Record<string, string> = { '1': 'Service Excellence', '2': 'Medical and Wellness Tourism', '3': 'PP&P Excellence', '4': 'Personnel Excellence', '5': 'Governance Excellence' };

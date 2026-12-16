@@ -6,14 +6,14 @@ import { HIGH_DEPENDENCY_HOURS, WISN_DEFAULT, fteLegacy, fteLevelOf, wisnLabelOf
 type Item = {
   id: number; name: string; group: string; icu: boolean; daysWithData: number;
   census: number[]; patients: number; nursingHours: number | null;
-  requiredTotal: number | null; requiredRn: number | null;
+  requiredTotal: number | null; requiredRn: number | null; rnRaisedFrom?: number | null;
   rnActual: number | null; rnSource: 'manual' | 'staff' | null; staffRn: number | null;
   ratio: number | null; gap: number | null; canEdit: boolean;
 };
 type Data = { month: string; fiscalYear: number; period: { start: string; end: string }; config: WisnConfig; configSaved: boolean; tableReady: boolean; canEditConfig: boolean; items: Item[] };
 type Mode = 'wisn' | 'fte';
 type Unit = Item & { nhppd: number | null; fte: number | null; fteRn: number | null; fteMin: number | null; minPct: number | null; need: number | null; min: number | null };
-type Col = { label: string; title?: string; value: (u: Unit) => number | null; digits?: number; total?: boolean; strong?: boolean };
+type Col = { label: string; title?: string; value: (u: Unit) => number | null; digits?: number; total?: boolean; strong?: boolean; raisedFrom?: (u: Unit) => number | null | undefined };
 
 const TYPES = ['ประเภท 1', 'ประเภท 2', 'ประเภท 3', 'ประเภท 4', 'ประเภท 5'];
 const CENSUS_TYPES = [...TYPES, 'มากกว่าประเภท 5'];
@@ -27,9 +27,9 @@ const total = (list: Unit[], f: (u: Unit) => number | null) => list.reduce((t, u
 const COLS: Record<Mode, Col[]> = {
   wisn: [
     { label: 'ผู้ป่วย/วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน (รวมประเภท 1–5 และมากกว่าประเภท 5)', value: (u) => (u.daysWithData ? u.patients : null) },
-    { label: 'ชม.การพยาบาล/วัน', value: (u) => u.nursingHours },
-    { label: 'อัตรากำลังที่ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredTotal, digits: 0, total: true },
-    { label: 'RN ที่ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredRn, digits: 0, total: true, strong: true },
+    { label: 'ชม.พยาบาล/วัน', value: (u) => u.nursingHours },
+    { label: 'อัตรากำลังต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredTotal, digits: 0, total: true },
+    { label: 'RN ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน • ไม่ต่ำกว่า RN ขั้นต่ำต่อหอ', value: (u) => u.requiredRn, digits: 0, total: true, strong: true, raisedFrom: (u) => u.rnRaisedFrom },
   ],
   fte: [
     { label: 'ผป./วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน', value: (u) => (u.daysWithData ? u.patients : null), digits: 2 },
@@ -93,7 +93,7 @@ export default function WisnPanel({ month }: { month: string }) {
                 className={`rounded-md px-3 py-1 ${mode === k ? 'bg-white text-emerald-800 shadow-xs' : 'text-gray-500 hover:text-gray-800'}`}>{l}</button>)}
             </div>
           </div>
-          <p className="mt-1 text-xs text-gray-500">ภาระงานเฉลี่ยจากสถิติรายเวร {thDate(data.period.start)} – {thDate(lastDay)} · RN ที่มีจริงดึงจากตาราง staff ก่อน ผู้มีสิทธิ์แก้ได้</p>
+          <p className="mt-1 text-xs text-gray-500">ภาระงานเฉลี่ยจากสถิติรายเวร {thDate(data.period.start)} – {thDate(lastDay)} · RN มีจริงกรอกที่หน้า <a href="/dashboard/staffing/plan" className="font-semibold text-emerald-700 underline">แผนอัตรากำลังประจำปี</a> (ถ้าไม่กรอก นับจากตาราง staff)</p>
         </div>
         <div className="flex shrink-0 gap-2 text-xs">
           <Stat label={`${ratioLabel} รวม`} value={fmt(overall, 2)} cls={overallTone} sub={mode === 'fte' ? (overall === null ? 'ไม่มีข้อมูล' : act >= req ? 'ถึงเกณฑ์ FTE' : act >= total(done, (u) => u.min) ? 'ถึงขั้นต่ำ' : 'ต่ำกว่าขั้นต่ำ') : wisnLabelOf(overall)} />
@@ -113,16 +113,15 @@ export default function WisnPanel({ month }: { month: string }) {
           <colgroup>
             <col className="w-[17%]" />
             {cols.map((c) => <col key={c.label} />)}
-            <col className="w-[9%]" /><col className="w-[7%]" /><col className="w-[9%]" /><col className="w-[86px]" />
+            <col className="w-[9%]" /><col className="w-[7%]" /><col className="w-[9%]" />
           </colgroup>
           <thead className="bg-gray-50">
-            <tr className="border-b border-gray-200 text-[11px] font-bold leading-tight text-gray-500">
+            <tr className="border-b border-gray-200 text-[11px] font-bold leading-tight text-gray-500 [&>th]:whitespace-nowrap">
               <th className="px-2.5 py-2.5 text-left">หน่วยงาน</th>
               {cols.map((c) => <th key={c.label} className="px-2.5 py-2.5 text-right" title={c.title}>{c.label}</th>)}
-              <th className="px-2.5 py-2.5 text-right">RN ที่มีจริง</th>
+              <th className="px-2.5 py-2.5 text-right">RN มีจริง</th>
               <th className="px-2.5 py-2.5 text-right">ขาด/เกิน</th>
               <th className="px-2.5 py-2.5 text-center" title={mode === 'fte' ? 'เขียว = ถึง พยบ.ตาม FTE · เหลือง = ถึงขั้นต่ำ (สามัญ 80%) · แดง = ต่ำกว่าขั้นต่ำ (ICU ขั้นต่ำ 100%)' : undefined}>{mode === 'fte' ? 'มีจริง/ตาม FTE' : 'WISN ratio'}</th>
-              <th className="px-1 py-2.5"><span className="sr-only">แก้ไข</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -139,10 +138,9 @@ export default function WisnPanel({ month }: { month: string }) {
                     {complete ? <>
                       <td className={`px-2.5 py-2 text-right tabular-nums ${ga - gr < 0 ? 'text-rose-700' : ''}`}>{signed(ga - gr)}</td>
                       <td className="px-2.5 py-2 text-center"><span className={`inline-block min-w-12 rounded-md px-2 py-0.5 tabular-nums ${tone(level(ga, gr, total(gl, (u) => u.min)))}`}>{fmt(gRatio, 2)}</span></td>
-                    </> : <td colSpan={2} className="px-2.5 py-2 text-right text-[11px] font-normal text-gray-400">กรอก RN แล้ว {gl.length}/{needed}</td>}
-                    <td />
+                    </> : <td colSpan={2} className="px-2.5 py-2 text-right text-[11px] font-normal text-gray-400">มี RN แล้ว {gl.length}/{needed}</td>}
                   </tr>
-                  {list.map((u) => <Row key={u.id} u={u} cols={cols} onSave={(rn) => save({ department_id: u.id, rn_actual: rn })} />)}
+                  {list.map((u) => <Row key={u.id} u={u} cols={cols} />)}
                 </Fragment>
               );
             })}
@@ -164,37 +162,20 @@ function Stat({ label, value, sub, cls = 'bg-gray-50 text-gray-800' }: { label: 
   return <div className={`rounded-xl px-2.5 py-1.5 ${cls}`}><p className="whitespace-nowrap text-[10px] font-semibold opacity-70">{label}</p><p className="text-lg font-black tabular-nums">{value}</p><p className="whitespace-nowrap text-[10px] opacity-70">{sub}</p></div>;
 }
 
-function Row({ u, cols, onSave }: { u: Unit; cols: Col[]; onSave: (rn: number | null) => Promise<boolean> }) {
-  const [editing, setEditing] = useState(false), [val, setVal] = useState(''), [busy, setBusy] = useState(false);
-  const start = () => { setVal(u.rnActual === null ? '' : String(u.rnActual)); setEditing(true); };
-  const commit = async (rn: number | null) => { setBusy(true); if (await onSave(rn)) setEditing(false); setBusy(false); };
-  const ok = val !== '' && Number.isFinite(Number(val)) && Number(val) >= 0 && Number(val) <= 500;
+function Row({ u, cols }: { u: Unit; cols: Col[] }) {
   const census = u.census.map((c, i) => `${CENSUS_TYPES[i]}: ${c.toFixed(1)}`).filter((_, i) => i < 5 || u.census[i] > 0).join(' · ');
   const gap = u.need !== null && u.rnActual !== null ? u.rnActual - u.need : null, ratio = gap === null || !u.need ? null : u.rnActual! / u.need;
-  const iconBtn = 'inline-flex h-6 w-6 items-center justify-center rounded-md disabled:opacity-40';
   return (
     <tr className="text-gray-700 hover:bg-gray-50/70">
       <td className="truncate px-3 py-2"><span className="font-semibold text-gray-800">{u.name}</span>{u.icu && <span className="ml-1.5 rounded bg-sky-50 px-1 text-[10px] font-bold text-sky-700">ICU</span>}</td>
-      {cols.map((c, i) => <td key={c.label} className={`px-2.5 py-2 text-right tabular-nums ${c.strong ? 'font-semibold text-gray-900' : ''}`} title={i === 0 && u.daysWithData ? `${census} · ${u.daysWithData} วันที่มีข้อมูล` : undefined}>{fmt(c.value(u), c.digits ?? 1)}</td>)}
+      {cols.map((c, i) => <td key={c.label} className={`px-2.5 py-2 text-right tabular-nums ${c.strong ? 'font-semibold text-gray-900' : ''}`} title={i === 0 && u.daysWithData ? `${census} · ${u.daysWithData} วันที่มีข้อมูล` : undefined}>{c.raisedFrom?.(u) != null && <span className="mr-1 cursor-help text-[10px] font-normal text-amber-600" title={`คำนวณได้ ${c.raisedFrom(u)} คน ปรับเป็น RN ขั้นต่ำต่อหอ`}>▲ขั้นต่ำ</span>}{fmt(c.value(u), c.digits ?? 1)}</td>)}
       <td className="relative px-2.5 py-2 text-right tabular-nums">
-        {editing ? <input type="number" min={0} max={500} step="any" value={val} autoFocus onChange={(e) => setVal(e.target.value)} aria-label={`RN ที่มีจริง ${u.name}`}
-          onKeyDown={(e) => { if (e.key === 'Enter' && ok) void commit(Number(val)); if (e.key === 'Escape') setEditing(false); }}
-          className="w-full max-w-16 rounded-md border border-emerald-300 px-1.5 py-0.5 text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
-          : <span className={u.rnActual === null ? 'text-gray-300' : 'font-semibold text-gray-900'} title={u.rnSource === 'manual' ? 'กรอกโดยผู้มีสิทธิ์' : u.rnSource === 'staff' ? 'นับจากตาราง staff' : undefined}>
+        {<span className={u.rnActual === null ? 'text-gray-300' : 'font-semibold text-gray-900'} title={u.rnSource === 'manual' ? 'กรอกโดยผู้มีสิทธิ์' : u.rnSource === 'staff' ? 'นับจากตาราง staff' : undefined}>
             {fmt(u.rnActual, 0)}</span>}
-        {!editing && u.rnSource === 'staff' && <span className="absolute right-1 top-1 text-[9px] text-gray-400" title="นับจากตาราง staff">staff</span>}
+        {u.rnSource === 'staff' && <span className="absolute right-1 top-1 text-[9px] text-gray-400" title="นับจากตาราง staff">staff</span>}
       </td>
       <td className={`px-2.5 py-2 text-right tabular-nums ${gap !== null && gap < 0 ? 'font-semibold text-rose-700' : ''}`}>{gap === null ? '—' : signed(gap)}</td>
       <td className="px-2.5 py-2 text-center"><span className={`inline-block min-w-12 rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${tone(fteLevelOf(u.rnActual, u.need, u.min))}`}>{fmt(ratio, 2)}</span></td>
-      <td className="px-1 py-2 text-center">
-        {u.canEdit && (editing ? <span className="inline-flex">
-          <button type="button" disabled={busy || !ok} onClick={() => commit(Number(val))} aria-label="บันทึก" title="บันทึก (Enter)" className={`${iconBtn} text-emerald-700 hover:bg-emerald-50`}>✓</button>
-          <button type="button" disabled={busy} onClick={() => setEditing(false)} aria-label="ยกเลิก" title="ยกเลิก (Esc)" className={`${iconBtn} text-gray-400 hover:bg-gray-100`}>✕</button>
-          {u.rnSource === 'manual' && <button type="button" disabled={busy} onClick={() => commit(null)} title={u.staffRn === null ? 'ลบค่าที่กรอก' : `กลับไปใช้จำนวนจากตาราง staff (${u.staffRn})`} className={`${iconBtn} text-gray-400 hover:bg-gray-100`}>↺</button>}
-        </span> : <button type="button" onClick={start} aria-label={`แก้จำนวน RN ${u.name}`} title="กรอกจำนวน RN ที่มีจริง" className={`${iconBtn} text-gray-400 hover:bg-emerald-50 hover:text-emerald-700`}>
-          <svg aria-hidden="true" viewBox="0 0 20 20" width="14" height="14" fill="currentColor"><path d="M13.6 2.6a2 2 0 0 1 2.8 2.8l-.9.9-2.8-2.8.9-.9ZM11.6 4.6l2.8 2.8-8 8H3.6v-2.8l8-8Z" /></svg>
-        </button>)}
-      </td>
     </tr>
   );
 }
@@ -217,7 +198,7 @@ function ConfigBox({ mode, config, saved, canEdit, editing, setEditing, onSave, 
       </div>
       {!editing ? <p className="mt-1 truncate text-gray-600" title="ชม.การพยาบาลต่อผู้ป่วยต่อวัน แยกประเภท 1–5">{mode === 'fte'
         ? `ตัวคูณ ${config.fte.dayOff} × ${config.fte.leave} ÷ ${config.fte.shiftHours} ชม. · 1 FTE = ${config.fte.yearHours} ชม./ปี · RN ขั้นต่ำ สามัญ ${config.fte.minPct}% ICU ${config.fte.minPctIcu}% · NHPPD จากประเภทผู้ป่วย ${config.hours.join(' / ')} ชม.`
-        : `ชม.การพยาบาล ประเภท 1–5: ${config.hours.join(' / ')} · มากกว่า 5: ${HIGH_DEPENDENCY_HOURS} · ${config.workingDays} วัน × ${config.hoursPerDay} ชม./ปี · ตัวเผื่อ ${config.allowancePct}% · RN สามัญ ${config.rnPct.general}% ICU ${config.rnPct.icu}%`}</p> : <div className="mt-2 space-y-2">
+        : `ชม.การพยาบาล ประเภท 1–5: ${config.hours.join(' / ')} · มากกว่า 5: ${HIGH_DEPENDENCY_HOURS} · ${config.workingDays} วัน × ${config.hoursPerDay} ชม./ปี · ตัวเผื่อ ${config.allowancePct}% · RN สามัญ ${config.rnPct.general}% ICU ${config.rnPct.icu}% · RN ขั้นต่ำ ${config.minRn} คน/หอ`}</p> : <div className="mt-2 space-y-2">
         <div className="flex flex-wrap items-center gap-3">ชม.การพยาบาล/ผู้ป่วย/วัน: {form.hours.map((h, i) => <label key={i} className="flex items-center gap-1">{TYPES[i]} {input(h, (v) => setForm({ ...form, hours: form.hours.map((x, k) => (k === i ? v : x)) as WisnConfig['hours'] }), TYPES[i])}</label>)}</div>
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1">วันทำงาน/ปี {input(form.workingDays, (v) => setForm({ ...form, workingDays: v }), 'วันทำงานต่อปี', '1')}</label>
@@ -225,6 +206,7 @@ function ConfigBox({ mode, config, saved, canEdit, editing, setEditing, onSave, 
           <label className="flex items-center gap-1">ตัวเผื่อ % {input(form.allowancePct, (v) => setForm({ ...form, allowancePct: v }), 'ตัวเผื่อ', '1')}</label>
           <label className="flex items-center gap-1">RN สามัญ % {input(form.rnPct.general, (v) => setForm({ ...form, rnPct: { ...form.rnPct, general: v } }), 'สัดส่วน RN สามัญ', '1')}</label>
           <label className="flex items-center gap-1">RN ICU % {input(form.rnPct.icu, (v) => setForm({ ...form, rnPct: { ...form.rnPct, icu: v } }), 'สัดส่วน RN ICU', '1')}</label>
+          <label className="flex items-center gap-1">RN ขั้นต่ำ/หอ {input(form.minRn, (v) => setForm({ ...form, minRn: v }), 'RN ขั้นต่ำต่อหอ', '1')}</label>
         </div>
         <div className="flex flex-wrap items-center gap-3">สูตร FTE:
           <label className="flex items-center gap-1">ตัวคูณวันหยุด {input(form.fte.dayOff, (v) => setForm({ ...form, fte: { ...form.fte, dayOff: v } }), 'ตัวคูณวันหยุด', '0.1')}</label>

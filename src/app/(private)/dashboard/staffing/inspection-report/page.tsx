@@ -237,6 +237,15 @@ export default function NursingInspectionReportPage() {
     popup.document.close();
   };
 
+  // ปฏิทินเลือกตามวันที่บันทึกจริง (VNDR: ดึก→เช้า→บ่าย) แต่รายงานนับ เช้า→บ่าย→ดึก
+  // เวรดึกวันที่ D (00.30-08.30 น.) จึงเป็นรายงานของวันที่ D−1
+  const reportDate = (() => {
+    if (selectedShift !== 'เวรดึก' || !selectedDate) return selectedDate;
+    const d = new Date(selectedDate + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  })();
+
   const formatThaiDate = (dateString: string) => {
     if (!dateString) return '';
     const [year, month, day] = dateString.split('-');
@@ -371,7 +380,7 @@ export default function NursingInspectionReportPage() {
         <InspectionEntryDialog
           date={selectedDate}
           shift={selectedShift}
-          dateText={formatThaiDate(selectedDate)}
+          dateText={formatThaiDate(reportDate)}
           initial={erData ? {problems: erData.problems, name: erData.inspector_name, position: erData.inspector_position, signature: erData.inspector_signature} : null}
           onClose={() => setEntryOpen(false)}
           onSaved={() => { setEntryOpen(false); setReloadKey(k => k + 1); }}
@@ -384,7 +393,7 @@ export default function NursingInspectionReportPage() {
         <div className="text-center mb-2">
           <h2 className="text-base font-bold text-gray-900">รายงานพยาบาลเวรตรวจการ โรงพยาบาลวชิระภูเก็ต จังหวัดภูเก็ต</h2>
           <div className="mt-1 flex flex-wrap justify-center items-center gap-x-6 gap-y-1 font-medium text-gray-800 text-sm">
-            <span>{formatThaiDate(selectedDate)}</span>
+            <span>{formatThaiDate(reportDate)}</span>
             <div className="flex items-center space-x-3">
               <span className="font-semibold">เวลาปฏิบัติงาน</span>
               <span className="inline-flex items-center space-x-1">
@@ -485,7 +494,7 @@ export default function NursingInspectionReportPage() {
           </table>
         </div>
 
-        {!loading && !errorMessage && <ErShiftSection key={`${selectedDate}|${selectedShift}`} er={erData} dateText={formatThaiDate(selectedDate)} shift={selectedShift} />}
+        {!loading && !errorMessage && <ErShiftSection key={`${selectedDate}|${selectedShift}`} er={erData} dateText={formatThaiDate(reportDate)} shift={selectedShift} />}
       </div>
     </div>
   );

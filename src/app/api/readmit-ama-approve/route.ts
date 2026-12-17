@@ -1,6 +1,7 @@
 import {NextRequest} from 'next/server';
 import {currentUser,canApprove,db,fail,unexpected} from '@/lib/audits/chartServer';
 import {requiresReview} from '@/lib/review/period';
+import {ANALYSIS_REQUIRED_MESSAGE,ivAnalysisComplete,outsiderCreators} from '@/lib/analysisGate';
 import {invalidateDepartmentKpi} from '@/lib/kpiCache';
 export const dynamic='force-dynamic';
 const tables = [
@@ -18,6 +19,7 @@ export async function POST(request:NextRequest){try{
  const ids=[...new Set<string>(body.ids.map(String))];const {data:rows,error}=await db().from(body.table).select('*').in('id',ids);if(error)return fail('อ่านรายการก่อนอนุมัติไม่สำเร็จ',503);if(!rows||rows.length!==ids.length)return fail('บางรายการไม่พบ กรุณาโหลดใหม่',409);
  for(const row of rows){if(!canApprove(user,Number(row.department_id)))return fail('ไม่มีสิทธิ์อนุมัติหน่วยงานนี้',403);if(row.status!=='pending'||!requiresReview(row))return fail('รายการไม่อยู่ในสถานะหรือรอบปีที่รออนุมัติ กรุณาโหลดใหม่',409);}
  const departments=[...new Set(rows.map((r:any)=>r.department_id))];if(departments.length!==1)return fail('อนุมัติได้ครั้งละหน่วยงาน');
+ if(body.table==='iv_care_complications'){const outsider=await outsiderCreators(rows);const missing=rows.filter((r:any)=>outsider(r)&&!ivAnalysisComplete(r));if(missing.length)return fail(`${ANALYSIS_REQUIRED_MESSAGE} (HN ${missing.map((r:any)=>r.hn||'-').join(', ')})`,409);}
  const {data:updated,error:writeError}=await db().from(body.table).update({status:'approved'}).in('id',ids).eq('department_id',departments[0]).eq('status','pending').select('id,status');if(writeError)return fail('บันทึกอนุมัติไม่สำเร็จ',503);
  // บางแถวอาจอนุมัติไปแล้วแม้จะตอบ 409 จึงล้าง cache ทุกครั้งที่มีแถวถูกอัปเดต
  if(updated?.length)invalidateDepartmentKpi();

@@ -65,7 +65,7 @@ function getActiveTab(pathname: string): string {
   if (pathname.startsWith('/dashboard/ama-report')) return 'ama-report';
   if (pathname.startsWith('/dashboard/inpatient-days')) return 'inpatient-days';
   if (pathname.startsWith('/dashboard/audit-chart')) return 'audit-chart';
-  if (pathname.startsWith('/dashboard/iv-care')) return 'iv-care';
+  if (pathname === '/dashboard/iv-care' || pathname.startsWith('/dashboard/iv-care/')) return 'iv-care';
   if (pathname.startsWith('/dashboard/rm')) return 'rm';
   if (pathname.startsWith('/dashboard/staffing')) return 'staffing';
   if (pathname.startsWith('/dashboard/nursing')) return 'nursing';

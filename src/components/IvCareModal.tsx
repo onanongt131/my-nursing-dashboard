@@ -12,8 +12,10 @@ interface IvCareModalProps {
   onClose: () => void;
   departmentId: string | number;
   departmentName: string;
-  supabase: any;
+  supabase?: any;
   onSuccess: () => void;
+  /** หน้า "บันทึกข้อมูล": ส่วนวิเคราะห์ปัจจัยไม่บังคับ */
+  optionalAnalysis?: boolean;
 }
 
 const complicationOptions = ['Phlebitis', 'Extravasation', 'Infiltration'];
@@ -38,8 +40,8 @@ export default function IvCareModal({
   onClose,
   departmentId,
   departmentName,
-  supabase,
   onSuccess,
+  optionalAnalysis = false,
 }: IvCareModalProps) {
   const [activeTab, setActiveTab] = useState<'complication' | 'monthly'>('complication');
   const [saving, setSaving] = useState(false);
@@ -76,7 +78,7 @@ export default function IvCareModal({
 
     setSaving(true);
     try {
-      const finalSite = site === 'อื่นๆ ระบุเพิ่ม' ? `อื่นๆ: ${otherSite}` : site;
+      const finalSite = site === 'อื่นๆ ระบุเพิ่ม' ? `อื่นๆ: ${otherSite}` : site || null;
 
       await saveUnitRecord('iv-complication',{
         department_id: Number(departmentId),
@@ -85,7 +87,7 @@ export default function IvCareModal({
         an,
         complication,
         grade: Number(grade),
-        route,
+        route: route || null,
         site: finalSite,
         contributing_factors: {version:1,groups:IV_FACTOR_GROUPS.map(group=>({code:group.code,label:group.label,items:group.children.filter(parent=>factors[parent.code]).map(parent=>({code:parent.code,label:parent.label,detail:factors[parent.code].detail.trim(),causes:parent.options.filter(sub=>factors[parent.code].selected.includes(sub.code)).map(sub=>({code:sub.code,label:sub.label}))}))})).filter(group=>group.items.length)},
         status: 'pending', // 👈 เพิ่มสถานะเริ่มต้นเพื่อให้หัวหน้าตรวจสอบอนุมัติ
@@ -209,7 +211,7 @@ export default function IvCareModal({
                   <label className="block text-xs font-semibold text-teal-900 mb-1">AN</label>
                   <input
                     type="text"
-                    placeholder="ระบุ AN (ถ้ามี)"
+                    placeholder="ระบุ AN (ถ้ามี • OPD ไม่ต้องกรอก)"
                     value={an}
                     onChange={(e) => setAn(e.target.value)}
                     className="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-teal-500"
@@ -252,28 +254,26 @@ export default function IvCareModal({
               {/* 2 คอลัมน์: ทางที่ให้ และ ตำแหน่งที่เกิด */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">ทางที่ให้</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">ทางที่ให้ <span className="font-normal text-gray-400">(ถ้ามี)</span></label>
                   <select
                     value={route}
                     onChange={(e) => setRoute(e.target.value)}
                     className="w-full border border-gray-300 rounded-lg p-2.5 text-sm bg-white"
-                    required
                   >
-                    <option value="" disabled>-- ระบุทางที่ให้ --</option>
+                    <option value="">-- ไม่ระบุ --</option>
                     {routeOptions.map((r) => (
                       <option key={r} value={r}>{r}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">ตำแหน่งที่เกิด</label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">ตำแหน่งที่เกิด <span className="font-normal text-gray-400">(ถ้ามี)</span></label>
                   <select
                     value={site}
                     onChange={(e) => setSite(e.target.value)}
                     className="w-full border border-gray-300 rounded-lg p-2.5 text-sm bg-white"
-                    required
                   >
-                    <option value="" disabled>-- ระบุตำแหน่งที่เกิด --</option>
+                    <option value="">-- ไม่ระบุ --</option>
                     {siteOptions.map((s) => (
                       <option key={s} value={s}>{s}</option>
                     ))}
@@ -296,7 +296,12 @@ export default function IvCareModal({
                 </div>
               )}
 
-              <IvCareFactorFields value={factors} onChange={setFactors} disabled={saving}/>
+              {optionalAnalysis ? (
+                <details className="rounded-xl border border-slate-200 bg-white">
+                  <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold text-teal-900">วิเคราะห์ปัจจัยที่ส่งผลให้เกิด <span className="font-normal text-slate-500">(ไม่บังคับ • ลงภายหลังได้)</span></summary>
+                  <div className="p-2"><IvCareFactorFields value={factors} onChange={setFactors} disabled={saving} detailRequired={false}/></div>
+                </details>
+              ) : <IvCareFactorFields value={factors} onChange={setFactors} disabled={saving}/>}
 
               <div className="flex justify-end gap-3 pt-4 border-t">
                 <button

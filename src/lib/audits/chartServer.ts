@@ -95,6 +95,11 @@ export function maskPatient<T extends Record<string, any>>(row: T, scope: Set<nu
   if (!scope || scope.has(Number(row.department_id))) return row;
   return { ...row, hn: row.hn ? MASKED : row.hn, an: row.an ? MASKED : row.an, masked: true };
 }
+export const IV_CARE_ALL = 'iv_care_all';
+/** IV care: ผู้รับผิดชอบกลุ่มการบันทึกได้ทุกหน่วยงาน (หน่วยงานเติมการวิเคราะห์ต่อ) */
+export function canRecordIvCare(user: AuditUser, departmentId: number) {
+  return user.permissions.includes(IV_CARE_ALL) || canCreate(user, departmentId);
+}
 export const PRESSURE_SORE_ALL = 'pressure_sore_all';
 /** Pressure sore: ผู้มีสิทธิ์บันทึกทุกหน่วยงาน หรือสิทธิ์ปกติของหน่วยงานนั้น (อนุมัติยังใช้ canApprove) */
 export function canRecordPressureSore(user: AuditUser, departmentId: number) {

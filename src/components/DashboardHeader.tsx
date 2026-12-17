@@ -167,7 +167,7 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
     onSidebarSelect?.(section);
     if(destination&&pathname!==destination)router.push(destination);
   };
-  const active = (id:string) => id==='dashboard' ? pathname.startsWith('/dashboard/nursing-dashboard') : id==='nso' ? pathname.startsWith('/dashboard/nso-strategy') : id==='work' ? ['/dashboard/work','/dashboard/pressure-sore-entry','/dashboard/departments','/dashboard/nursing/','/dashboard/committee','/dashboard/staffing'].some(p=>pathname.startsWith(p)) && !pathname.startsWith('/dashboard/staffing/inspection-report') : false;
+  const active = (id:string) => id==='dashboard' ? pathname.startsWith('/dashboard/nursing-dashboard') : id==='nso' ? pathname.startsWith('/dashboard/nso-strategy') : id==='work' ? ['/dashboard/work','/dashboard/pressure-sore-entry','/dashboard/iv-care-entry','/dashboard/departments','/dashboard/nursing/','/dashboard/committee','/dashboard/staffing'].some(p=>pathname.startsWith(p)) && !pathname.startsWith('/dashboard/staffing/inspection-report') : false;
   const hasDepartment = departmentId != null && String(departmentId).trim() !== '';
   const myDeptHref = hasDepartment ? `/dashboard/departments/${encodeURIComponent(String(departmentId))}` : '/dashboard/departments';
   const onMyDept = !!userName && (pathname===myDeptHref || pathname.startsWith(myDeptHref+'/'));

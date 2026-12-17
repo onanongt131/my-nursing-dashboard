@@ -8,7 +8,7 @@ export default function PressureSoreEntryClient({departments}:{departments:{id:n
  return <div className="space-y-4">
   <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
    <h1 className="text-xl font-bold text-emerald-950">บันทึก Pressure sore</h1>
-   <p className="mt-1 text-sm text-slate-500">บันทึกได้ทุกหน่วยงานที่เปิดใช้ Pressure sore • หัวหน้าหน่วยงานเป็นผู้อนุมัติ</p>
+   <p className="mt-1 text-sm text-slate-500">บันทึกได้ทุกหน่วยงานที่เปิดใช้ Pressure sore • ส่วนวิเคราะห์ (ส่วนที่ 3–5) ไม่บังคับ หน่วยงานเข้าไปเติมต่อ • หัวหน้าหน่วยงานอนุมัติได้เมื่อลงผลวิเคราะห์ครบ</p>
    <div className="mt-4 flex flex-wrap items-end gap-3">
     <label className="text-sm"><span className="mb-1 block font-medium text-slate-700">หน่วยงาน</span>
      <select value={dept} onChange={e=>{setDept(e.target.value);setCounts({pending:0,total:0});}} className="min-w-[240px] rounded-xl border px-3 py-2">
@@ -26,6 +26,6 @@ export default function PressureSoreEntryClient({departments}:{departments:{id:n
     {counts.total===0&&<tr><td colSpan={6} className="p-3 text-slate-500">ยังไม่มีรายการ Pressure sore รออนุมัติของหน่วยงานนี้</td></tr>}
     <PressureSorePendingRows key={dept+':'+reload} departmentId={dept} onCountsChange={setCounts}/>
    </tbody></table></section>}
-  {dept&&<PressureSoreModal isOpen={open} onClose={()=>{setOpen(false);setReload(n=>n+1);}} departmentId={dept} departmentName={current?.name} onSuccess={()=>setReload(n=>n+1)}/>}
+  {dept&&<PressureSoreModal optionalAnalysis isOpen={open} onClose={()=>{setOpen(false);setReload(n=>n+1);}} departmentId={dept} departmentName={current?.name} onSuccess={()=>setReload(n=>n+1)}/>}
  </div>;
 }

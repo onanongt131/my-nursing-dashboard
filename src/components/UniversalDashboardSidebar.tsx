@@ -54,7 +54,7 @@ function sectionFor(path:string){
   if(path==='/dashboard/staffing/inspection-report'||path.startsWith('/dashboard/staffing/inspection-report/'))return 'daily';
   if(path.startsWith('/dashboard/staffing'))return 'staff';
   if(path.startsWith('/dashboard/committee'))return 'committee';
-  if(path.startsWith('/dashboard/pressure-sore-entry'))return 'entry';
+  if(path.startsWith('/dashboard/pressure-sore-entry')||path.startsWith('/dashboard/iv-care-entry'))return 'entry';
   if(['/dashboard/category','/dashboard/strategy','/dashboard/rm'].some(p=>path===p||path.startsWith(p+'/')))return 'kpis';
   if(['/dashboard/productivity','/dashboard/wp-qa','/dashboard/iv-care','/dashboard/audit-chart','/dashboard/fall-report','/dashboard/pressure-sore-report','/dashboard/readmit-report','/dashboard/ama-report','/dashboard/readmit-ama','/dashboard/inpatient-days'].some(p=>path===p||path.startsWith(p+'/')))return 'monthly';
   return 'all';
@@ -85,7 +85,7 @@ export default function UniversalDashboardSidebar({departmentId,departments=[],s
     {label:'16 กลุ่มงาน',items:nursingBranches},
     {label:'คณะกรรมการ',items:committees},
     {label:'อัตรากำลัง',items:workforce},
-    {label:'บันทึกข้อมูล',items:pressureSoreEntry?[{label:'บันทึก Pressure sore (ทุกหน่วยงาน)',href:'/dashboard/pressure-sore-entry'}]:[]},
+    {label:'บันทึกข้อมูล',items:[{label:'บันทึก IV care',href:'/dashboard/iv-care-entry'},...(pressureSoreEntry?[{label:'บันทึก Pressure sore (ทุกหน่วยงาน)',href:'/dashboard/pressure-sore-entry'}]:[])]},
     {label:'ตัวชี้วัดตามแผน',items:kpis},
     {label:'ตัวชี้วัดรายเดือน',items:monthly},
     {label:'รายงานประจำวัน',items:dailyReports},

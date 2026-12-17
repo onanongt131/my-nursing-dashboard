@@ -78,7 +78,8 @@ export function analyzeCase(a:Analysis){
  return {gaps,factors,suggestion,answered};
 }
 /** ทำความสะอาดข้อมูลวิเคราะห์จากผู้ใช้/VNDR: เก็บเฉพาะคีย์ที่รู้จัก ค่าตัวเลือกต้องอยู่ในรายการ */
-export function cleanAnalysis(input:unknown):{analysis:Analysis}|{error:string}{
+/** partial: ฝ่ายการบันทึกให้ เว้นส่วนวิเคราะห์ไว้ให้หน่วยงานเติม (ยังต้องมีตำแหน่งและระดับแผล) */
+export function cleanAnalysis(input:unknown,{partial=false}:{partial?:boolean}={}):{analysis:Analysis}|{error:string}{
  const raw=(input&&typeof input==='object'?input:{}) as Record<string,unknown>,out:Analysis={};
  const defs=new Map(ANALYSIS_SECTIONS.flatMap(s=>s.fields).map(f=>[f.key,f]));
  for(const key of ANALYSIS_KEYS){const v=String(raw[key]??'').trim();if(!v)continue;if(v.length>(key==='care_gap'?2000:500))return {error:'ข้อความยาวเกินกำหนด'};const d=defs.get(key);
@@ -90,9 +91,10 @@ export function cleanAnalysis(input:unknown):{analysis:Analysis}|{error:string}{
   if(key==='stage'&&!WOUND_STAGES.some(([l])=>l===v))return {error:'ระดับความรุนแรงแรกพบไม่ถูกต้อง'};
   if(key==='positions'&&v.split('|').some(p=>!(WOUND_POSITIONS as readonly string[]).includes(p)))return {error:'ตำแหน่งแผลไม่ถูกต้อง'};
   out[key]=v;}
- for(const d of defs.values())if(d.required&&!out[d.key])return {error:`กรุณาระบุ${d.label}`};
+ if(!partial)for(const d of defs.values())if(d.required&&!out[d.key])return {error:`กรุณาระบุ${d.label}`};
  if(!out.positions)return {error:'กรุณาเลือกตำแหน่งที่เกิดแผล'};
  if(!out.stage)return {error:'กรุณาเลือกระดับความรุนแรงแรกพบ'};
+ if(partial){delete out.avoidability;delete out.care_gap;return {analysis:out};}
  if(!out.avoidability)return {error:'กรุณาสรุปประเภทของแผลกดทับ (ส่วนที่ 5)'};
  if(out.avoidability===AVOIDABILITY[0]&&!out.care_gap)return {error:'กรุณาระบุช่องว่างหลักในกระบวนการดูแล (กรณีหลีกเลี่ยงได้)'};
  return {analysis:out};
@@ -100,9 +102,19 @@ export function cleanAnalysis(input:unknown):{analysis:Analysis}|{error:string}{
 /** แปลงเป็นรูปแบบ case_review ของ VNDR (ชื่อคีย์เดียวกับแบบวิเคราะห์ใน VNDR) */
 export function toCaseReview(a:Analysis,core:Record<string,string>){
  const {positions,avoidability,care_gap,...rest}=a;
- return {...rest,days_from_admit:core.admitted_date&&core.wound_found_date?String(Math.round((Date.parse(core.wound_found_date)-Date.parse(core.admitted_date))/86400000)):'',wound_sites:positions.split('|').filter(Boolean),conclusion:avoidability,main_gap:care_gap||'',
+ return {...rest,days_from_admit:core.admitted_date&&core.wound_found_date?String(Math.round((Date.parse(core.wound_found_date)-Date.parse(core.admitted_date))/86400000)):'',wound_sites:positions.split('|').filter(Boolean),conclusion:avoidability||'',main_gap:care_gap||'',
   diagnosis:core.diagnosis,sex:core.sex,age:core.age,admit_date:core.admitted_date,admission_braden:core.admission_bs,admission_pressure_sore:core.admission_pressure_sore,
   found_date:core.wound_found_date,found_bs:core.found_bs,discharge_status:core.discharge_status,transfer_department_id:core.transfer_department_id,wound_outcome:core.wound_outcome,recorded_from:'dashboard'};
+}
+/** case_review (รูปแบบ VNDR) → ค่าในแบบฟอร์ม สำหรับเติมผลวิเคราะห์ภายหลัง */
+export function fromCaseReview(review:unknown):Analysis{
+ if(!review||typeof review!=='object')return {};
+ const r=review as Record<string,unknown>,out:Analysis={};
+ for(const [k,v] of Object.entries(r))if(typeof v==='string'&&v)out[k]=v;
+ if(Array.isArray(r.wound_sites))out.positions=r.wound_sites.map(String).join('|');
+ if(typeof r.conclusion==='string'&&r.conclusion)out.avoidability=r.conclusion;
+ if(typeof r.main_gap==='string'&&r.main_gap)out.care_gap=r.main_gap;
+ return out;
 }
 export const woundSite=(a:Analysis)=>a.positions.split('|').map(p=>p==='อื่นๆ'&&a.wound_site_other?`อื่นๆ: ${a.wound_site_other}`:p).join(', ').slice(0,500);
 /** ส่วนที่ 3–4 แบบตาราง: ข้อคำถาม | ตัวเลือก | ช่องระบุรายละเอียดที่คู่กัน (ชุดเดียวกับ VNDR) */

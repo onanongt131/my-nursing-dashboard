@@ -25,7 +25,7 @@ export async function POST(request:NextRequest){try{
  const dept=body.department_id;if(!validDept(dept))return fail('รหัสหน่วยงานไม่ถูกต้อง');if(!canRecordPressureSore(user,dept))return fail('ไม่มีสิทธิ์บันทึกหน่วยงานนี้',403);if(!await isPressureSoreIpd(dept))return fail('Pressure sore ใช้เฉพาะหน่วยงาน IPD ที่เปิดใช้งาน',403);
  const values={...emptyPressureSore};for(const key of Object.keys(values) as (keyof typeof values)[])values[key]=typeof body[key]==='string'?(body[key] as string).trim():'';
  // ข้อมูลวิเคราะห์ 5 ส่วน (ไม่บังคับสำหรับ client เดิม) + ผลวิเคราะห์อัตโนมัติฝั่ง server
- let analysis:Record<string,unknown>|null=null;if(body.analysis!==undefined){const cleaned=cleanAnalysis(body.analysis);if('error' in cleaned)return fail(cleaned.error);const auto=analyzeCase(cleaned.analysis);analysis={...toCaseReview(cleaned.analysis,values),auto_suggestion:auto.suggestion,auto_gaps:auto.gaps,auto_factors:auto.factors};}
+ let analysis:Record<string,unknown>|null=null;if(body.analysis!==undefined){const cleaned=cleanAnalysis(body.analysis,{partial:body.analysis_partial===true});if('error' in cleaned)return fail(cleaned.error);const auto=analyzeCase(cleaned.analysis);analysis={...toCaseReview(cleaned.analysis,values),auto_suggestion:auto.suggestion,auto_gaps:auto.gaps,auto_factors:auto.factors};}
  const issue=validatePressureSore(values);if(issue)return NextResponse.json({error:issue.message,field:issue.field},{status:400});
  const {data:department,error:de}=await db().from('departments').select('id').eq('id',dept).maybeSingle();if(de||!department)return fail('ไม่พบหน่วยงาน');
  const target=values.discharge_status==='ย้าย'?Number(values.transfer_department_id):null;

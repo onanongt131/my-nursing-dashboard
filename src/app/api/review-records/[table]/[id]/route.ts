@@ -52,7 +52,7 @@ export async function PATCH(r:NextRequest,c:Context){try{
  }
  const merged={...item,...changes};
  if(!requiresReview(merged))return fail('แก้ไขได้เฉพาะข้อมูลปีงบประมาณ 2570 เป็นต้นไป');
- const required:Record<string,string[]>={nursing_chart_audits:['audit_date','auditor_name'],wp_qa_records:['audit_month','auditor_name'],iv_care_complications:['record_date','hn','complication','grade','route','site'],iv_care_monthly_summaries:['audit_month','total_infusion_days','total_sites','total_punctures','first_attempt_punctures'],fall_incident_records:['incident_date','hn','shift','severity','risk_score','description'],readmit_incident_records:['hn','an'],ama_incident_records:['incident_date','hn','an','treatment_right','ama_reason'],nso_special_audits:['audit_date','auditor_name'],nso_special_wp_records:['audit_month','auditor_name']};
+ const required:Record<string,string[]>={nursing_chart_audits:['audit_date','auditor_name'],wp_qa_records:['audit_month','auditor_name'],iv_care_complications:['record_date','hn','complication','grade'],iv_care_monthly_summaries:['audit_month','total_infusion_days','total_sites','total_punctures','first_attempt_punctures'],fall_incident_records:['incident_date','hn','shift','severity','risk_score','description'],readmit_incident_records:['hn','an'],ama_incident_records:['incident_date','hn','an','treatment_right','ama_reason'],nso_special_audits:['audit_date','auditor_name'],nso_special_wp_records:['audit_month','auditor_name']};
  for(const key of required[table]||[])if(merged[key]===null||merged[key]===undefined||String(merged[key]).trim()==='')return fail(`กรุณาระบุ ${labels[key]||key}`);
 
  if(table==='nso_special_audits'){

@@ -34,7 +34,7 @@ export default function WorkHub({ units, pressureSoreEntry }: { units: Unit[]; p
   const branches = nursingBranches.map((b, i) => ({ ...b, no: i + 1 })).filter(b => match(q, b.label));
   const comm = filterItems(q, committees);
   const staff = filterItems(q, workforce);
-  const entry = filterItems(q, pressureSoreEntry ? [{ label: 'บันทึก Pressure sore (ทุกหน่วยงาน)', href: '/dashboard/pressure-sore-entry' }] : []);
+  const entry = filterItems(q, [{ label: 'บันทึก IV care', href: '/dashboard/iv-care-entry' }, ...(pressureSoreEntry ? [{ label: 'บันทึก Pressure sore (ทุกหน่วยงาน)', href: '/dashboard/pressure-sore-entry' }] : [])]);
   const unitCount = unitGroups.reduce((n, [, l]) => n + l.length, 0);
   const nothing = unitCount + branches.length + comm.length + staff.length + entry.length === 0;
 

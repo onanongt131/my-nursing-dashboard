@@ -1,6 +1,6 @@
 import {isManualTotalsDepartment} from '@/lib/dialysisServer';
 import {fallStats,fallPatientDays,amaStats,readmitDenominator,requireComplete} from '@/lib/unitRecords/monthlyStats';
-import {currentUser,canCreate,canRead,db,fail,validDept,isRecord} from '@/lib/audits/chartServer';
+import {currentUser,canCreate,canRecordIvCare,canRead,db,fail,validDept,isRecord} from '@/lib/audits/chartServer';
 import {InputError,monthScope,prepareRecord} from '@/lib/unitRecords/validation';
 import {requiresReview} from '@/lib/review/period';
 export const dynamic='force-dynamic';
@@ -22,7 +22,7 @@ export async function POST(request:Request){try{
  const user=await currentUser();if(!user)return fail('กรุณาเข้าสู่ระบบใหม่',401);
  const raw=await request.text();if(raw.length>70000)return fail('ข้อมูลใหญ่เกินกำหนด',413);let b;try{b=JSON.parse(raw);}catch{return fail('ข้อมูลไม่ถูกต้อง');}
  if(!isRecord(b)||!validDept(b.department_id))return fail('หน่วยงานไม่ถูกต้อง');
- if(!canCreate(user,b.department_id))return fail('บัญชีนี้บันทึกได้เฉพาะหน่วยงานที่ได้รับสิทธิ์',403);
+ if(!(String(b.action||'').startsWith('iv-')?canRecordIvCare(user,b.department_id):canCreate(user,b.department_id)))return fail('บัญชีนี้บันทึกได้เฉพาะหน่วยงานที่ได้รับสิทธิ์',403);
  const record=prepareRecord(String(b.action||''),b,b.department_id),payload:Record<string,unknown>={...record.payload,status:requiresReview(record.payload)?'pending':'approved'};
  if(record.scope){
   payload.readmit_count=await countReadmits(b.department_id,record.scope);

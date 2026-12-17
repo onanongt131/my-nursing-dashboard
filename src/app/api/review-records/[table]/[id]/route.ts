@@ -2,7 +2,7 @@ import {isManualTotalsDepartment} from '@/lib/dialysisServer';
 import {readmitDenominator,requireComplete} from '@/lib/unitRecords/monthlyStats';
 import {requiresReview} from '@/lib/review/period';
 import {NextRequest,NextResponse} from 'next/server';
-import {db,currentUser,canCreate,canApprove,canRecordPressureSore,fail,unexpected,isRecord,validDate,validateLRSubmission,validateLRDraft,validateSpecialUnitAnswers} from '@/lib/audits/chartServer';
+import {db,currentUser,canCreate,canApprove,canRecordPressureSore,canRecordIvCare,fail,unexpected,isRecord,validDate,validateLRSubmission,validateLRDraft,validateSpecialUnitAnswers} from '@/lib/audits/chartServer';
 import {fields,derived,numeric,choices,labels} from '@/lib/review/fields';
 import {validatePressureSore,emptyPressureSore,type PressureSoreValues} from '@/lib/pressureSore';
 import {pressurePatientDays,isPressureSoreIpd} from '@/lib/pressureSoreServer';
@@ -14,7 +14,7 @@ import {invalidateDepartmentKpi} from '@/lib/kpiCache';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 type Context={params:Promise<{table:string;id:string}>};
 async function context(c:Context){const {table,id}=await c.params;if(!Object.hasOwn(fields,table)||!/^([0-9]+|[0-9a-f-]{36})$/i.test(id))return {error:fail('รายการไม่ถูกต้อง')};const user=await currentUser();if(!user)return {error:fail('กรุณาเข้าสู่ระบบ',401)};const {data:item,error}=await db().from(table).select('*').eq('id',id).maybeSingle();if(error)return {error:unexpected(error)};if(!item)return {error:fail('ไม่พบรายการ',404)};if(!requiresReview(item))return {error:fail('ข้อมูลก่อนปีงบประมาณ 2570 ไม่อยู่ในขั้นตอนแก้ไขและอนุมัติ',409)};const dept=Number(item.department_id);if(!(canCreate(user,dept)||(['pressure_sore_incident_records','pressure_sore_monthly_summaries'].includes(table)&&canRecordPressureSore(user,dept))))return {error:fail('ไม่มีสิทธิ์แก้ไขหน่วยงานนี้',403)};// รายการที่อนุมัติแล้ว: แก้ไขได้เฉพาะหัวหน้าผู้มีสิทธิ์อนุมัติ (สถานะยังคงอนุมัติ)
- if(!['pending','draft'].includes(item.status)&&!(item.status==='approved'&&canApprove(user,dept)))return {error:fail('อนุมัติแล้ว แก้ไขได้เฉพาะหัวหน้าผู้มีสิทธิ์อนุมัติ',409)};if(item.created_by&&item.created_by!==user.id&&!canApprove(user,dept))return {error:fail('แก้ไขได้เฉพาะผู้บันทึกหรือหัวหน้าผู้มีสิทธิ์',403)};return {table,id,user,item,dept};}
+ if(!['pending','draft'].includes(item.status)&&!(item.status==='approved'&&canApprove(user,dept)))return {error:fail('อนุมัติแล้ว แก้ไขได้เฉพาะหัวหน้าผู้มีสิทธิ์อนุมัติ',409)};if(item.created_by&&item.created_by!==user.id&&!canApprove(user,dept)&&!(table.startsWith('iv_care_')&&item.status!=='approved'&&canRecordIvCare(user,dept)))return {error:fail('แก้ไขได้เฉพาะผู้บันทึกหรือหัวหน้าผู้มีสิทธิ์',403)};return {table,id,user,item,dept};}
 async function computed(table:string,item:Record<string,any>,dept:number,manualTotals:boolean){
  const changes:Record<string,number>={};if(table==='pressure_sore_monthly_summaries'){const days=await pressurePatientDays(dept,item.month);if(!days.complete)throw new Error('ข้อมูลคงพยาบาลเวรบ่ายไม่ครบ กรุณาแก้สถิติต้นทาง');changes.surveillance_patient_days=days.total as number;}
  if(!manualTotals&&(table==='fall_monthly_summary'||table==='ama_monthly_summary')){

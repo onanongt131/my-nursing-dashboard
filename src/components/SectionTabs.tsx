@@ -56,12 +56,15 @@ function workTabs(units: TabUnit[], pressureSoreEntry: boolean): Tab[] {
     { label: 'คณะกรรมการ', children: committees },
     { label: 'อัตรากำลัง', children: workforce },
   ];
-  if (pressureSoreEntry) tabs.push({ label: 'บันทึกข้อมูล', children: [{ label: 'บันทึก Pressure sore (ทุกหน่วยงาน)', href: '/dashboard/pressure-sore-entry' }] });
+  tabs.push({ label: 'บันทึกข้อมูล', children: [
+    { label: 'บันทึก IV care', href: '/dashboard/iv-care-entry' },
+    ...(pressureSoreEntry ? [{ label: 'บันทึก Pressure sore (ทุกหน่วยงาน)', href: '/dashboard/pressure-sore-entry' }] : []),
+  ] });
   return tabs;
 }
 export const isWorkPath = (path: string) =>
   path === '/dashboard/work' || under(path, '/dashboard/departments') || path.startsWith('/dashboard/nursing/') ||
-  under(path, '/dashboard/pressure-sore-entry') || under(path, '/dashboard/committee') ||
+  under(path, '/dashboard/pressure-sore-entry') || under(path, '/dashboard/iv-care-entry') || under(path, '/dashboard/committee') ||
   (under(path, '/dashboard/staffing') && !under(path, '/dashboard/staffing/inspection-report'));
 
 /** ชุดแท็บของหน้าปัจจุบัน หรือ null ถ้าหน้านี้ไม่มีแท็บ (เช่น หน่วยงานภายใน, 16 กลุ่มงาน) */

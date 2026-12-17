@@ -12,8 +12,10 @@ interface IvCareModalProps {
   onClose: () => void;
   departmentId: string | number;
   departmentName: string;
-  supabase: any;
+  supabase?: any;
   onSuccess: () => void;
+  /** หน้า "บันทึกข้อมูล": ส่วนวิเคราะห์ปัจจัยไม่บังคับ */
+  optionalAnalysis?: boolean;
 }
 
 const complicationOptions = ['Phlebitis', 'Extravasation', 'Infiltration'];
@@ -38,8 +40,8 @@ export default function IvCareModal({
   onClose,
   departmentId,
   departmentName,
-  supabase,
   onSuccess,
+  optionalAnalysis = false,
 }: IvCareModalProps) {
   const [activeTab, setActiveTab] = useState<'complication' | 'monthly'>('complication');
   const [saving, setSaving] = useState(false);
@@ -296,7 +298,12 @@ export default function IvCareModal({
                 </div>
               )}
 
-              <IvCareFactorFields value={factors} onChange={setFactors} disabled={saving}/>
+              {optionalAnalysis ? (
+                <details className="rounded-xl border border-slate-200 bg-white">
+                  <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold text-teal-900">วิเคราะห์ปัจจัยที่ส่งผลให้เกิด <span className="font-normal text-slate-500">(ไม่บังคับ • ลงภายหลังได้)</span></summary>
+                  <div className="p-2"><IvCareFactorFields value={factors} onChange={setFactors} disabled={saving} detailRequired={false}/></div>
+                </details>
+              ) : <IvCareFactorFields value={factors} onChange={setFactors} disabled={saving}/>}
 
               <div className="flex justify-end gap-3 pt-4 border-t">
                 <button

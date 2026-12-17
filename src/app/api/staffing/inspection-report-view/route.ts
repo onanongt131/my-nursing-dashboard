@@ -4,6 +4,9 @@ export const dynamic='force-dynamic';
 const columns='department_id,date,shift,carry_forward,new_admission,transfer_in,discharge,transfer_out,dead,surgery,sick_baby,high_flow,ventilator,score_5,score_4,nursing_count,staff_names,normal_labor,in_labor';
 const erColumns='report_date,shift,total,admit,emergency,et_tube,ems_a,ems_b,dead,refer_in,refer_out,refer_back,command_count,er_doctors,er_nurses,refer_nurse,command_nurse,ems_staff,vc,ari,problems,inspector_name,inspector_position,inspector_signature,er_status';
 const SHIFTS=['เวรเช้า','เวรบ่าย','เวรดึก'];
+// รายงานนับวันเป็น เช้า→บ่าย→ดึก แต่ VNDR/ตาราง er_shift_reports นับ ดึก→เช้า→บ่าย
+// เวรดึกของวันที่ D ในรายงาน (00.30-08.30 น. ของวันถัดไป) = เวรดึกวันที่ D+1 ในข้อมูล
+const dataDate=(date:string,shift:string)=>{if(shift!=='เวรดึก')return date;const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);};
 const SIGNATURE=/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 /** บันทึกปัญหา/เหตุการณ์ • ลงชื่อ ได้: ผู้ดูแลระบบ, หัวหน้าพยาบาล หรือสิทธิ์พิเศษ inspection_report */
 const canRecordInspection=(u:AuditUser)=>['admin','head_nurse'].includes(u.role)||u.permissions.includes('inspection_report');
@@ -14,17 +17,17 @@ export async function GET(request:Request){try{
  const user=await currentUser();if(!user)return fail('กรุณาเข้าสู่ระบบด้วยบัญชีที่ได้รับอนุมัติ',401);
  const params=new URL(request.url).searchParams,date=params.get('date'),shift=params.get('shift');
  if(!validDate(date)||!SHIFTS.includes(shift||''))return fail('วันที่หรือเวรไม่ถูกต้อง');
- const client=db();
+ const client=db(),day=dataDate(date!,shift!);
  const {data:rows,error:departmentError}=await client.from('departments').select('id,Department');
  if(departmentError)return fail('อ่านหน่วยงานรายงานไม่สำเร็จ',503);
  const departments=(rows||[]).filter(d=>isInspectionWard(d.Department||'')),ids=departments.map(d=>d.id);
  let records:Record<string,unknown>[]=[];
- if(ids.length){const result=await client.from('daily_staffing').select(columns).eq('date',date).eq('shift',shift).in('department_id',ids).limit(1000);
+ if(ids.length){const result=await client.from('daily_staffing').select(columns).eq('date',day).eq('shift',shift).in('department_id',ids).limit(1000);
  if(result.error)return fail('อ่านรายงานเวรตรวจการไม่สำเร็จ',503);records=result.data||[];}
  let er:Record<string,unknown>|null=null,entry:Record<string,unknown>|null=null;
- {let result=await client.from('er_shift_reports').select(erColumns+',inspection_entry').eq('report_date',date).eq('shift',shift).maybeSingle();
+ {let result=await client.from('er_shift_reports').select(erColumns+',inspection_entry').eq('report_date',day).eq('shift',shift).maybeSingle();
  // ยังไม่ได้รัน SQL เพิ่มคอลัมน์ inspection_entry → อ่านแบบเดิม
- if(result.error)result=await client.from('er_shift_reports').select(erColumns).eq('report_date',date).eq('shift',shift).maybeSingle();
+ if(result.error)result=await client.from('er_shift_reports').select(erColumns).eq('report_date',day).eq('shift',shift).maybeSingle();
  if(!result.error&&result.data){
   const row=result.data as unknown as Record<string,unknown>;
   entry=(row.inspection_entry&&typeof row.inspection_entry==='object')?row.inspection_entry as Record<string,unknown>:null;
@@ -54,7 +57,7 @@ export async function POST(request:Request){try{
  const signature=typeof body.signature==='string'&&body.signature?body.signature:null;
  if(signature&&(!SIGNATURE.test(signature)||signature.length>300000))return fail('ลายเซ็นไม่ถูกต้องหรือมีขนาดใหญ่เกินไป');
  const entry={problems,name:clean(body.name,120),position:clean(body.position,120),signature,updated_by:user.id,updated_at:new Date().toISOString()};
- const {error}=await db().from('er_shift_reports').upsert({report_date:date,shift,inspection_entry:entry},{onConflict:'report_date,shift'});
+ const {error}=await db().from('er_shift_reports').upsert({report_date:dataDate(date,shift),shift,inspection_entry:entry},{onConflict:'report_date,shift'});
  if(error)return fail(/inspection_entry|er_shift_reports/.test(error.message)?'ยังไม่ได้สร้างตาราง/คอลัมน์ใน Supabase (รัน supabase/er_shift_reports.sql)':'บันทึกไม่สำเร็จ',503);
  return Response.json({ok:true});
 }catch{return fail('บันทึกไม่สำเร็จ กรุณาติดต่อผู้ดูแลระบบ',503);}}

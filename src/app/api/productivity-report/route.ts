@@ -91,24 +91,13 @@ async function dialysisMonthlyNp(client: ReturnType<typeof db>, ids: number[]) {
 /** ชั่วโมงการพยาบาลต่อผู้ป่วย 1 รายของ ER แยกตามระดับความเร่งด่วน */
 const ER_HOURS = { npE: 3.2, npU: 2.5, npN1: 1, npN2: 0.5 } as const;
 
-/** จำนวนพยาบาลในเวร = รายชื่อใน er_nurses + refer_nurse + command_nurse (คั่นด้วย , หรือขึ้นบรรทัดใหม่ ชื่อซ้ำนับครั้งเดียว) */
-function erNurseCount(report: Record<string, any>) {
-  const names = new Set<string>();
-  for (const field of ['er_nurses', 'refer_nurse', 'command_nurse']) {
-    for (const name of String(report[field] ?? '').split(/[,،;\n]+/)) {
-      const clean = name.trim();
-      if (clean && clean !== '-') names.add(clean);
-    }
-  }
-  return names.size;
-}
-
-/** NP ของ ER ต่อเวร = (Emergent×3.2 + Urgent×2.5 + Non-urgent 1×1 + Non-urgent 2×0.5) ÷ (จำนวนพยาบาลในรายงานเวร ER × 7) × 100
+/** NP ของ ER ต่อเวร = (Emergent×3.2 + Urgent×2.5 + Non-urgent 1×1 + Non-urgent 2×0.5) ÷ (rnCount × 7) × 100
+ *  (rnCount = จำนวน RN ในเวรที่ ER ส่งมากับรายงานเวร ตรงกับค่า NP ในหน้ารายงาน ER ของ VNDR)
  *  แล้วเฉลี่ยเวรในวัน และเฉลี่ยวันในเดือน แบบเดียวกับหอผู้ป่วยอื่น */
 async function erMonthlyNp(client: ReturnType<typeof db>, id: number) {
   const reports: Record<string, any>[] = [];
   for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await client.from('er_shift_reports').select('report_date,shift,er_data,er_nurses,refer_nurse,command_nurse')
+    const { data, error } = await client.from('er_shift_reports').select('report_date,shift,er_data')
       .gte('report_date', NP_REPORT_START).lt('report_date', NP_REPORT_END).order('id').range(offset, offset + 999);
     if (error) {
       if (/er_shift_reports/.test(String(error.message))) return [];
@@ -119,9 +108,9 @@ async function erMonthlyNp(client: ReturnType<typeof db>, id: number) {
   }
   const shifts: DailyProductivity[] = [];
   for (const report of reports) {
-    const people = erNurseCount(report);
     const er = report.er_data && typeof report.er_data === 'object' ? report.er_data : null;
-    if (!er || people <= 0) continue;
+    const people = Number(er?.rnCount);
+    if (!er || !(people > 0)) continue;
     const counts = Object.keys(ER_HOURS).map(key => Number(er[key]));
     if (!counts.some(Number.isFinite)) continue;
     const hours = Object.entries(ER_HOURS).reduce((sum, [key, h]) => sum + (Number(er[key]) || 0) * h, 0);

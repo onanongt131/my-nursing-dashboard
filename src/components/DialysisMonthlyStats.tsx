@@ -78,8 +78,8 @@ export default function DialysisMonthlyStats({ departmentId, entryRequest = 0 }:
     {notice && <p role="status" className="text-emerald-700">{notice}</p>}
     {!data && !error && <p role="status">กำลังโหลดข้อมูล…</p>}
     {data && <><p className="text-sm">NP เดือนนี้ (วันราชการ {workdayRows.filter(row => row.staff > 0).length}/{data.workdays?.length ?? data.dates.length} วันที่บันทึก) {npBadge(totals.staff ? totals.hours / (totals.staff * 7) * 100 : null)} <span className="text-slate-500">· แถวสีเทา = วันหยุด ไม่นำมาคิด NP{data.canEditExisting ? ' · ✏️ แก้ไขข้อมูลที่บันทึกแล้ว' : ''}</span></p>
-      <div className="max-w-full overflow-x-auto"><div className="mx-auto w-fit overflow-hidden rounded-xl border border-teal-100"><table className={"table-fixed border-collapse text-sm " + (data.editable ? "w-[920px]" : "w-[864px]")}>
-        <colgroup><col className="w-[160px]"/><col className="w-[84px]"/>{WORKLOAD.map(key => <col key={key} className="w-[72px]"/>)}<col className="w-[84px]"/><col className="w-[80px]"/><col className="w-[96px]"/>{data.editable && <col className="w-[56px]"/>}</colgroup>
+      <div className="max-w-full overflow-x-auto"><div className="w-full min-w-[864px] overflow-hidden rounded-xl border border-teal-100"><table className="w-full table-fixed border-collapse text-sm">
+        <colgroup><col className="w-[170px]"/><col/>{WORKLOAD.map(key => <col key={key}/>)}<col/><col/><col/>{data.editable && <col className="w-[64px]"/>}</colgroup>
         <thead className="text-xs">
           <tr className="bg-teal-800 text-white">
             <th rowSpan={2} className="px-3 py-2 text-left font-semibold">วันที่</th>

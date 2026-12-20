@@ -3,6 +3,10 @@ import type { NpCompleteness } from '@/lib/productivityReport';
 import { ReportStatusIcon, ReportValue, MonthlyTableViewport } from '@/components/MonthlyReportStatus';
 import ReportMonthHeading from '@/components/ReportMonthHeading';
 import { productivityDepartmentName } from '@/lib/productivityReport';
+import { isDialysis, isEr } from '@/lib/dialysisStats';
+
+// ไตเทียมและ ER คิด NP คนละวิธีกับหอผู้ป่วย จึงวางไว้ท้ายตาราง
+const manualRank = (name: string) => isDialysis(name) ? 1 : isEr(name) ? 2 : 0;
 import { ProductivityEntry } from '@/lib/kpiService';
 
 interface ProductivityTableProps {
@@ -60,7 +64,7 @@ export const ProductivityTable: React.FC<ProductivityTableProps> = ({ data, sele
         </thead>
         <tbody className="bg-white">
           {Object.entries(groupedData)
-            .sort((a, b) => a[0].localeCompare(b[0], 'th')) 
+            .sort((a, b) => manualRank(a[0]) - manualRank(b[0]) || a[0].localeCompare(b[0], 'th'))
             .map(([deptName, monthsData]) => {
               const values = months.map(m => monthsData[m]).filter(v => typeof v === 'number');
               const average = values.length > 0 ? values.reduce((a, b) => a + b, 0) / values.length : null;

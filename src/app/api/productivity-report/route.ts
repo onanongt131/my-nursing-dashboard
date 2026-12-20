@@ -93,7 +93,7 @@ const ER_HOURS = { npE: 3.2, npU: 2.5, npN1: 1, npN2: 0.5 } as const;
 
 /** NP ของ ER ต่อเวร = (Emergent×3.2 + Urgent×2.5 + Non-urgent 1×1 + Non-urgent 2×0.5) ÷ (rnCount × 7) × 100
  *  (rnCount = จำนวน RN ในเวรที่ ER ส่งมากับรายงานเวร ตรงกับค่า NP ในหน้ารายงาน ER ของ VNDR)
- *  แล้วเฉลี่ยเวรในวัน และเฉลี่ยวันในเดือน แบบเดียวกับหอผู้ป่วยอื่น */
+ *  NP รายเดือน = ชั่วโมงรวมทั้งเดือน ÷ (rnCount รวมทั้งเดือน × 7) × 100 */
 async function erMonthlyNp(client: ReturnType<typeof db>, id: number) {
   const reports: Record<string, any>[] = [];
   for (let offset = 0; ; offset += 1000) {
@@ -106,15 +106,16 @@ async function erMonthlyNp(client: ReturnType<typeof db>, id: number) {
     reports.push(...(data || []));
     if ((data || []).length < 1000) break;
   }
-  const shifts: DailyProductivity[] = [];
+  const months = new Map<string, { department_id: number; month: number; hours: number; rn: number }>();
   for (const report of reports) {
     const er = report.er_data && typeof report.er_data === 'object' ? report.er_data : null;
-    const people = Number(er?.rnCount);
-    if (!er || !(people > 0)) continue;
-    const counts = Object.keys(ER_HOURS).map(key => Number(er[key]));
-    if (!counts.some(Number.isFinite)) continue;
-    const hours = Object.entries(ER_HOURS).reduce((sum, [key, h]) => sum + (Number(er[key]) || 0) * h, 0);
-    shifts.push({ department_id: id, date: report.report_date, shift: report.shift, np: hours / (people * 7) * 100 } as DailyProductivity);
+    const rn = Number(er?.rnCount);
+    if (!er || !(rn > 0) || !Object.keys(ER_HOURS).some(key => Number.isFinite(Number(er[key])))) continue;
+    const date = String(report.report_date), key = date.slice(0, 7);
+    const m = months.get(key) || { department_id: id, month: Number(date.slice(5, 7)), hours: 0, rn: 0 };
+    m.hours += Object.entries(ER_HOURS).reduce((sum, [k, h]) => sum + (Number(er[k]) || 0) * h, 0);
+    m.rn += rn;
+    months.set(key, m);
   }
-  return monthlyProductivity(shifts);
+  return [...months.values()].map(m => ({ department_id: m.department_id, month: m.month, fiscal_year: 2570, np_value: Number((m.hours / (m.rn * 7) * 100).toFixed(2)) }));
 }

@@ -3,6 +3,7 @@ import { currentUser, db, fail } from '@/lib/audits/chartServer';
 import { monthlyProductivity, productivityCompleteness, type DailyProductivity } from '@/lib/productivityReport';
 
 import {NP_REPORT_START, NP_REPORT_END} from '@/lib/monthlyNpRoster';
+import { dialysisMetrics, isDialysis, type DialysisCounts } from '@/lib/dialysisStats';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +34,12 @@ export async function GET(request: NextRequest) {
       for (const department of data || []) departments[String(department.id)] = department.Department;
       if ((data || []).length < 1000) break;
     }
-    const values = year === 2570 ? productivityCompleteness(rows as DailyProductivity[], monthlyProductivity(rows as DailyProductivity[])) : rows;
+    const values: Record<string, any>[] = year === 2570 ? productivityCompleteness(rows as DailyProductivity[], monthlyProductivity(rows as DailyProductivity[])) : rows;
+    // ไตเทียม: ไม่มีสถิติรายเวร ใช้ยอดรายวัน (dialysis_daily_stats) เหมือนหน้าหน่วยงาน
+    if (year === 2570) {
+      const dialysisIds = Object.entries(departments).filter(([, name]) => isDialysis(name)).map(([id]) => Number(id));
+      if (dialysisIds.length) values.push(...await dialysisMonthlyNp(client, dialysisIds));
+    }
     const items = values.map(row => ({
       ...row,
       np_value: row.np_value == null ? null : Number(row.np_value),
@@ -44,4 +50,34 @@ export async function GET(request: NextRequest) {
     console.error('Productivity report read failed', {code: (error as {code?: string})?.code || 'configuration'});
     return fail('อ่านข้อมูล Productivity ไม่สำเร็จ กรุณาตรวจการตั้งค่า Supabase ฝั่งเซิร์ฟเวอร์และสิทธิ์อ่านตาราง', 500);
   }
+}
+
+/** NP รายเดือนของไตเทียม = ชั่วโมงการพยาบาลรวม ÷ (อัตรากำลัง × 7) × 100 เฉพาะวันราชการที่บันทึกอัตรากำลัง */
+async function dialysisMonthlyNp(client: ReturnType<typeof db>, ids: number[]) {
+  const stats: Record<string, any>[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await client.from('dialysis_daily_stats').select('*').in('department_id', ids)
+      .gte('date', NP_REPORT_START).lt('date', NP_REPORT_END).order('date').range(offset, offset + 999);
+    if (error) {
+      if (/dialysis_daily_stats/.test(String(error.message))) return [];
+      throw error;
+    }
+    stats.push(...(data || []));
+    if ((data || []).length < 1000) break;
+  }
+  const { data: holidays, error: holidayError } = await client.from('staffing_holidays').select('holiday_date,department_id')
+    .eq('active', true).gte('holiday_date', NP_REPORT_START).lt('holiday_date', NP_REPORT_END);
+  if (holidayError) throw holidayError;
+  const closed = (id: number, date: string) => (holidays || []).some(h => h.holiday_date === date && (h.department_id == null || Number(h.department_id) === id));
+  const months = new Map<string, { department_id: number; month: number; hours: number; staff: number }>();
+  for (const row of stats) {
+    const id = Number(row.department_id), date = String(row.date), day = new Date(date + 'T00:00:00Z').getUTCDay();
+    if (day === 0 || day === 6 || closed(id, date) || !(Number(row.staff) > 0)) continue;
+    const key = id + ':' + date.slice(0, 7);
+    const m = months.get(key) || { department_id: id, month: Number(date.slice(5, 7)), hours: 0, staff: 0 };
+    m.hours += dialysisMetrics(row as DialysisCounts).hours;
+    m.staff += Number(row.staff);
+    months.set(key, m);
+  }
+  return [...months.values()].map(m => ({ department_id: m.department_id, month: m.month, fiscal_year: 2570, np_value: Number((m.hours / (m.staff * 7) * 100).toFixed(2)) }));
 }

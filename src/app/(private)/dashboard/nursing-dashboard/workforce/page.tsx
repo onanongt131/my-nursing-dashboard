@@ -73,6 +73,9 @@ export default function WorkforceDashboardPage() {
   const [viewMode, setViewMode] = useState<'unit' | 'group'>('group');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const [band, setBand] = useState<Band>('all');
+  const [sortBy, setSortBy] = useState<'name' | 'np'>('np');
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const [riskViewMode, setRiskViewMode] = useState<'unit' | 'group'>('group');
   const [riskSearchTerm, setRiskSearchTerm] = useState('');
   const [tab, setTab] = useState<'risk' | 'productivity' | 'wisn' | 'plan'>('risk');
@@ -230,41 +233,33 @@ export default function WorkforceDashboardPage() {
             onBack={selectedGroup ? () => { setSelectedGroup(null); setViewMode('group'); } : undefined}
             search={searchTerm} onSearch={setSearchTerm} mode={viewMode} selected={!!selectedGroup}
             onMode={(m) => { setSelectedGroup(null); setViewMode(m); }} />
-          <div className="max-h-[600px] w-full space-y-3 overflow-y-auto rounded-xl border border-gray-100 bg-gray-50 p-4 pr-2">
+          <BandFilter units={units.filter((u) => !selectedGroup || u.group === selectedGroup)} band={band} onBand={setBand} sortBy={sortBy} onSort={setSortBy} />
+          <div className="max-h-[640px] w-full overflow-y-auto rounded-xl border border-gray-100">
             {loading ? <p className="py-8 text-center text-xs text-gray-400">กำลังโหลดข้อมูล…</p>
               : !prodRows.length ? <p className="py-8 text-center text-xs text-gray-400">ไม่พบข้อมูล</p>
-              : viewMode === 'unit' ? (prodRows as Unit[]).map((u) => (
-                <div key={u.id} className="grid w-full grid-cols-1 items-center gap-4 rounded-xl border border-gray-100 bg-white p-4 shadow-2xs lg:grid-cols-5">
-                  <div className="flex flex-col border-b border-gray-100 pb-2 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3">
-                    <span className="truncate text-xs font-extrabold text-gray-800" title={u.name}>{u.name}</span>
-                    <span className="truncate text-[10px] text-gray-400">({u.group}) · บันทึก {u.shiftsRecorded} เวร{u.missingNp ? ` · NP ว่าง ${u.missingNp}` : ''}</span>
+              : viewMode === 'unit' ? <UnitTable units={sortUnits((prodRows as Unit[]).filter((u) => inBand(u.np, band)), sortBy)} showGroup={!selectedGroup} />
+              : <div className="divide-y divide-gray-100">{(prodRows as typeof groups).map((g) => {
+                const list = sortUnits(g.units.filter((u) => inBand(u.np, band)), sortBy);
+                if (band !== 'all' && !list.length) return null;
+                const open = openGroups.has(g.name) || (band !== 'all');
+                const c = bandCounts(g.units);
+                return (
+                  <div key={g.name}>
+                    <button type="button" aria-expanded={open} onClick={() => setOpenGroups((prev) => { const n = new Set(prev); if (n.has(g.name)) n.delete(g.name); else n.add(g.name); return n; })}
+                      className="grid w-full grid-cols-[1fr_auto] items-center gap-3 bg-white px-4 py-3 text-left hover:bg-emerald-50/40 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto_auto]">
+                      <span className="min-w-0"><span className="block truncate text-sm font-bold text-gray-800">{open ? '▾' : '▸'} {g.name}</span><span className="text-[11px] text-gray-400">มีข้อมูล {g.withData}/{g.units.length} หน่วยงาน</span></span>
+                      <span className="hidden sm:block"><NpBar value={g.np} size="md" /></span>
+                      <span className="hidden items-center gap-1 text-[11px] font-bold sm:flex">
+                        {c.high > 0 && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-700" title="เกิน 110">▲{c.high}</span>}
+                        {c.ok > 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700" title="90–110">●{c.ok}</span>}
+                        {c.low > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700" title="ต่ำกว่า 90">▼{c.low}</span>}
+                      </span>
+                      <span className={`w-20 text-right text-base font-black ${npText(g.np)}`}>{g.np === null ? '—' : `${g.np}%`}</span>
+                    </button>
+                    {open && <div className="border-t border-gray-100 bg-gray-50/60 px-2 pb-2 sm:px-6"><UnitTable units={list} showGroup={false} /></div>}
                   </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-span-3">
-                    {SHIFTS.map((s) => { const v = u.shiftNp[s.key]; return (
-                      <div key={s.key} className="flex flex-col gap-1.5 rounded-xl border border-gray-100 bg-gray-50/70 p-2.5">
-                        <div className="flex items-center justify-between"><span className="text-[10px] font-bold text-gray-500">{s.label}</span><span className={`text-[11px] font-bold ${npText(v)}`}>{v === null ? '-' : `${v}%`}</span></div>
-                        <NpBar value={v} />
-                      </div>
-                    ); })}
-                  </div>
-                  <div className="flex items-center justify-between gap-3 rounded-xl border-t border-gray-100 bg-emerald-50/30 p-2.5 pt-2 lg:justify-end lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0">
-                    <div className="flex items-center gap-1.5"><div className={`h-2.5 w-2.5 rounded-full ${npDot(u.np)}`} /><span className="text-[10px] font-bold text-gray-500">ทั้งเดือน</span></div>
-                    <span className={`text-sm font-black ${npText(u.np)}`}>{u.np === null ? '—' : `${u.np}%`}</span>
-                  </div>
-                </div>
-              )) : (prodRows as typeof groups).map((g) => (
-                <div key={g.name} className="flex w-full flex-col justify-between gap-4 rounded-xl border border-gray-100 bg-white p-4 shadow-2xs sm:flex-row sm:items-center">
-                  <div className="w-full sm:w-1/4"><span className="block truncate text-xs font-bold text-gray-800" title={g.name}>{g.name}</span><span className="text-[10px] text-gray-400">มีข้อมูล {g.withData}/{g.units.length} หน่วยงาน</span></div>
-                  <div className="flex-1 px-4"><NpBar value={g.np} size="md" /></div>
-                  <div className="flex w-56 items-center justify-between gap-6 text-xs sm:justify-end">
-                    <span className="text-gray-400">สถานะ: <span className="font-medium text-gray-600">{npCategory(g.np)}</span></span>
-                    <span className={`rounded-lg px-2.5 py-1 text-sm font-bold ${npText(g.np)}`}>{g.np === null ? '—' : `${g.np}%`}</span>
-                  </div>
-                  <button type="button" onClick={() => { setSelectedGroup(g.name); setViewMode('unit'); }} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100">
-                    ดูข้อมูลหน่วยงาน <span className="font-normal text-gray-400">({g.units.length})</span>
-                  </button>
-                </div>
-              ))}
+                );
+              })}</div>}
           </div>
         </section>}
       </div>
@@ -324,5 +319,66 @@ function Header({ title, sub, onBack, search, onSearch, mode, selected, onMode }
         </div>
       </div>
     </div>
+  );
+}
+
+type Band = 'all' | 'high' | 'ok' | 'low' | 'none';
+const inBand = (v: number | null, b: Band) => b === 'all' || (b === 'none' ? v === null : v !== null && (b === 'high' ? v > 110 : b === 'low' ? v < 90 : v >= 90 && v <= 110));
+const bandCounts = (list: Unit[]) => ({ high: list.filter((u) => inBand(u.np, 'high')).length, ok: list.filter((u) => inBand(u.np, 'ok')).length, low: list.filter((u) => inBand(u.np, 'low')).length, none: list.filter((u) => u.np === null).length });
+const sortUnits = (list: Unit[], by: 'name' | 'np') => [...list].sort((a, b) => by === 'name' ? a.name.localeCompare(b.name, 'th') : (b.np ?? -1) - (a.np ?? -1));
+
+/** ปุ่มกรองตามเกณฑ์ Productivity พร้อมจำนวนหน่วยงาน และการเรียงลำดับ */
+function BandFilter({ units, band, onBand, sortBy, onSort }: { units: Unit[]; band: Band; onBand: (b: Band) => void; sortBy: 'name' | 'np'; onSort: (s: 'name' | 'np') => void }) {
+  const c = bandCounts(units);
+  const chips: [Band, string, number, string][] = [
+    ['all', 'ทั้งหมด', units.length, 'bg-gray-800 text-white'],
+    ['high', '▲ เกิน 110', c.high, 'bg-rose-600 text-white'],
+    ['ok', '● 90–110', c.ok, 'bg-emerald-600 text-white'],
+    ['low', '▼ ต่ำกว่า 90', c.low, 'bg-amber-500 text-white'],
+    ['none', 'ไม่มีข้อมูล', c.none, 'bg-gray-500 text-white'],
+  ];
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap gap-1.5">
+        {chips.map(([k, label, n, on]) => (
+          <button key={k} type="button" aria-pressed={band === k} onClick={() => onBand(k)}
+            className={`rounded-full border px-3 py-1 text-xs font-bold ${band === k ? on + ' border-transparent' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>{label} <span className="opacity-80">({n})</span></button>
+        ))}
+      </div>
+      <label className="flex items-center gap-1.5 text-xs text-gray-500">เรียงตาม
+        <select value={sortBy} onChange={(e) => onSort(e.target.value as 'name' | 'np')} className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs">
+          <option value="np">NP มาก → น้อย</option><option value="name">ชื่อหน่วยงาน</option>
+        </select>
+      </label>
+    </div>
+  );
+}
+
+/** ตารางหน่วยงานแบบกระชับ: NP รายเวร + ทั้งเดือน (สีตามเกณฑ์) */
+function UnitTable({ units, showGroup }: { units: Unit[]; showGroup: boolean }) {
+  if (!units.length) return <p className="py-4 text-center text-xs text-gray-400">ไม่มีหน่วยงานในเงื่อนไขนี้</p>;
+  const cell = (v: number | null) => <span className={`font-bold tabular-nums ${npText(v)}`}>{v === null ? '—' : v}</span>;
+  return (
+    <table className="w-full text-sm">
+      <thead className="sticky top-0 z-10 bg-white text-[11px] text-gray-500">
+        <tr className="border-b border-gray-100">
+          <th className="px-3 py-2 text-left font-semibold">หน่วยงาน</th>
+          {SHIFTS.map((s) => <th key={s.key} className="w-16 px-2 py-2 text-right font-semibold">{s.label.replace('เวร', '')}</th>)}
+          <th className="hidden w-40 px-3 py-2 font-semibold md:table-cell">ช่วงเป้าหมาย 90–110</th>
+          <th className="w-24 px-3 py-2 text-right font-semibold">ทั้งเดือน</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-gray-100 bg-white">
+        {units.map((u) => (
+          <tr key={u.id} className="hover:bg-emerald-50/30">
+            <td className="max-w-0 px-3 py-2"><span className="block truncate font-semibold text-gray-800" title={u.name}>{u.name}</span>
+              <span className="block truncate text-[10px] text-gray-400">{showGroup ? `${u.group} · ` : ''}บันทึก {u.shiftsRecorded} เวร{u.missingNp ? ` · NP ว่าง ${u.missingNp}` : ''}</span></td>
+            {SHIFTS.map((s) => <td key={s.key} className="px-2 py-2 text-right text-xs">{cell(u.shiftNp[s.key])}</td>)}
+            <td className="hidden px-3 py-2 md:table-cell"><NpBar value={u.np} /></td>
+            <td className={`px-3 py-2 text-right text-base font-black tabular-nums ${npText(u.np)}`}>{u.np === null ? '—' : `${u.np}%`}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

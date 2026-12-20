@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
     if (year === 2570) {
       const dialysisIds = Object.entries(departments).filter(([, name]) => isDialysis(name)).map(([id]) => Number(id));
       if (dialysisIds.length) values.push(...await dialysisMonthlyNp(client, dialysisIds));
-      // ER: ภาระงานจากรายงานเวร ER (er_shift_reports) ÷ อัตรากำลังเวรเดียวกันใน daily_staffing
+      // ER: ภาระงานและจำนวนพยาบาลจากรายงานเวร ER (er_shift_reports)
       const erId = Object.entries(departments).find(([, name]) => isEr(name))?.[0];
       if (erId) {
         const er = await erMonthlyNp(client, Number(erId));
@@ -91,12 +91,24 @@ async function dialysisMonthlyNp(client: ReturnType<typeof db>, ids: number[]) {
 /** ชั่วโมงการพยาบาลต่อผู้ป่วย 1 รายของ ER แยกตามระดับความเร่งด่วน */
 const ER_HOURS = { npE: 3.2, npU: 2.5, npN1: 1, npN2: 0.5 } as const;
 
-/** NP ของ ER ต่อเวร = (Emergent×3.2 + Urgent×2.5 + Non-urgent 1×1 + Non-urgent 2×0.5) ÷ ((RN+TN) × 7) × 100
+/** จำนวนพยาบาลในเวร = รายชื่อใน er_nurses + refer_nurse + command_nurse (คั่นด้วย , หรือขึ้นบรรทัดใหม่ ชื่อซ้ำนับครั้งเดียว) */
+function erNurseCount(report: Record<string, any>) {
+  const names = new Set<string>();
+  for (const field of ['er_nurses', 'refer_nurse', 'command_nurse']) {
+    for (const name of String(report[field] ?? '').split(/[,،;\n]+/)) {
+      const clean = name.trim();
+      if (clean && clean !== '-') names.add(clean);
+    }
+  }
+  return names.size;
+}
+
+/** NP ของ ER ต่อเวร = (Emergent×3.2 + Urgent×2.5 + Non-urgent 1×1 + Non-urgent 2×0.5) ÷ (จำนวนพยาบาลในรายงานเวร ER × 7) × 100
  *  แล้วเฉลี่ยเวรในวัน และเฉลี่ยวันในเดือน แบบเดียวกับหอผู้ป่วยอื่น */
 async function erMonthlyNp(client: ReturnType<typeof db>, id: number) {
   const reports: Record<string, any>[] = [];
   for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await client.from('er_shift_reports').select('report_date,shift,er_data')
+    const { data, error } = await client.from('er_shift_reports').select('report_date,shift,er_data,er_nurses,refer_nurse,command_nurse')
       .gte('report_date', NP_REPORT_START).lt('report_date', NP_REPORT_END).order('id').range(offset, offset + 999);
     if (error) {
       if (/er_shift_reports/.test(String(error.message))) return [];
@@ -105,17 +117,9 @@ async function erMonthlyNp(client: ReturnType<typeof db>, id: number) {
     reports.push(...(data || []));
     if ((data || []).length < 1000) break;
   }
-  const staff = new Map<string, number>();
-  for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await client.from('daily_staffing').select('date,shift,rn_count,tn_count').eq('department_id', id)
-      .gte('date', NP_REPORT_START).lt('date', NP_REPORT_END).order('id').range(offset, offset + 999);
-    if (error) throw error;
-    for (const row of data || []) staff.set(row.date + '|' + row.shift, (Number(row.rn_count) || 0) + (Number(row.tn_count) || 0));
-    if ((data || []).length < 1000) break;
-  }
   const shifts: DailyProductivity[] = [];
   for (const report of reports) {
-    const people = staff.get(report.report_date + '|' + report.shift) || 0;
+    const people = erNurseCount(report);
     const er = report.er_data && typeof report.er_data === 'object' ? report.er_data : null;
     if (!er || people <= 0) continue;
     const counts = Object.keys(ER_HOURS).map(key => Number(er[key]));

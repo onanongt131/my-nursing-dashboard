@@ -3,7 +3,8 @@ import { currentUser, db, fail } from '@/lib/audits/chartServer';
 import { monthlyProductivity, productivityCompleteness, type DailyProductivity } from '@/lib/productivityReport';
 
 import {NP_REPORT_START, NP_REPORT_END} from '@/lib/monthlyNpRoster';
-import { dialysisMetrics, isDialysis, isEr, type DialysisCounts } from '@/lib/dialysisStats';
+import { isDialysis, isEr } from '@/lib/dialysisStats';
+import { dialysisMonthlyNp, erMonthlyNp } from '@/lib/manualProductivity';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,11 +39,11 @@ export async function GET(request: NextRequest) {
     // ไตเทียม: ไม่มีสถิติรายเวร ใช้ยอดรายวัน (dialysis_daily_stats) เหมือนหน้าหน่วยงาน
     if (year === 2570) {
       const dialysisIds = Object.entries(departments).filter(([, name]) => isDialysis(name)).map(([id]) => Number(id));
-      if (dialysisIds.length) values.push(...await dialysisMonthlyNp(client, dialysisIds));
+      if (dialysisIds.length) values.push(...await dialysisMonthlyNp(client, dialysisIds, NP_REPORT_START, NP_REPORT_END));
       // ER: ภาระงานและจำนวนพยาบาลจากรายงานเวร ER (er_shift_reports)
       const erId = Object.entries(departments).find(([, name]) => isEr(name))?.[0];
       if (erId) {
-        const er = await erMonthlyNp(client, Number(erId));
+        const er = (await erMonthlyNp(client, Number(erId), NP_REPORT_START, NP_REPORT_END)).months;
         if (er.length) values.splice(0, values.length, ...values.filter(row => String(row.department_id) !== erId), ...er);
       }
     }
@@ -56,66 +57,4 @@ export async function GET(request: NextRequest) {
     console.error('Productivity report read failed', {code: (error as {code?: string})?.code || 'configuration'});
     return fail('อ่านข้อมูล Productivity ไม่สำเร็จ กรุณาตรวจการตั้งค่า Supabase ฝั่งเซิร์ฟเวอร์และสิทธิ์อ่านตาราง', 500);
   }
-}
-
-/** NP รายเดือนของไตเทียม = ชั่วโมงการพยาบาลรวม ÷ (อัตรากำลัง × 7) × 100 เฉพาะวันราชการที่บันทึกอัตรากำลัง */
-async function dialysisMonthlyNp(client: ReturnType<typeof db>, ids: number[]) {
-  const stats: Record<string, any>[] = [];
-  for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await client.from('dialysis_daily_stats').select('*').in('department_id', ids)
-      .gte('date', NP_REPORT_START).lt('date', NP_REPORT_END).order('date').range(offset, offset + 999);
-    if (error) {
-      if (/dialysis_daily_stats/.test(String(error.message))) return [];
-      throw error;
-    }
-    stats.push(...(data || []));
-    if ((data || []).length < 1000) break;
-  }
-  const { data: holidays, error: holidayError } = await client.from('staffing_holidays').select('holiday_date,department_id')
-    .eq('active', true).gte('holiday_date', NP_REPORT_START).lt('holiday_date', NP_REPORT_END);
-  if (holidayError) throw holidayError;
-  const closed = (id: number, date: string) => (holidays || []).some(h => h.holiday_date === date && (h.department_id == null || Number(h.department_id) === id));
-  const months = new Map<string, { department_id: number; month: number; hours: number; staff: number }>();
-  for (const row of stats) {
-    const id = Number(row.department_id), date = String(row.date), day = new Date(date + 'T00:00:00Z').getUTCDay();
-    if (day === 0 || day === 6 || closed(id, date) || !(Number(row.staff) > 0)) continue;
-    const key = id + ':' + date.slice(0, 7);
-    const m = months.get(key) || { department_id: id, month: Number(date.slice(5, 7)), hours: 0, staff: 0 };
-    m.hours += dialysisMetrics(row as DialysisCounts).hours;
-    m.staff += Number(row.staff);
-    months.set(key, m);
-  }
-  return [...months.values()].map(m => ({ department_id: m.department_id, month: m.month, fiscal_year: 2570, np_value: Number((m.hours / (m.staff * 7) * 100).toFixed(2)) }));
-}
-
-/** ชั่วโมงการพยาบาลต่อผู้ป่วย 1 รายของ ER แยกตามระดับความเร่งด่วน */
-const ER_HOURS = { npE: 3.2, npU: 2.5, npN1: 1, npN2: 0.5 } as const;
-
-/** NP ของ ER ต่อเวร = (Emergent×3.2 + Urgent×2.5 + Non-urgent 1×1 + Non-urgent 2×0.5) ÷ (rnCount × 7) × 100
- *  (rnCount = จำนวน RN ในเวรที่ ER ส่งมากับรายงานเวร ตรงกับค่า NP ในหน้ารายงาน ER ของ VNDR)
- *  NP รายเดือน = ชั่วโมงรวมทั้งเดือน ÷ (rnCount รวมทั้งเดือน × 7) × 100 */
-async function erMonthlyNp(client: ReturnType<typeof db>, id: number) {
-  const reports: Record<string, any>[] = [];
-  for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await client.from('er_shift_reports').select('report_date,shift,er_data')
-      .gte('report_date', NP_REPORT_START).lt('report_date', NP_REPORT_END).order('id').range(offset, offset + 999);
-    if (error) {
-      if (/er_shift_reports/.test(String(error.message))) return [];
-      throw error;
-    }
-    reports.push(...(data || []));
-    if ((data || []).length < 1000) break;
-  }
-  const months = new Map<string, { department_id: number; month: number; hours: number; rn: number }>();
-  for (const report of reports) {
-    const er = report.er_data && typeof report.er_data === 'object' ? report.er_data : null;
-    const rn = Number(er?.rnCount);
-    if (!er || !(rn > 0) || !Object.keys(ER_HOURS).some(key => Number.isFinite(Number(er[key])))) continue;
-    const date = String(report.report_date), key = date.slice(0, 7);
-    const m = months.get(key) || { department_id: id, month: Number(date.slice(5, 7)), hours: 0, rn: 0 };
-    m.hours += Object.entries(ER_HOURS).reduce((sum, [k, h]) => sum + (Number(er[k]) || 0) * h, 0);
-    m.rn += rn;
-    months.set(key, m);
-  }
-  return [...months.values()].map(m => ({ department_id: m.department_id, month: m.month, fiscal_year: 2570, np_value: Number((m.hours / (m.rn * 7) * 100).toFixed(2)) }));
 }

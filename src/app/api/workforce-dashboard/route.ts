@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { currentUser, db, fail } from '@/lib/audits/chartServer';
 import { monthlyProductivity, usableNp, type DailyProductivity } from '@/lib/productivityReport';
 import { isIcuUnit, workforceUnits } from '@/lib/workforceUnits';
+import { isDialysis, isEr } from '@/lib/dialysisStats';
+import { dialysisMonthlyNp, erMonthlyNp } from '@/lib/manualProductivity';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +32,11 @@ export async function GET(request: NextRequest) {
     const { data: depts, error: deptError } = await client.from('departments').select('id,Department,"group"').order('id');
     if (deptError) throw deptError;
     const units = workforceUnits(depts ?? []);
+    // ไตเทียมและ ER ไม่มี NP ใน daily_staffing: ดึงมาแสดงด้วยแม้อยู่ในกลุ่มที่ตัดออก
+    for (const d of depts ?? []) {
+      const id = Number(d.id), name = String(d.Department ?? '');
+      if ((isDialysis(name) || isEr(name)) && !units.some((u) => u.id === id)) units.push({ id, name, group: String(d.group ?? '').trim() || 'อื่น ๆ' });
+    }
     const ids = new Set(units.map((u) => u.id));
 
     const rows: Record<string, any>[] = [];
@@ -43,6 +50,12 @@ export async function GET(request: NextRequest) {
     }
 
     const monthly = new Map(monthlyProductivity(rows as DailyProductivity[]).map((r) => [Number(r.department_id), r.np_value]));
+    const dialysisIds = units.filter((u) => isDialysis(u.name)).map((u) => u.id);
+    for (const r of dialysisIds.length ? await dialysisMonthlyNp(client, dialysisIds, start, end) : []) monthly.set(r.department_id, r.np_value);
+    const erUnit = units.find((u) => isEr(u.name));
+    const er = erUnit ? await erMonthlyNp(client, erUnit.id, start, end) : null;
+    if (erUnit && er?.months[0]) monthly.set(erUnit.id, er.months[0].np_value);
+    const erShift = (sh: Shift) => { const key = Object.keys(er?.shifts ?? {}).find((k) => shiftOf(k) === sh); return key ? er!.shifts[key] : null; };
     const items = units.map((u) => {
       const own = rows.filter((r) => Number(r.department_id) === u.id);
       const shifts: Record<Shift, { sum: number; count: number }> = { night: { sum: 0, count: 0 }, morning: { sum: 0, count: 0 }, evening: { sum: 0, count: 0 } };
@@ -68,7 +81,9 @@ export async function GET(request: NextRequest) {
         icu,
         rnTarget: icu ? 90 : 70,
         np: monthly.get(u.id) ?? null,
-        shiftNp: { night: avg(shifts.night), morning: avg(shifts.morning), evening: avg(shifts.evening) },
+        shiftNp: u.id === erUnit?.id ? { night: erShift('night'), morning: erShift('morning'), evening: erShift('evening') }
+          : isDialysis(u.name) ? { night: null, morning: null, evening: null }
+          : { night: avg(shifts.night), morning: avg(shifts.morning), evening: avg(shifts.evening) },
         pcs: patients > 0 ? Number((scoreSum / patients).toFixed(2)) : null,
         pcsScoreSum: scoreSum,
         pcsPatients: patients,
@@ -77,7 +92,8 @@ export async function GET(request: NextRequest) {
         wisnRatio: reqSum > 0 ? Number((rnSum / reqSum).toFixed(2)) : null,
         skillMix: mixAll > 0 ? Number((mixRn / mixAll * 100).toFixed(1)) : null,
         mixRn, mixAll,
-        missingNp,
+        missingNp: isDialysis(u.name) || u.id === erUnit?.id ? 0 : missingNp,
+        npSource: isDialysis(u.name) ? 'dialysis' : u.id === erUnit?.id ? 'er' : 'daily_staffing',
       };
     });
     return NextResponse.json({ month, items }, { headers: { 'Cache-Control': 'private, no-store' } });

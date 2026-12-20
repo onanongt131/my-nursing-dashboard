@@ -9,7 +9,7 @@ type Unit = {
   id: number; name: string; group: string;
   np: number | null; shiftNp: Record<Shift, number | null>;
   pcs: number | null; pcsScoreSum: number; pcsPatients: number;
-  shiftsRecorded: number; missingNp: number;
+  shiftsRecorded: number; missingNp: number; npSource?: 'daily_staffing' | 'dialysis' | 'er';
   rnSum: number; reqSum: number; wisnShifts: number; wisnRatio: number | null;
   skillMix: number | null; mixRn: number; mixAll: number; icu: boolean; rnTarget: number;
 };
@@ -372,7 +372,7 @@ function UnitTable({ units, showGroup }: { units: Unit[]; showGroup: boolean }) 
         {units.map((u) => (
           <tr key={u.id} className="hover:bg-emerald-50/30">
             <td className="max-w-0 px-3 py-2"><span className="block truncate font-semibold text-gray-800" title={u.name}>{u.name}</span>
-              <span className="block truncate text-[10px] text-gray-400">{showGroup ? `${u.group} · ` : ''}บันทึก {u.shiftsRecorded} เวร{u.missingNp ? ` · NP ว่าง ${u.missingNp}` : ''}</span></td>
+              <span className="block truncate text-[10px] text-gray-400">{showGroup ? `${u.group} · ` : ''}{u.npSource === 'dialysis' ? 'NP จากสถิติไตเทียมรายวัน (วันราชการ)' : u.npSource === 'er' ? 'NP จากรายงานเวร ER' : <>บันทึก {u.shiftsRecorded} เวร{u.missingNp ? ` · NP ว่าง ${u.missingNp}` : ''}</>}</span></td>
             {SHIFTS.map((s) => <td key={s.key} className="px-2 py-2 text-right text-xs">{cell(u.shiftNp[s.key])}</td>)}
             <td className="hidden px-3 py-2 md:table-cell"><NpBar value={u.np} /></td>
             <td className={`px-3 py-2 text-right text-base font-black tabular-nums ${npText(u.np)}`}>{u.np === null ? '—' : `${u.np}%`}</td>

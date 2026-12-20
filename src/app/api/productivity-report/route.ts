@@ -3,6 +3,8 @@ import { currentUser, db, fail } from '@/lib/audits/chartServer';
 import { monthlyProductivity, productivityCompleteness, type DailyProductivity } from '@/lib/productivityReport';
 
 import {NP_REPORT_START, NP_REPORT_END} from '@/lib/monthlyNpRoster';
+import { isDialysis, isEr } from '@/lib/dialysisStats';
+import { dialysisMonthlyNp, erMonthlyNp } from '@/lib/manualProductivity';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +35,18 @@ export async function GET(request: NextRequest) {
       for (const department of data || []) departments[String(department.id)] = department.Department;
       if ((data || []).length < 1000) break;
     }
-    const values = year === 2570 ? productivityCompleteness(rows as DailyProductivity[], monthlyProductivity(rows as DailyProductivity[])) : rows;
+    const values: Record<string, any>[] = year === 2570 ? productivityCompleteness(rows as DailyProductivity[], monthlyProductivity(rows as DailyProductivity[])) : rows;
+    // ไตเทียม: ไม่มีสถิติรายเวร ใช้ยอดรายวัน (dialysis_daily_stats) เหมือนหน้าหน่วยงาน
+    if (year === 2570) {
+      const dialysisIds = Object.entries(departments).filter(([, name]) => isDialysis(name)).map(([id]) => Number(id));
+      if (dialysisIds.length) values.push(...await dialysisMonthlyNp(client, dialysisIds, NP_REPORT_START, NP_REPORT_END));
+      // ER: ภาระงานและจำนวนพยาบาลจากรายงานเวร ER (er_shift_reports)
+      const erId = Object.entries(departments).find(([, name]) => isEr(name))?.[0];
+      if (erId) {
+        const er = (await erMonthlyNp(client, Number(erId), NP_REPORT_START, NP_REPORT_END)).months;
+        if (er.length) values.splice(0, values.length, ...values.filter(row => String(row.department_id) !== erId), ...er);
+      }
+    }
     const items = values.map(row => ({
       ...row,
       np_value: row.np_value == null ? null : Number(row.np_value),

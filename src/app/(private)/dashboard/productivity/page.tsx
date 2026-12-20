@@ -171,6 +171,7 @@ export default function ProductivityPage() {
         <p role="alert" className="text-red-700 bg-red-50 border border-red-200 rounded-xl p-4">{loadError}</p>
       ) : data.length > 0 ? (
         <ReportViewSwitch summary={<ExecutiveSummary metric="Nursing Productivity" unit="" decimals={1} good={v => v >= 90 && v <= 110} goodLabel="90–110" badness={npBadness} lines={[90, 110]}
+          bands={{ above: v => v > 110, below: v => v < 90, aboveLabel: '> 110', belowLabel: '< 90' }}
           overall={execOverall} monthly={execMonthly} rows={execRows}
           note="ค่าทั้งปีของหน่วยงาน = ค่าเฉลี่ยรายเดือน · ต่ำกว่า 90 หรือสูงกว่า 110 ถือว่าไม่อยู่ในเกณฑ์ (ตามเกณฑ์สีในตาราง)" />}>
         <ProductivityTable key={selectedYear}

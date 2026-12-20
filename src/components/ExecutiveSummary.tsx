@@ -36,6 +36,8 @@ export type ExecSummaryProps = {
   rowLabel?: string;
   pendingCount?: number;
   note?: string;
+  /** แทนการ์ดความครบถ้วนด้วยการ์ด "เกินเกณฑ์" และ "ต่ำกว่าเกณฑ์" (เช่น Productivity 90–110) */
+  bands?: { above: (v: number) => boolean; below: (v: number) => boolean; aboveLabel: string; belowLabel: string };
 };
 
 const MONTHS_TH = ['ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.'];
@@ -74,7 +76,7 @@ export function ExecutiveSummary(p: ExecSummaryProps) {
 
   return (
     <div className="space-y-3">
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className={`grid grid-cols-2 gap-3 ${p.bands ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
         <Card label={`${p.metric} · ทั้งปี`} tone={overallOk === null ? 'muted' : overallOk ? 'good' : 'bad'}>
           <span className="text-3xl font-extrabold tabular-nums">{f(p.overall)}</span> <span className="text-sm">{isNum(p.overall) ? p.unit : ''}</span>
           <p className="mt-1 text-xs opacity-80">เกณฑ์: {p.goodLabel}</p>
@@ -88,10 +90,13 @@ export function ExecutiveSummary(p: ExecSummaryProps) {
           <span className="text-3xl font-extrabold tabular-nums">{passed.length}</span><span className="text-sm text-slate-500"> / {withData.length}</span>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-rose-100"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${passPct ?? 0}%` }} /></div>
         </Card>
-        <Card label="ความครบถ้วนของข้อมูล">
+        {p.bands ? <>
+          <BandCard label={`${rowLabel}ที่เกินเกณฑ์ (${p.bands.aboveLabel})`} rows={withData.filter((r) => p.bands!.above(r.annual as number)).sort((a, b) => (b.annual as number) - (a.annual as number))} total={withData.length} tone="text-rose-600" f={f} />
+          <BandCard label={`${rowLabel}ที่ต่ำกว่าเกณฑ์ (${p.bands.belowLabel})`} rows={withData.filter((r) => p.bands!.below(r.annual as number)).sort((a, b) => (a.annual as number) - (b.annual as number))} total={withData.length} tone="text-amber-600" f={f} />
+        </> : <Card label="ความครบถ้วนของข้อมูล">
           <span className="text-3xl font-extrabold tabular-nums">{withData.length}</span><span className="text-sm text-slate-500"> / {p.rows.length} {rowLabel}</span>
           <p className="mt-1 text-xs text-slate-500">{noData ? `ยังไม่มีข้อมูล ${noData}` : 'มีข้อมูลครบ'}{p.pendingCount ? ` · รออนุมัติ ${p.pendingCount}` : ''}</p>
-        </Card>
+        </Card>}
       </section>
 
       <section className="grid gap-3 lg:grid-cols-3">
@@ -128,8 +133,14 @@ export function ExecutiveSummary(p: ExecSummaryProps) {
         </div>
       </section>
 
-      <section className="grid gap-3 md:grid-cols-2">
-        <RankList title={`${rowLabel}ที่ควรติดตาม`} tone="bad" rows={failed} f={f} unit={p.unit} empty={`ทุก${rowLabel}ที่มีข้อมูลอยู่ในเกณฑ์`} />
+      <section className={`grid gap-3 ${p.bands ? 'lg:grid-cols-3' : 'md:grid-cols-2'}`}>
+        {p.bands
+          ? <SplitWatchList title={`${rowLabel}ที่ควรติดตาม`} total={failed.length} f={f} empty={`ทุก${rowLabel}ที่มีข้อมูลอยู่ในเกณฑ์`}
+              parts={[
+                { label: `เกินเกณฑ์ (${p.bands.aboveLabel})`, tone: 'text-rose-600', rows: withData.filter(r => p.bands!.above(r.annual as number)).sort((a, b) => (b.annual as number) - (a.annual as number)) },
+                { label: `ต่ำกว่าเกณฑ์ (${p.bands.belowLabel})`, tone: 'text-amber-600', rows: withData.filter(r => p.bands!.below(r.annual as number)).sort((a, b) => (a.annual as number) - (b.annual as number)) },
+              ]} />
+          : <RankList title={`${rowLabel}ที่ควรติดตาม`} tone="bad" rows={failed} f={f} unit={p.unit} empty={`ทุก${rowLabel}ที่มีข้อมูลอยู่ในเกณฑ์`} />}
         <RankList title={`${rowLabel}ผลดี`} tone="good" rows={best} f={f} unit={p.unit} empty={`ยังไม่มี${rowLabel}ที่อยู่ในเกณฑ์`} />
       </section>
     </div>
@@ -165,6 +176,31 @@ function RankList({ title, tone, rows, f, unit, empty }: { title: string; tone: 
   );
 }
 
+/** กล่องหน่วยงานที่ควรติดตาม แบ่ง 2 คอลัมน์: เกินเกณฑ์ (มาก→น้อย) | ต่ำกว่าเกณฑ์ (น้อย→มาก) */
+function SplitWatchList({ title, total, parts, f, empty }: { title: string; total: number; parts: { label: string; tone: string; rows: ExecRow[] }[]; f: (v: number | null) => string; empty: string }) {
+  const [all, setAll] = useState(false);
+  const longest = Math.max(...parts.map(part => part.rows.length));
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-2">
+      <h3 className="text-sm font-bold text-rose-700">{title} <span className="font-normal text-slate-400">({total})</span></h3>
+      {!total ? <p className="mt-2 text-sm text-slate-500">{empty}</p> : <div className="mt-2 grid gap-x-5 gap-y-3 sm:grid-cols-2">
+        {parts.map(part => <div key={part.label} className="min-w-0">
+          <p className={`border-b border-slate-200 pb-1 text-xs font-bold ${part.tone}`}>{part.label} <span className="font-normal text-slate-400">({part.rows.length})</span></p>
+          {!part.rows.length ? <p className="py-1.5 text-xs text-slate-400">ไม่มี</p> : <ol className="divide-y divide-slate-100">
+            {(all ? part.rows : part.rows.slice(0, 5)).map((r, i) => <li key={r.name + i} className="flex items-center gap-2 py-1.5 text-sm">
+              <span className="w-4 text-right text-xs text-slate-400">{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate" title={r.name}>{r.name}</span>
+              {r.pending && <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800">รออนุมัติ</span>}
+              <span className={`font-bold tabular-nums ${part.tone}`}>{f(r.annual)}</span>
+            </li>)}
+          </ol>}
+        </div>)}
+      </div>}
+      {longest > 5 && <button type="button" onClick={() => setAll(!all)} className="mt-2 text-xs font-semibold text-teal-700 hover:underline">{all ? 'แสดงน้อยลง' : `ดูทั้งหมด ${total}`}</button>}
+    </div>
+  );
+}
+
 /** สลับระหว่าง "บทสรุปผู้บริหาร" (ค่าเริ่มต้น) กับ "ตารางรายหน่วยงาน" */
 export type ReportView = 'summary' | 'table';
 /** ปุ่มสลับ บทสรุปผู้บริหาร / ตาราง (ใช้แยกวางในหัวรายงานได้) */
@@ -186,6 +222,17 @@ export function ReportViewSwitch({ summary, children, tableLabel = 'ตารา
     <div className="space-y-3">
       {controlled === undefined && <ReportViewTabs view={view} onChange={v => { setOwn(v); onViewChange?.(v); }} tableLabel={tableLabel} />}
       {view === 'summary' ? summary : children}
+    </div>
+  );
+}
+
+/** การ์ดจำนวนหน่วยงานนอกเกณฑ์ พร้อมรายชื่อ 3 อันดับแรก (ชี้เพื่อดูทั้งหมด) */
+function BandCard({ label, rows, total, tone, f }: { label: string; rows: ExecRow[]; total: number; tone: string; f: (v: number | null) => string }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" title={rows.map((r) => `${r.name} ${f(r.annual)}`).join('\n')}>
+      <p className="text-xs font-semibold text-slate-500">{label}</p>
+      <p className="mt-1"><span className={`text-3xl font-extrabold tabular-nums ${rows.length ? tone : 'text-slate-800'}`}>{rows.length}</span><span className="text-sm text-slate-500"> / {total}</span></p>
+      <p className="mt-1 truncate text-xs text-slate-500">{rows.length ? rows.slice(0, 3).map((r) => `${r.name} ${f(r.annual)}`).join(' · ') + (rows.length > 3 ? ` +${rows.length - 3}` : '') : 'ไม่มี'}</p>
     </div>
   );
 }

@@ -38,6 +38,8 @@ export type ExecSummaryProps = {
   note?: string;
   /** แทนการ์ดความครบถ้วนด้วยการ์ด "เกินเกณฑ์" และ "ต่ำกว่าเกณฑ์" (เช่น Productivity 90–110) */
   bands?: { above: (v: number) => boolean; below: (v: number) => boolean; aboveLabel: string; belowLabel: string };
+  /** ซ่อนแถวการ์ดสรุป (หน้าที่มีการ์ดสรุปของตัวเองอยู่แล้ว) */
+  hideCards?: boolean;
 };
 
 const MONTHS_TH = ['ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.'];
@@ -76,7 +78,7 @@ export function ExecutiveSummary(p: ExecSummaryProps) {
 
   return (
     <div className="space-y-3">
-      <section className={`grid grid-cols-2 gap-3 ${p.bands ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+      {!p.hideCards && <section className={`grid grid-cols-2 gap-3 ${p.bands ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
         <Card label={`${p.metric} · ทั้งปี`} tone={overallOk === null ? 'muted' : overallOk ? 'good' : 'bad'}>
           <span className="text-3xl font-extrabold tabular-nums">{f(p.overall)}</span> <span className="text-sm">{isNum(p.overall) ? p.unit : ''}</span>
           <p className="mt-1 text-xs opacity-80">เกณฑ์: {p.goodLabel}</p>
@@ -97,7 +99,7 @@ export function ExecutiveSummary(p: ExecSummaryProps) {
           <span className="text-3xl font-extrabold tabular-nums">{withData.length}</span><span className="text-sm text-slate-500"> / {p.rows.length} {rowLabel}</span>
           <p className="mt-1 text-xs text-slate-500">{noData ? `ยังไม่มีข้อมูล ${noData}` : 'มีข้อมูลครบ'}{p.pendingCount ? ` · รออนุมัติ ${p.pendingCount}` : ''}</p>
         </Card>}
-      </section>
+      </section>}
 
       <section className="grid gap-3 lg:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-2">

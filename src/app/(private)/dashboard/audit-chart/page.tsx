@@ -318,12 +318,13 @@ export default function AuditChartPage() {
             className="h-8 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-50">Download</button>
         </div></div>
       </header>
-      <section aria-label="สรุปคะแนน APIE" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <section aria-label="สรุปคะแนน APIE" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {([{code:'A',name:'การประเมิน',english:'Assessment',value:summaryStats.A},{code:'P',name:'การวางแผน',english:'Planning',value:summaryStats.P},{code:'I',name:'การปฏิบัติ',english:'Implementation',value:summaryStats.I},{code:'E',name:'การประเมินผล',english:'Evaluation',value:summaryStats.E}]).map(card=><div key={card.code} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"><div className="mb-1 flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-lg bg-teal-50 text-sm font-extrabold text-teal-700">{card.code}</span><span className="text-xs font-semibold text-slate-600">{card.name}</span></div><p className="text-2xl font-extrabold tabular-nums text-slate-900">{card.value}<span className="ml-1 text-sm font-medium text-slate-400">{card.value==='—'?'':'%'}</span></p></div>)}
-        <div className="col-span-2 flex flex-col justify-center rounded-2xl bg-teal-800 px-4 py-3 text-white shadow-sm lg:col-span-1"><p className="text-xs font-semibold text-teal-100">คะแนนเฉลี่ยรวม APIE</p><p className="mt-1 text-2xl font-extrabold tabular-nums">{summaryStats.totalAPIE}<span className="ml-1 text-base text-teal-200">{summaryStats.totalAPIE==='—'?'':'%'}</span></p></div>
+        <div className="flex flex-col justify-center rounded-2xl bg-teal-800 px-4 py-3 text-white shadow-sm"><p className="text-xs font-semibold text-teal-100">คะแนนเฉลี่ยรวม APIE</p><p className="mt-1 text-2xl font-extrabold tabular-nums">{summaryStats.totalAPIE}<span className="ml-1 text-base text-teal-200">{summaryStats.totalAPIE==='—'?'':'%'}</span></p></div>
+        <LatestMonthCard monthly={execMonthly} rows={execRows} pending={execPending}/>
       </section>
 
-      <ReportViewSwitch view={view} summary={<ExecutiveSummary metric="คะแนน APIE" unit="%" good={v=>v>=90} goodLabel="≥ 90%" badness={v=>-v} lines={[90]}
+      <ReportViewSwitch view={view} summary={<ExecutiveSummary hideCards metric="คะแนน APIE" unit="%" good={v=>v>=90} goodLabel="≥ 90%" badness={v=>-v} lines={[90]}
         overall={toNum(summaryStats.totalAPIE)} monthly={execMonthly} rows={execRows} pendingCount={execPending}
         note="แนวโน้มรายเดือนเป็นค่าเฉลี่ยของหน่วยงานที่มีข้อมูลในเดือนนั้น"/>}>
       <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -539,4 +540,18 @@ export default function AuditChartPage() {
       )}
     </div>
   );
+}
+const MONTH_SHORT=['ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.'];
+/** การ์ดที่ 6: คะแนนเดือนล่าสุด เทียบเดือนก่อน + ความครบถ้วนของข้อมูลเป็นข้อความเล็ก */
+function LatestMonthCard({monthly,rows,pending}:{monthly:(number|null)[];rows:{annual:number|null}[];pending?:number}){
+  const ok=(v:number|null|undefined):v is number=>typeof v==='number'&&Number.isFinite(v);
+  const li=monthly.reduce<number>((a,v,i)=>ok(v)?i:a,-1),pi=li>0?monthly.slice(0,li).reduce<number>((a,v,i)=>ok(v)?i:a,-1):-1;
+  const last=li>=0?monthly[li] as number:null,prev=pi>=0?monthly[pi] as number:null,delta=ok(last)&&ok(prev)?last-prev:null;
+  const withData=rows.filter(r=>ok(r.annual)).length;
+  return <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+    <p className="text-xs font-semibold text-slate-600">เดือนล่าสุด{li>=0?` (${MONTH_SHORT[li]})`:''}</p>
+    <p className="mt-1 text-2xl font-extrabold tabular-nums text-slate-900">{ok(last)?last.toFixed(2):'—'}{ok(last)&&<span className="ml-1 text-sm font-medium text-slate-400">%</span>}
+      {delta!==null&&delta!==0&&<span className={'ml-2 text-xs font-semibold '+(delta>0?'text-emerald-700':'text-rose-600')}>{delta>0?'▲':'▼'} {Math.abs(delta).toFixed(2)}</span>}</p>
+    <p className="mt-0.5 text-[11px] text-slate-500">{ok(prev)?`เทียบ ${MONTH_SHORT[pi]} = ${prev.toFixed(2)} · `:''}มีข้อมูล {withData}/{rows.length} หน่วยงาน{pending?` · รออนุมัติ ${pending}`:''}</p>
+  </div>;
 }

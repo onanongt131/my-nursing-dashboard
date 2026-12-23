@@ -74,6 +74,27 @@ export default function ActionPlanPage() {
       progress: active.length ? Math.round(active.reduce((t, i) => t + (i.progress || 0), 0) / active.length) : null,
     };
   }, [yearItems]);
+  // โครงการ/กิจกรรมในแผนยุทธศาสตร์ที่ยังไม่มีใน Action Plan ของปีนี้ (จับคู่ด้วยรหัสนำหน้าชื่อ เช่น 1.1-P01)
+  const planProjects = useMemo(() => (plan?.strategies ?? []).flatMap((s) => s.subs.flatMap((u) => (u.projects ?? []).map((p) => ({ s, u, p })))), [plan]);
+  const missing = planProjects.filter(({ p }) => !yearItems.some((i) => i.title.startsWith(p.code + ' ')));
+  const [importing, setImporting] = useState(false);
+  const importFromPlan = async () => {
+    if (!missing.length || !confirm(`นำโครงการ/กิจกรรมจากแผนยุทธศาสตร์เข้าปีงบประมาณ ${year} จำนวน ${missing.length} รายการ?`)) return;
+    setImporting(true); setError('');
+    try {
+      for (const { s, u, p } of missing) {
+        const kpiRefs = [...new Set(u.kpis.flatMap((k) => k.kpiIds ?? []))];
+        const r = await fetch('/api/nso-action-plans', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+          fiscal_year: year, strategy_id: s.no, sub_strategy: u.code, title: `${p.code} ${p.name}`, status: 'planned', progress: 0, kpi_refs: kpiRefs,
+          detail: [`ประเภท: ${p.kind === 'activity' ? 'กิจกรรม' : 'โครงการ'}`, p.activities && `กิจกรรมสำคัญ: ${p.activities}`, p.outcome && `ผลลัพธ์ที่คาดหวัง: ${p.outcome}`].filter(Boolean).join('\n'),
+        }) });
+        if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.error || `นำเข้า ${p.code} ไม่สำเร็จ`); }
+      }
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'นำเข้าไม่สำเร็จ'); await load(); } finally { setImporting(false); }
+  };
+  const importBtn = (cls: string) => meta.canEdit && meta.ready && missing.length > 0
+    ? <button type="button" disabled={importing} onClick={importFromPlan} className={cls}>{importing ? 'กำลังนำเข้า…' : `นำเข้าจากแผนยุทธศาสตร์ (${missing.length})`}</button> : null;
   const canUpdate = (i: Partial<Item>) => meta.canEdit || (!!i.owner_department_id && ['head_department', 'head_group'].includes(meta.role) && meta.myDepartments.includes(Number(i.owner_department_id)));
   const groups = [1, 2, 3, 4, 5].filter((no) => strategy === 'all' || strategy === no).map((no) => {
     const list = shown.filter((i) => i.strategy_id === no);
@@ -116,6 +137,7 @@ export default function ActionPlanPage() {
             <option value="all">ทุกสถานะ</option>{(Object.keys(STATUS) as Shown[]).map((s) => <option key={s} value={s}>{STATUS[s].label}</option>)}
           </select>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาโครงการ ผู้รับผิดชอบ" aria-label="ค้นหา" className="min-w-0 flex-1 basis-48 rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:border-emerald-600 focus:outline-none" />
+          {importBtn('rounded-lg border border-emerald-700 px-4 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50')}
           {meta.canEdit && meta.ready && <button type="button" onClick={() => setEditing({ fiscal_year: year, strategy_id: strategy === 'all' ? 1 : strategy, status: 'planned', progress: 0 })} className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-emerald-800">+ เพิ่มโครงการ</button>}
         </div>
 
@@ -123,6 +145,7 @@ export default function ActionPlanPage() {
           <div className="rounded-3xl border border-dashed border-emerald-200 bg-white p-10 text-center shadow-sm">
             <p className="text-lg font-bold text-gray-800">ยังไม่มีโครงการในปีงบประมาณ {year}</p>
             <p className="mx-auto mt-2 max-w-xl text-sm text-gray-500">เพิ่มโครงการ/กิจกรรมภายใต้กลยุทธ์ของแผนยุทธศาสตร์ ระบุผู้รับผิดชอบ ระยะเวลา และงบประมาณ แล้วหัวหน้าหน่วยงานที่รับผิดชอบสามารถอัปเดตความคืบหน้าได้เอง</p>
+            {importBtn('mt-5 mr-2 rounded-lg border border-emerald-700 px-5 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50')}
             {meta.canEdit && meta.ready && <button type="button" onClick={() => setEditing({ fiscal_year: year, strategy_id: 1, status: 'planned', progress: 0 })} className="mt-5 rounded-lg bg-emerald-700 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800">+ เพิ่มโครงการแรก</button>}
             <p className="mt-4 text-xs text-gray-400">ดูกลยุทธ์ได้ที่ <Link href="/dashboard/nso-strategy/plan" className="font-semibold text-emerald-700 hover:underline">แผนยุทธศาสตร์</Link> และแนวทางโครงการจาก <Link href="/dashboard/nso-strategy/swot" className="font-semibold text-emerald-700 hover:underline">TOWS Matrix</Link></p>
           </div>

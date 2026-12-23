@@ -4,6 +4,7 @@ import { SWOT_SEED, type SwotDoc } from '@/lib/swotSeed';
 import { PLAN_EDITIONS, PLAN_REVISION, PLAN_SEED, type PlanDoc } from '@/lib/planSeed';
 import { STRATEGY_MAP_SEED } from '@/lib/strategyMapSeed';
 import { PLAN_KPI_DICT } from '@/lib/planKpiDict';
+const SEED_ACTIVITIES = new Map(PLAN_SEED.strategies.flatMap((s) => s.subs.flatMap((u) => (u.projects ?? []).map((p) => [p.code, p.activities] as const))));
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -64,7 +65,11 @@ export async function GET(request: NextRequest) {
     const outdated = key === 'plan' && !!saved && revision < 2;
     // รุ่น 2 → 3: เติม KPI Dictionary ร่างให้ตัวชี้วัดที่ยังไม่มี (จับคู่ด้วยรหัส) โดยไม่แตะส่วนอื่น
     const withDict = key === 'plan' && !!saved && revision >= 2 && revision < PLAN_REVISION
-      ? { ...saved, strategies: (saved.strategies ?? []).map((s) => ({ ...s, subs: s.subs.map((u) => ({ ...u, kpis: u.kpis.map((k) => (k.dict || !k.code || !PLAN_KPI_DICT[k.code] ? k : { ...k, dict: PLAN_KPI_DICT[k.code] })) })) })) }
+      ? { ...saved, strategies: (saved.strategies ?? []).map((s) => ({ ...s, subs: s.subs.map((u) => ({ ...u,
+          kpis: u.kpis.map((k) => (k.dict || !k.code || !PLAN_KPI_DICT[k.code] ? k : { ...k, dict: PLAN_KPI_DICT[k.code] })),
+          // รุ่น 4: แยกกิจกรรมสำคัญเป็นข้อ เฉพาะข้อความที่ยังตรงกับต้นฉบับ (ไม่ทับที่ผู้ใช้แก้แล้ว)
+          ...(u.projects ? { projects: u.projects.map((p) => { const seed = SEED_ACTIVITIES.get(p.code); return seed && seed.replace(/; /g, ' ') === p.activities ? { ...p, activities: seed } : p; }) } : {}),
+        })) })) }
       : null;
     const content = withDict ?? (outdated ? { ...PLAN_SEED, vision: saved!.vision ?? PLAN_SEED.vision, mission: saved!.mission ?? PLAN_SEED.mission, goals: saved!.goals ?? PLAN_SEED.goals, values: saved!.values ?? PLAN_SEED.values, focus: saved!.focus ?? PLAN_SEED.focus, flagship: saved!.flagship ?? PLAN_SEED.flagship } : data?.content ?? SEEDS[key]);
     return NextResponse.json({

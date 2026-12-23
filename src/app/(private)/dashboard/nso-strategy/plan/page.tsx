@@ -315,7 +315,12 @@ export default function PlanPage() {
                                   {canEdit && <button type="button" disabled={saving} onClick={() => toggleKind(s.no, u.code, p.code)} title={act ? 'เปลี่ยนกลับเป็นโครงการ' : 'ปรับลดเป็นกิจกรรม (ไม่ต้องจัดทำเป็นโครงการ)'} className="shrink-0 rounded-full border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">{act ? '↑ เป็นโครงการ' : '↓ เป็นกิจกรรม'}</button>}
                                 </div>
                                 <div className="mt-2 flex-1 space-y-2 px-3 pb-3">
-                                  {p.activities && <div><p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">กิจกรรมสำคัญ</p><p className="mt-0.5 text-xs leading-relaxed text-gray-700">{p.activities}</p></div>}
+                                  {p.activities && (() => { const list = p.activities.split(/\s*;\s*/).filter(Boolean); return (
+                                    <div><p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">กิจกรรมสำคัญ</p>
+                                      {list.length > 1 ? <ul className="mt-1 space-y-0.5">{list.map((x, i) => <li key={i} className="flex gap-2 text-xs leading-relaxed text-gray-700"><span aria-hidden className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${act ? 'bg-amber-400' : t.dot}`} />{x.replace(/^และ\s*/, '')}</li>)}</ul>
+                                        : <p className="mt-0.5 text-xs leading-relaxed text-gray-700">{p.activities}</p>}
+                                    </div>
+                                  ); })()}
                                   {p.outcome && <div className="flex gap-2 rounded-lg bg-emerald-50/70 px-2.5 py-1.5"><span aria-hidden className="text-xs">🎯</span><p className="text-xs leading-relaxed text-emerald-900"><span className="font-semibold">ผลลัพธ์ที่คาดหวัง</span> · {p.outcome}</p></div>}
                                 </div>
                               </li>
@@ -440,7 +445,7 @@ function Editor({ edit, doc, saving, error, onClose, onSave }: { edit: Edit; doc
             <label className="block text-xs font-semibold text-gray-600">สอดคล้องกลยุทธ์โรงพยาบาล<input value={f.link} onChange={set('link')} className={input} /></label>
             <label className="block text-xs font-semibold text-gray-600">ตัวชี้วัด <span className="font-normal text-gray-400">{kpiYears.length ? `(บรรทัดละ 1 ตัว: รหัส | ชื่อ | หน่วย | ${kpiYears.join(' | ')} | รหัส KPI ในระบบ ถ้ามี เช่น 158,159)` : '(บรรทัดละ 1 ตัว: ชื่อ | เป้าหมาย | รหัส KPI ในระบบ ถ้ามี เช่น 158,159)'}</span>
               <textarea rows={8} value={f.kpis} onChange={set('kpis')} className={`${input} font-mono text-xs`} /></label>
-            <label className="block text-xs font-semibold text-gray-600">โครงการ / กิจกรรม <span className="font-normal text-gray-400">(บรรทัดละ 1 รายการ: รหัส | โครงการ หรือ กิจกรรม | ชื่อ | กิจกรรมสำคัญ | ผลลัพธ์ที่คาดหวัง)</span>
+            <label className="block text-xs font-semibold text-gray-600">โครงการ / กิจกรรม <span className="font-normal text-gray-400">(บรรทัดละ 1 รายการ: รหัส | โครงการ หรือ กิจกรรม | ชื่อ | กิจกรรมสำคัญ | ผลลัพธ์ที่คาดหวัง · กิจกรรมสำคัญหลายข้อคั่นด้วย ;)</span>
               <textarea rows={6} value={f.projects} onChange={set('projects')} className={`${input} font-mono text-xs`} /></label>
           </>}
           {edit.type === 'monitoring' && <label className="block text-xs font-semibold text-gray-600">กรอบการกำกับติดตาม <span className="font-normal text-gray-400">(บรรทัดละ 1 ข้อ: รอบเวลา | แนวทางกำกับติดตาม)</span><textarea rows={6} value={f.monitoring} onChange={set('monitoring')} className={input} /></label>}

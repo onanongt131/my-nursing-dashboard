@@ -1,8 +1,9 @@
 // แผนยุทธศาสตร์ฝ่ายการพยาบาล: ฉบับใช้อยู่ 2567–2571 (PLAN_2567_SEED) และร่างฉบับใหม่ 2570–2574 (PLAN_SEED)
+import { PLAN_KPI_DICT, type PlanKpiDict } from '@/lib/planKpiDict';
 // kpiIds = ตัวชี้วัดที่มีอยู่แล้วในระบบ (kpis.id) ใช้ดึงผลจริงมาแสดง · ไม่มี = ตัวชี้วัดใหม่ที่ต้องกำหนด
 
 /** target = ค่าเป้าหมายปีแรก · targets = ค่าเป้าหมายรายปีตามช่วงแผน (ถ้ามี) */
-export type PlanKpi = { code?: string; name: string; unit?: string; target: string; targets?: string[]; kpiIds?: number[] };
+export type PlanKpi = { code?: string; name: string; unit?: string; target: string; targets?: string[]; kpiIds?: number[]; dict?: PlanKpiDict };
 /** kind: โครงการ (ค่าเริ่มต้น) หรือ กิจกรรม (ปรับลดจากโครงการ ไม่ต้องจัดทำเป็นโครงการ) */
 export type PlanProject = { code: string; name: string; activities: string; outcome: string; kind?: 'project' | 'activity' };
 export type PlanSub = { code: string; name: string; objective?: string; link?: string; kpis: PlanKpi[]; projects?: PlanProject[] };
@@ -34,10 +35,10 @@ export const GOALS = [
 ];
 
 /** รุ่นของร่างตั้งต้น: เปลี่ยนเลขเมื่อแทนร่างทั้งฉบับ (ร่างที่บันทึกไว้รุ่นเก่ากว่าจะถูกแทนด้วยร่างตั้งต้นใหม่) */
-export const PLAN_REVISION = 2;
+export const PLAN_REVISION = 3; // 2 = แผนจากไฟล์กลุ่มการ · 3 = เพิ่ม KPI Dictionary (dict) ของตัวชี้วัด
 const T = (s: string) => s.split(' ');
 /** ตัวชี้วัด: รหัส · ชื่อ · หน่วย · ค่าเป้าหมาย 2570–2574 (คั่นด้วยช่องว่าง) · รหัส KPI ในระบบ */
-const kp = (code: string, name: string, unit: string, targets: string, kpiIds?: number[]): PlanKpi => ({ code, name, unit, target: T(targets)[0], targets: T(targets), ...(kpiIds ? { kpiIds } : {}) });
+const kp = (code: string, name: string, unit: string, targets: string, kpiIds?: number[]): PlanKpi => ({ code, name, unit, target: T(targets)[0], targets: T(targets), ...(kpiIds ? { kpiIds } : {}), ...(PLAN_KPI_DICT[code] ? { dict: PLAN_KPI_DICT[code] } : {}) });
 const pj = (code: string, name: string, activities: string, outcome: string): PlanProject => ({ code, name, activities, outcome });
 
 /** ร่างแผนฉบับใหม่ 2570–2574 (จากไฟล์ "แผนยุทธศาสตร์ กลุ่มการ") */

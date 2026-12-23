@@ -282,7 +282,7 @@ export default function PlanPage() {
                             const r = rowOf(k);
                             return (
                               <tr key={i} className="flex flex-col gap-1 px-4 py-2.5 sm:table-row sm:p-0">
-                                <td className="text-gray-800 sm:px-4 sm:py-2.5">{k.code && <span className="mr-1.5 font-mono text-[11px] font-semibold text-gray-400">{k.code}</span>}{k.name}{k.unit && <span className="ml-1 text-[11px] text-gray-400">({k.unit})</span>}</td>
+                                <td className="text-gray-800 sm:px-4 sm:py-2.5">{k.code && <span className="mr-1.5 font-mono text-[11px] font-semibold text-gray-400">{k.code}</span>}{k.code && edition === 'plan' ? <Link href={`/dashboard/nso-strategy/kpi?view=plan&code=${encodeURIComponent(k.code)}`} title="ดู KPI Dictionary" className="hover:text-emerald-700 hover:underline">{k.name}</Link> : k.name}{k.unit && <span className="ml-1 text-[11px] text-gray-400">({k.unit})</span>}</td>
                                 <td className="sm:px-2 sm:py-2.5">{k.targets?.length
                                   ? <span className="grid w-[284px] shrink-0 grid-cols-5 gap-1 whitespace-nowrap">{k.targets.map((t, j) => <span key={j} title={years[j] ? `ปี ${years[j]}` : undefined} className={`flex flex-col items-center justify-center rounded-md py-1 text-[11px] font-bold leading-tight tabular-nums ${j ? 'bg-gray-50 text-gray-600' : 'bg-emerald-50 text-emerald-800'}`}><span className="text-[9px] font-medium text-gray-400">{years[j] ? String(years[j]).slice(-2) : ''}</span>{t || '—'}</span>)}</span>
                                   : <span className="whitespace-nowrap rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800">{k.target}</span>}</td>
@@ -382,8 +382,10 @@ function Editor({ edit, doc, saving, error, onClose, onSave }: { edit: Edit; doc
     }
     if (edit.type === 'strategy') return onSave(withStrategy((s) => ({ ...s, hospGoal: f.hospGoal.trim(), nurseTitle: f.nurseTitle.trim(), nurseGoal: f.nurseGoal.trim() })));
     if (edit.type === 'sub') {
-      const kpis = parseKpiLines(f.kpis, kpiYears);
-      if (typeof kpis === 'string') return setLocalErr(kpis);
+      const parsed = parseKpiLines(f.kpis, kpiYears);
+      if (typeof parsed === 'string') return setLocalErr(parsed);
+      // คง KPI Dictionary เดิมของตัวชี้วัด (จับคู่ด้วยรหัส หรือชื่อ)
+      const kpis = parsed.map((k) => { const old = sub?.kpis.find((o) => (k.code && o.code === k.code) || o.name === k.name); return old?.dict ? { ...k, dict: old.dict } : k; });
       const projects = parseProjectLines(f.projects);
       if (typeof projects === 'string') return setLocalErr(projects);
       if (!f.name.trim()) return setLocalErr('กรุณาระบุชื่อกลยุทธ์');

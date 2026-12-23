@@ -337,7 +337,8 @@ export default function PlanPage() {
           );
         })}
 
-        {(doc.principles.length > 0 || doc.considerations.length > 0 || !!doc.monitoring || canEdit) && (
+        {/* แผน 2570–2574 ไม่แสดงข้อตกลงและกรอบกำกับติดตาม */}
+        {edition !== 'plan' && (doc.principles.length > 0 || doc.considerations.length > 0 || !!doc.monitoring || canEdit) && (
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {doc.principles.length > 0 && (
               <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">

@@ -33,6 +33,12 @@ const thDate = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDate
 const baht = (n: number | null) => (n == null ? '—' : n.toLocaleString('th-TH', { maximumFractionDigits: 0 }));
 const currentFY = () => { const d = new Date(); return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); };
 const FY_OPTIONS = [2570, 2571, 2572, 2573, 2574];
+// ประเภทเก็บเป็นบรรทัดแรกของรายละเอียด "ประเภท: โครงการ | กิจกรรม" (ไม่มี = โครงการ)
+type Kind = 'project' | 'activity';
+const KIND_LINE = /^ประเภท:\s*(โครงการ|กิจกรรม)\s*(\n|$)/;
+const kindOf = (detail: string | null | undefined): Kind => (KIND_LINE.exec(detail ?? '')?.[1] === 'กิจกรรม' ? 'activity' : 'project');
+const detailBody = (detail: string | null | undefined) => (detail ?? '').replace(KIND_LINE, '').trim();
+const withKind = (detail: string | null | undefined, kind: Kind) => [`ประเภท: ${kind === 'activity' ? 'กิจกรรม' : 'โครงการ'}`, detailBody(detail)].filter(Boolean).join('\n');
 
 export default function ActionPlanPage() {
   const [items, setItems] = useState<Item[] | null>(null);
@@ -43,6 +49,7 @@ export default function ActionPlanPage() {
   const [year, setYear] = useState(() => Math.min(Math.max(currentFY(), 2570), 2574));
   const [strategy, setStrategy] = useState<number | 'all'>('all');
   const [status, setStatus] = useState<Shown | 'all'>('all');
+  const [kind, setKind] = useState<Kind | 'all'>('all');
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Partial<Item> | null>(null);
 
@@ -62,14 +69,14 @@ export default function ActionPlanPage() {
   const yearItems = useMemo(() => (items ?? []).filter((i) => (i.fiscal_year ?? year) === year), [items, year]);
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return yearItems.filter((i) => (strategy === 'all' || i.strategy_id === strategy) && (status === 'all' || shownStatus(i) === status)
+    return yearItems.filter((i) => (strategy === 'all' || i.strategy_id === strategy) && (status === 'all' || shownStatus(i) === status) && (kind === 'all' || kindOf(i.detail) === kind)
       && (!t || [i.title, i.detail, i.owner_name, i.owner_department_id ? deptName.get(i.owner_department_id) : ''].some((v) => String(v ?? '').toLowerCase().includes(t))));
-  }, [yearItems, strategy, status, q, deptName]);
+  }, [yearItems, strategy, status, kind, q, deptName]);
   const stats = useMemo(() => {
     const active = yearItems.filter((i) => i.status !== 'cancelled');
     const count = (s: Shown) => active.filter((i) => shownStatus(i) === s).length;
     return {
-      total: active.length, done: count('done'), doing: count('in_progress'), late: count('overdue') + count('delayed'),
+      total: active.length, activities: active.filter((i) => kindOf(i.detail) === 'activity').length, done: count('done'), doing: count('in_progress'), late: count('overdue') + count('delayed'),
       budget: active.reduce((t, i) => t + (Number(i.budget) || 0), 0), used: active.reduce((t, i) => t + (Number(i.budget_used) || 0), 0),
       progress: active.length ? Math.round(active.reduce((t, i) => t + (i.progress || 0), 0) / active.length) : null,
     };
@@ -116,7 +123,7 @@ export default function ActionPlanPage() {
           <p className="mt-1 max-w-3xl text-sm text-emerald-100/80">โครงการ/กิจกรรมภายใต้กลยุทธ์ของแผนยุทธศาสตร์ ผู้รับผิดชอบ ระยะเวลา งบประมาณ และความคืบหน้า</p>
           <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-5">
             {[
-              { n: stats.total, l: 'โครงการ', c: 'text-white' },
+              { n: stats.total - stats.activities, l: stats.activities ? `โครงการ · กิจกรรม ${stats.activities}` : 'โครงการ', c: 'text-white' },
               { n: stats.done, l: 'เสร็จแล้ว', c: 'text-emerald-300' },
               { n: stats.doing, l: 'กำลังดำเนินการ', c: 'text-sky-300' },
               { n: stats.late, l: 'ล่าช้า / เกินกำหนด', c: 'text-rose-300' },
@@ -134,6 +141,7 @@ export default function ActionPlanPage() {
             <button key={s} type="button" onClick={() => setStrategy(s)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${strategy === s ? 'border-emerald-800 bg-emerald-800 text-white' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{s === 'all' ? 'ทุกยุทธศาสตร์' : `ยุทธศาสตร์ ${s}`}</button>
           ))}
           <select aria-label="สถานะ" value={status} onChange={(e) => setStatus(e.target.value as Shown | 'all')} className="rounded-lg border border-gray-200 px-2 py-1.5 text-xs">
+          <select aria-label="ประเภท" value={kind} onChange={(e) => setKind(e.target.value as Kind | 'all')} className="rounded-lg border border-gray-200 px-2 py-1.5 text-sm"><option value="all">โครงการและกิจกรรม</option><option value="project">เฉพาะโครงการ</option><option value="activity">เฉพาะกิจกรรม</option></select>
             <option value="all">ทุกสถานะ</option>{(Object.keys(STATUS) as Shown[]).map((s) => <option key={s} value={s}>{STATUS[s].label}</option>)}
           </select>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาโครงการ ผู้รับผิดชอบ" aria-label="ค้นหา" className="min-w-0 flex-1 basis-48 rounded-lg border border-gray-200 px-3 py-1.5 text-sm focus:border-emerald-600 focus:outline-none" />
@@ -165,8 +173,8 @@ export default function ActionPlanPage() {
                       <li key={i.id}>
                         <button type="button" onClick={() => setEditing(i)} className="grid w-full grid-cols-1 gap-3 px-5 py-3 text-left hover:bg-emerald-50/40 lg:grid-cols-[minmax(0,1fr)_170px_200px_150px_110px] lg:items-center">
                           <span className="min-w-0">
-                            <span className="block font-semibold text-gray-900">{i.title}</span>
-                            {i.detail && <span className="mt-0.5 line-clamp-1 block text-xs text-gray-500">{i.detail}</span>}
+                            <span className="block font-semibold text-gray-900"><span className={`mr-1.5 rounded px-1.5 py-0.5 align-middle text-[10px] font-bold ${kindOf(i.detail) === 'activity' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{kindOf(i.detail) === 'activity' ? 'กิจกรรม' : 'โครงการ'}</span>{i.title}</span>
+                            {detailBody(i.detail) && <span className="mt-0.5 line-clamp-1 block text-xs text-gray-500">{detailBody(i.detail)}</span>}
                             {i.note && <span className="mt-0.5 line-clamp-1 block text-xs text-sky-700">ล่าสุด: {i.note}</span>}
                           </span>
                           <span className="text-xs text-gray-600"><span className="block text-[10px] uppercase text-gray-400">ผู้รับผิดชอบ</span>{owner || '—'}</span>
@@ -232,12 +240,16 @@ function Editor({ item, plan, departments, full, canSave, onClose, onSaved }: { 
     <div role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/60 p-3">
       <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <header className="flex items-center justify-between bg-[#083334] px-5 py-3 text-white">
-          <h2 className="font-bold">{isNew ? 'เพิ่มโครงการ' : readOnly ? 'รายละเอียดโครงการ' : progressOnly ? 'อัปเดตความคืบหน้า' : 'แก้ไขโครงการ'}</h2>
+          <h2 className="font-bold">{(() => { const w = kindOf(f.detail) === 'activity' ? 'กิจกรรม' : 'โครงการ'; return isNew ? `เพิ่ม${w}` : readOnly ? `รายละเอียด${w}` : progressOnly ? 'อัปเดตความคืบหน้า' : `แก้ไข${w}`; })()}</h2>
           <button type="button" aria-label="ปิด" onClick={onClose} className="rounded-full px-2 text-2xl leading-none hover:bg-white/10">×</button>
         </header>
         <div className="grid grid-cols-1 gap-3 overflow-y-auto px-5 py-4 sm:grid-cols-2">
+          <div className="sm:col-span-2"><p className="text-xs font-semibold text-gray-600">ประเภท</p>
+            <div role="radiogroup" aria-label="ประเภท" className="mt-1 inline-flex rounded-lg border border-gray-200 p-0.5">
+              {([['project', 'โครงการ'], ['activity', 'กิจกรรม (ไม่ต้องจัดทำเป็นโครงการ)']] as const).map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={kindOf(f.detail) === k} disabled={lock} onClick={() => set('detail', withKind(f.detail, k))} className={`rounded-md px-3 py-1 text-xs font-semibold disabled:opacity-60 ${kindOf(f.detail) === k ? (k === 'activity' ? 'bg-amber-500 text-white' : 'bg-emerald-700 text-white') : 'text-gray-600 hover:bg-gray-50'}`}>{label}</button>)}
+            </div></div>
           <label className="block text-xs font-semibold text-gray-600 sm:col-span-2">ชื่อโครงการ / กิจกรรม<input disabled={lock} value={f.title ?? ''} onChange={(e) => set('title', e.target.value)} className={input} /></label>
-          <label className="block text-xs font-semibold text-gray-600 sm:col-span-2">วัตถุประสงค์ / กิจกรรมหลัก<textarea disabled={lock} rows={2} value={f.detail ?? ''} onChange={(e) => set('detail', e.target.value)} className={input} /></label>
+          <label className="block text-xs font-semibold text-gray-600 sm:col-span-2">วัตถุประสงค์ / กิจกรรมหลัก<textarea disabled={lock} rows={3} value={detailBody(f.detail)} onChange={(e) => set('detail', KIND_LINE.test(f.detail ?? '') ? withKind(e.target.value, kindOf(f.detail)) : e.target.value)} className={input} /></label>
           <label className="block text-xs font-semibold text-gray-600">ยุทธศาสตร์<select disabled={lock} value={f.strategy_id ?? 1} onChange={(e) => setF((x) => ({ ...x, strategy_id: Number(e.target.value), sub_strategy: null, kpi_refs: null }))} className={input}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} {plan?.strategies.find((s) => s.no === n)?.name ?? ''}</option>)}</select></label>
           <label className="block text-xs font-semibold text-gray-600">กลยุทธ์<select disabled={lock} value={f.sub_strategy ?? ''} onChange={(e) => setF((x) => ({ ...x, sub_strategy: e.target.value || null, kpi_refs: null }))} className={input}><option value="">ไม่ระบุ</option>{subs.map((u) => <option key={u.code} value={u.code}>{u.code} {u.name}</option>)}</select></label>
           {planKpis.length > 0 && (

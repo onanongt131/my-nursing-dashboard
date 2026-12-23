@@ -301,14 +301,23 @@ export default function PlanPage() {
                           {u.projects.map((p) => {
                             const act = p.kind === 'activity';
                             return (
-                              <li key={p.code} className={`rounded-xl border bg-white p-3 text-sm ${act ? 'border-dashed border-gray-300' : 'border-gray-100 shadow-sm'}`}>
-                                <div className="flex items-start gap-2">
-                                  <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${act ? 'bg-amber-100 text-amber-800' : `text-white ${t.dot}`}`}>{act ? 'กิจกรรม' : 'โครงการ'}</span>
-                                  <p className="min-w-0 flex-1 font-semibold leading-snug text-gray-900"><span className="mr-1 font-mono text-[11px] text-gray-400">{p.code}</span>{p.name}</p>
-                                  {canEdit && <button type="button" disabled={saving} onClick={() => toggleKind(s.no, u.code, p.code)} title={act ? 'เปลี่ยนกลับเป็นโครงการ' : 'ปรับลดเป็นกิจกรรม (ไม่ต้องจัดทำเป็นโครงการ)'} className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">{act ? '↑ เป็นโครงการ' : '↓ เป็นกิจกรรม'}</button>}
+                              <li key={p.code} className={`flex flex-col rounded-xl border bg-white text-sm ${act ? 'border-dashed border-gray-300' : 'border-gray-100 shadow-sm'}`}>
+                                <div className="flex items-start gap-2 px-3 pt-3">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${act ? 'bg-amber-100 text-amber-800' : `text-white ${t.dot}`}`}>{act ? 'กิจกรรม' : 'โครงการ'}</span>
+                                      <span className="font-mono text-[11px] text-gray-400">{p.code}</span>
+                                    </div>
+                                    {(() => { const m = p.name.match(/^(.*?)\s*\(([^()]*[A-Za-z][^()]*)\)\s*$/); return (
+                                      <p className="mt-1 font-semibold leading-snug text-gray-900">{m ? m[1] : p.name}{m && <span className="block text-xs font-medium text-gray-400">{m[2]}</span>}</p>
+                                    ); })()}
+                                  </div>
+                                  {canEdit && <button type="button" disabled={saving} onClick={() => toggleKind(s.no, u.code, p.code)} title={act ? 'เปลี่ยนกลับเป็นโครงการ' : 'ปรับลดเป็นกิจกรรม (ไม่ต้องจัดทำเป็นโครงการ)'} className="shrink-0 rounded-full border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">{act ? '↑ เป็นโครงการ' : '↓ เป็นกิจกรรม'}</button>}
                                 </div>
-                                {p.activities && <p className="mt-1.5 text-xs text-gray-600"><span className="font-semibold text-gray-500">กิจกรรมสำคัญ:</span> {p.activities}</p>}
-                                {p.outcome && <p className="mt-1 text-xs text-gray-600"><span className="font-semibold text-gray-500">ผลลัพธ์ที่คาดหวัง:</span> {p.outcome}</p>}
+                                <div className="mt-2 flex-1 space-y-2 px-3 pb-3">
+                                  {p.activities && <div><p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">กิจกรรมสำคัญ</p><p className="mt-0.5 text-xs leading-relaxed text-gray-700">{p.activities}</p></div>}
+                                  {p.outcome && <div className="flex gap-2 rounded-lg bg-emerald-50/70 px-2.5 py-1.5"><span aria-hidden className="text-xs">🎯</span><p className="text-xs leading-relaxed text-emerald-900"><span className="font-semibold">ผลลัพธ์ที่คาดหวัง</span> · {p.outcome}</p></div>}
+                                </div>
                               </li>
                             );
                           })}

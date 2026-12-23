@@ -5,14 +5,38 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { fetchKpis } from '@/lib/kpiReportClient';
 import { fmtNum, kpiResult } from '@/lib/kpiPerformance';
-import { PLAN_EDITIONS, type PlanDoc, type PlanKpi, type PlanMission, type PlanStrategy, type PlanSub } from '@/lib/planSeed';
+import { PLAN_EDITIONS, PLAN_REVISION, type PlanDoc, type PlanKpi, type PlanMission, type PlanProject, type PlanStrategy, type PlanSub } from '@/lib/planSeed';
 
 const YEARS = [2570, 2569, 2568, 2567, 2566, 2565];
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
-const kpiLinesText = (kpis: PlanKpi[]) => kpis.map((k) => [k.name, k.target, (k.kpiIds ?? []).join(',')].join(' | ').replace(/ \| $/, '')).join('\n');
-function parseKpiLines(text: string): PlanKpi[] | string {
+/** ช่วงปีของแผน เช่น "2570–2574" → [2570, …, 2574] */
+const planYears = (period: string) => { const [a, b] = (period.match(/\d{4}/g) ?? []).map(Number); return a && b && b >= a && b - a < 10 ? Array.from({ length: b - a + 1 }, (_, i) => a + i) : []; };
+const kpiLinesText = (kpis: PlanKpi[], years: number[]) => kpis.map((k) => (years.length
+  ? [k.code ?? '', k.name, k.unit ?? '', ...years.map((_, i) => k.targets?.[i] ?? (i ? '' : k.target)), (k.kpiIds ?? []).join(',')]
+  : [k.name, k.target, (k.kpiIds ?? []).join(',')]).join(' | ').replace(/( \| )+$/, '')).join('\n');
+const projectLinesText = (list: PlanProject[]) => list.map((p) => [p.code, p.kind === 'activity' ? 'กิจกรรม' : 'โครงการ', p.name, p.activities, p.outcome].join(' | ')).join('\n');
+function parseProjectLines(text: string): PlanProject[] | string {
+  const out: PlanProject[] = [];
+  for (const [i, line] of lines(text).entries()) {
+    const [code = '', kind = '', name = '', activities = '', outcome = ''] = line.split('|').map((x) => x.trim());
+    if (!code || !name) return `โครงการ บรรทัดที่ ${i + 1}: ต้องมี รหัส | ประเภท | ชื่อ`;
+    if (!['โครงการ', 'กิจกรรม'].includes(kind)) return `โครงการ บรรทัดที่ ${i + 1}: ประเภทต้องเป็น "โครงการ" หรือ "กิจกรรม"`;
+    out.push({ code, name, activities, outcome, ...(kind === 'กิจกรรม' ? { kind: 'activity' as const } : {}) });
+  }
+  return out;
+}
+function parseKpiLines(text: string, years: number[]): PlanKpi[] | string {
   const out: PlanKpi[] = [];
   for (const [i, line] of lines(text).entries()) {
+    if (years.length) {
+      const cells = line.split('|').map((x) => x.trim());
+      const [code = '', name = '', unit = ''] = cells, targets = years.map((_, j) => cells[3 + j] ?? ''), ids = cells[3 + years.length] ?? '';
+      if (!name) return `บรรทัดที่ ${i + 1}: ไม่มีชื่อตัวชี้วัด`;
+      const kpiIds = ids ? ids.split(/[\s,]+/).filter(Boolean).map(Number) : [];
+      if (kpiIds.some((n) => !Number.isSafeInteger(n) || n <= 0)) return `บรรทัดที่ ${i + 1}: รหัส KPI ในระบบต้องเป็นตัวเลข`;
+      out.push({ ...(code ? { code } : {}), name, ...(unit ? { unit } : {}), target: targets[0] || 'กำหนดภายหลัง', targets, ...(kpiIds.length ? { kpiIds } : {}) });
+      continue;
+    }
     const [name, target = '', ids = ''] = line.split('|').map((x) => x.trim());
     if (!name) return `บรรทัดที่ ${i + 1}: ไม่มีชื่อตัวชี้วัด`;
     const kpiIds = ids ? ids.split(/[\s,]+/).filter(Boolean).map(Number) : [];
@@ -26,7 +50,8 @@ type Edit =
   | { type: 'direction' }
   | { type: 'strategy'; no: number }
   | { type: 'sub'; no: number; code: string | null }
-  | { type: 'considerations' };
+  | { type: 'considerations' }
+  | { type: 'monitoring' };
 
 // โทนสีของยุทธศาสตร์ 1–5 (ตามภาพแผนยุทธศาสตร์โรงพยาบาล)
 const THEME: Record<number, { grad: string; soft: string; ring: string; text: string; dot: string }> = {
@@ -72,6 +97,7 @@ export default function PlanPage() {
   const persist = async (next: PlanDoc, status = meta.status) => {
     setSaving(true); setError('');
     try {
+      if (edition === 'plan') next = { ...next, revision: PLAN_REVISION };
       const r = await fetch('/api/nso-documents', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: edition, content: next, status }) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(b.error || 'บันทึกไม่สำเร็จ');
@@ -105,6 +131,11 @@ export default function PlanPage() {
   const totalKpi = summaries.reduce((t, s) => t + s.kpis, 0);
   const totalSubs = doc.strategies.reduce((t, s) => t + s.subs.length, 0);
   const totalNew = summaries.reduce((t, s) => t + s.fresh, 0);
+  const allProjects = doc.strategies.flatMap((s) => s.subs.flatMap((u) => u.projects ?? []));
+  const totalActivities = allProjects.filter((p) => p.kind === 'activity').length, totalProjects = allProjects.length - totalActivities;
+  const years = planYears(doc.period), hasTargets = doc.strategies.some((s) => s.subs.some((u) => u.kpis.some((k) => k.targets?.length)));
+  /** สลับ โครงการ ↔ กิจกรรม ของรายการเดียว แล้วบันทึกทันที */
+  const toggleKind = (no: number, subCode: string, code: string) => void persist({ ...doc, strategies: doc.strategies.map((s) => s.no !== no ? s : { ...s, subs: s.subs.map((u) => u.code !== subCode ? u : { ...u, projects: (u.projects ?? []).map((p) => p.code !== code ? p : p.kind === 'activity' ? { code: p.code, name: p.name, activities: p.activities, outcome: p.outcome } : { ...p, kind: 'activity' as const }) }) }) });
   const shown = tab === 'all' ? doc.strategies : doc.strategies.filter((s) => s.no === tab);
   const EditBtn = ({ onClick, label = 'แก้ไข', light = false }: { onClick: () => void; label?: string; light?: boolean }) => canEdit ? <button type="button" onClick={onClick} className={`rounded-md px-2 py-0.5 text-xs font-semibold ${light ? 'bg-white/20 text-white hover:bg-white/30' : 'text-emerald-700 hover:bg-emerald-50'}`}>{label}</button> : null;
   const approved = meta.status === 'approved';
@@ -126,9 +157,9 @@ export default function PlanPage() {
             {canEdit && <button type="button" disabled={saving} onClick={() => { if (confirm(approved ? 'เปลี่ยนกลับเป็นฉบับร่าง?' : 'ยืนยันว่าแผนฉบับนี้ได้รับการรับรองแล้ว? หน้าหลักจะแสดงแผนฉบับนี้')) void persist(doc, approved ? 'draft' : 'approved'); }} className="rounded-full border border-white/30 px-3 py-1 text-xs font-semibold hover:bg-white/10 disabled:opacity-50">{approved ? 'เปลี่ยนเป็นร่าง' : 'บันทึกเป็นฉบับรับรอง'}</button>}
           </div>
           <h1 className="relative mt-3 text-2xl font-black tracking-tight sm:text-4xl">{doc.title}</h1>
-          {edition === 'plan' && <p className="relative mt-1 text-sm text-emerald-100/80">ถ่ายทอดจากแผนยุทธศาสตร์ 5 ปี โรงพยาบาลวชิระภูเก็ต</p>}
-          <div className="relative mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[['5', 'ยุทธศาสตร์'], [String(totalSubs), 'กลยุทธ์'], [String(totalKpi), 'ตัวชี้วัด'], [String(totalKpi - totalNew), 'มีข้อมูลในระบบ']].map(([n, l]) => (
+          {edition === 'plan' && <p className="relative mt-1 text-sm text-emerald-100/80">ปีงบประมาณ {doc.period} · ถ่ายทอดจากแผนยุทธศาสตร์ 5 ปี โรงพยาบาลวชิระภูเก็ต</p>}
+          <div className={`relative mt-5 grid grid-cols-2 gap-3 ${allProjects.length ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-4'}`}>
+            {[['5', 'ยุทธศาสตร์'], [String(totalSubs), 'กลยุทธ์'], [String(totalKpi), 'ตัวชี้วัด'], ...(allProjects.length ? [[String(totalProjects), 'โครงการ'], [String(totalActivities), 'กิจกรรม']] : []), [String(totalKpi - totalNew), 'มีข้อมูลในระบบ']].map(([n, l]) => (
               <div key={l} className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3"><div className="text-2xl font-black text-amber-300">{n}</div><div className="text-xs text-emerald-100/80">{l}</div></div>
             ))}
           </div>
@@ -138,7 +169,7 @@ export default function PlanPage() {
               {doc.flagship.map((x) => <span key={x} className="rounded-full border border-amber-300/50 px-3 py-1 font-semibold text-amber-100">★ {x}</span>)}
             </div>
           )}
-          <p className="relative mt-4 text-[11px] text-emerald-200/60">{meta.source === 'seed' ? (edition === 'plan' ? 'ร่างตั้งต้นจากเอกสารแผนยุทธศาสตร์ฝ่ายการพยาบาล (ยังไม่มีการแก้ไขในระบบ)' : 'ข้อมูลตั้งต้นจากหน้าหลัก (ยังไม่มีการแก้ไขในระบบ)') : `ปรับปรุงล่าสุด ${meta.updated_at ? new Date(meta.updated_at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}`}</p>
+          <p className="relative mt-4 text-[11px] text-emerald-200/60">{meta.source === 'upgraded' ? 'ร่างใหม่จากไฟล์ "แผนยุทธศาสตร์ กลุ่มการ" (คงวิสัยทัศน์ พันธกิจ เป้าหมายที่แก้ไขไว้) · จะบันทึกลงระบบเมื่อกดบันทึกครั้งแรก' : meta.source === 'seed' ? (edition === 'plan' ? 'ร่างตั้งต้นจากเอกสารแผนยุทธศาสตร์ฝ่ายการพยาบาล (ยังไม่มีการแก้ไขในระบบ)' : 'ข้อมูลตั้งต้นจากหน้าหลัก (ยังไม่มีการแก้ไขในระบบ)') : `ปรับปรุงล่าสุด ${meta.updated_at ? new Date(meta.updated_at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}`}</p>
         </header>
 
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -238,20 +269,23 @@ export default function PlanPage() {
                     <div className="flex flex-wrap items-start justify-between gap-2 bg-gray-50/80 px-4 py-3">
                       <div className="min-w-0">
                         <p className="font-bold text-gray-900"><span className={`mr-2 rounded-md px-2 py-0.5 text-xs font-bold text-white ${t.dot}`}>กลยุทธ์ {u.code}</span>{u.name}</p>
+                        {u.objective && <p className="mt-1 text-xs text-gray-600"><span className="font-semibold text-gray-500">วัตถุประสงค์:</span> {u.objective}</p>}
                         {u.link && <p className="mt-1 text-[11px] text-gray-500">สอดคล้องกลยุทธ์โรงพยาบาล: {u.link}</p>}
                       </div>
                       <EditBtn onClick={() => setEdit({ type: 'sub', no: s.no, code: u.code })} label="แก้ไข" />
                     </div>
                     {u.kpis.length ? (
-                      <table className="w-full text-sm">
-                        <thead className="hidden text-[11px] uppercase tracking-wide text-gray-400 sm:table-header-group"><tr><th className="px-4 py-2 text-left font-semibold">ตัวชี้วัด</th><th className="w-44 px-2 py-2 text-left font-semibold">เป้าหมาย</th><th className="w-44 px-2 py-2 text-left font-semibold">ผลล่าสุด</th><th className="w-28 px-4 py-2 text-right font-semibold">สถานะ</th></tr></thead>
+                      <table className="w-full text-sm sm:table-fixed">
+                        <thead className="hidden text-[11px] uppercase tracking-wide text-gray-400 sm:table-header-group"><tr><th className="px-4 py-2 text-left font-semibold">ตัวชี้วัด</th>{hasTargets ? <th className="w-[300px] px-2 py-2 text-left font-semibold">ค่าเป้าหมาย {years.length ? `${years[0]}–${years[years.length - 1]}` : ''}</th> : <th className="w-44 px-2 py-2 text-left font-semibold">เป้าหมาย</th>}<th className="w-44 px-2 py-2 text-left font-semibold">ผลล่าสุด</th><th className="w-28 px-4 py-2 text-right font-semibold">สถานะ</th></tr></thead>
                         <tbody className="divide-y divide-gray-100">
                           {u.kpis.map((k, i) => {
                             const r = rowOf(k);
                             return (
                               <tr key={i} className="flex flex-col gap-1 px-4 py-2.5 sm:table-row sm:p-0">
-                                <td className="text-gray-800 sm:px-4 sm:py-2.5">{k.name}</td>
-                                <td className="sm:px-2 sm:py-2.5"><span className="whitespace-nowrap rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800">{k.target}</span></td>
+                                <td className="text-gray-800 sm:px-4 sm:py-2.5">{k.code && <span className="mr-1.5 font-mono text-[11px] font-semibold text-gray-400">{k.code}</span>}{k.code && edition === 'plan' ? <Link href={`/dashboard/nso-strategy/kpi?view=plan&code=${encodeURIComponent(k.code)}`} title="ดู KPI Dictionary" className="hover:text-emerald-700 hover:underline">{k.name}</Link> : k.name}{k.unit && <span className="ml-1 text-[11px] text-gray-400">({k.unit})</span>}</td>
+                                <td className="sm:px-2 sm:py-2.5">{k.targets?.length
+                                  ? <span className="grid w-[284px] shrink-0 grid-cols-5 gap-1 whitespace-nowrap">{k.targets.map((t, j) => <span key={j} title={years[j] ? `ปี ${years[j]}` : undefined} className={`flex flex-col items-center justify-center rounded-md py-1 text-[11px] font-bold leading-tight tabular-nums ${j ? 'bg-gray-50 text-gray-600' : 'bg-emerald-50 text-emerald-800'}`}><span className="text-[9px] font-medium text-gray-400">{years[j] ? String(years[j]).slice(-2) : ''}</span>{t || '—'}</span>)}</span>
+                                  : <span className="whitespace-nowrap rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800">{k.target}</span>}</td>
                                 <td className="text-xs sm:px-2 sm:py-2.5">{r.values.length ? <span className="whitespace-nowrap">{r.values.map((v, j) => <span key={j} className={`font-bold ${v.pass ? 'text-emerald-700' : 'text-rose-600'}`}>{j ? ' / ' : ''}{v.text}</span>)}<span className="ml-1 text-gray-400">ปีงบ {r.year}</span></span> : <span className="text-gray-300">—</span>}</td>
                                 <td className="sm:px-4 sm:py-2.5 sm:text-right"><span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS[r.status].cls}`}>{r.status === 'new' && edition !== 'plan' ? 'ยังไม่มีข้อมูลในระบบ' : STATUS[r.status].label}</span></td>
                               </tr>
@@ -260,6 +294,41 @@ export default function PlanPage() {
                         </tbody>
                       </table>
                     ) : <p className="px-4 py-3 text-xs text-gray-400">ตัวชี้วัดของยุทธศาสตร์นี้อยู่ที่กลยุทธ์ {s.subs.find((x) => x.kpis.length)?.code ?? '—'}</p>}
+                    {!!u.projects?.length && (
+                      <div className="border-t border-gray-100 bg-gray-50/40 px-4 py-3">
+                        <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-gray-500">โครงการ / กิจกรรม</p>
+                        <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+                          {u.projects.map((p) => {
+                            const act = p.kind === 'activity';
+                            return (
+                              <li key={p.code} className={`flex flex-col rounded-xl border bg-white text-sm ${act ? 'border-dashed border-gray-300' : 'border-gray-100 shadow-sm'}`}>
+                                <div className="flex items-start gap-2 px-3 pt-3">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${act ? 'bg-amber-100 text-amber-800' : `text-white ${t.dot}`}`}>{act ? 'กิจกรรม' : 'โครงการ'}</span>
+                                      <span className="font-mono text-[11px] text-gray-400">{p.code}</span>
+                                    </div>
+                                    {(() => { const m = p.name.match(/^(.*?)\s*\(([^()]*[A-Za-z][^()]*)\)\s*$/); return (
+                                      <p className="mt-1 font-semibold leading-snug text-gray-900">{m ? m[1] : p.name}{m && <span className="block text-xs font-medium text-gray-400">{m[2]}</span>}</p>
+                                    ); })()}
+                                  </div>
+                                  {canEdit && <button type="button" disabled={saving} onClick={() => toggleKind(s.no, u.code, p.code)} title={act ? 'เปลี่ยนกลับเป็นโครงการ' : 'ปรับลดเป็นกิจกรรม (ไม่ต้องจัดทำเป็นโครงการ)'} className="shrink-0 rounded-full border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">{act ? '↑ เป็นโครงการ' : '↓ เป็นกิจกรรม'}</button>}
+                                </div>
+                                <div className="mt-2 flex-1 space-y-2 px-3 pb-3">
+                                  {p.activities && (() => { const list = p.activities.split(/\s*;\s*/).filter(Boolean); return (
+                                    <div><p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">กิจกรรมสำคัญ</p>
+                                      {list.length > 1 ? <ul className="mt-1 space-y-0.5">{list.map((x, i) => <li key={i} className="flex gap-2 text-xs leading-relaxed text-gray-700"><span aria-hidden className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${act ? 'bg-amber-400' : t.dot}`} />{x.replace(/^และ\s*/, '')}</li>)}</ul>
+                                        : <p className="mt-0.5 text-xs leading-relaxed text-gray-700">{p.activities}</p>}
+                                    </div>
+                                  ); })()}
+                                  {p.outcome && <div className="flex gap-2 rounded-lg bg-emerald-50/70 px-2.5 py-1.5"><span aria-hidden className="text-xs">🎯</span><p className="text-xs leading-relaxed text-emerald-900"><span className="font-semibold">ผลลัพธ์ที่คาดหวัง</span> · {p.outcome}</p></div>}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 ))}
                 {canEdit && <EditBtn onClick={() => setEdit({ type: 'sub', no: s.no, code: null })} label="+ เพิ่มกลยุทธ์" />}
@@ -268,7 +337,8 @@ export default function PlanPage() {
           );
         })}
 
-        {(doc.principles.length > 0 || doc.considerations.length > 0 || canEdit) && (
+        {/* แผน 2570–2574 ไม่แสดงข้อตกลงและกรอบกำกับติดตาม */}
+        {edition !== 'plan' && (doc.principles.length > 0 || doc.considerations.length > 0 || !!doc.monitoring || canEdit) && (
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {doc.principles.length > 0 && (
               <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
@@ -278,8 +348,14 @@ export default function PlanPage() {
             )}
             {(doc.considerations.length > 0 || canEdit) && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5 shadow-sm">
-                <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-bold text-amber-900">⚠️ ประเด็นที่ควรพิจารณาก่อนรับรองแผน</h2><EditBtn onClick={() => setEdit({ type: 'considerations' })} /></div>
+                <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-bold text-amber-900">{doc.monitoring ? '📌 ข้อตกลงในการนำแผนไปใช้' : '⚠️ ประเด็นที่ควรพิจารณาก่อนรับรองแผน'}</h2><EditBtn onClick={() => setEdit({ type: 'considerations' })} /></div>
                 <ol className="mt-3 space-y-2 text-sm text-amber-950">{doc.considerations.map((p, i) => <li key={i} className="flex gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-200 text-[11px] font-bold">{i + 1}</span><span>{p}</span></li>)}</ol>
+              </div>
+            )}
+            {doc.monitoring && (
+              <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-bold text-gray-900">🗓️ กรอบการกำกับติดตามแผน</h2><EditBtn onClick={() => setEdit({ type: 'monitoring' })} /></div>
+                <dl className="mt-3 divide-y divide-gray-100 text-sm">{doc.monitoring.map((m, i) => <div key={i} className="grid grid-cols-[88px_1fr] gap-3 py-2"><dt className="font-bold text-emerald-800">{m.period}</dt><dd className="text-gray-700">{m.detail}</dd></div>)}</dl>
               </div>
             )}
           </section>
@@ -294,11 +370,14 @@ export default function PlanPage() {
 function Editor({ edit, doc, saving, error, onClose, onSave }: { edit: Edit; doc: PlanDoc; saving: boolean; error: string; onClose: () => void; onSave: (next: PlanDoc) => void }) {
   const strategy = edit.type === 'strategy' || edit.type === 'sub' ? doc.strategies.find((s) => s.no === edit.no)! : null;
   const sub = edit.type === 'sub' && edit.code ? strategy!.subs.find((u) => u.code === edit.code)! : null;
+  const years = planYears(doc.period), longKpi = doc.strategies.some((s) => s.subs.some((u) => u.kpis.some((k) => k.targets?.length)));
+  const kpiYears = longKpi ? years : [];
   const nextSubCode = strategy ? `${strategy.no}.${Math.max(0, ...strategy.subs.map((u) => Number(u.code.split('.')[1]) || 0)) + 1}` : '';
   const [f, setF] = useState<Record<string, string>>((): Record<string, string> => {
     if (edit.type === 'direction') return { vision: doc.vision, mission: doc.mission.map((m) => [m.code, m.title, m.detail].join(' | ')).join('\n'), goals: (doc.goals ?? []).join('\n'), values: doc.values, focus: doc.focus.join(', '), flagship: doc.flagship.join(', ') };
     if (edit.type === 'strategy') return { hospGoal: strategy!.hospGoal, nurseTitle: strategy!.nurseTitle, nurseGoal: strategy!.nurseGoal };
-    if (edit.type === 'sub') return { code: sub?.code ?? nextSubCode, name: sub?.name ?? '', link: sub?.link ?? '', kpis: sub ? kpiLinesText(sub.kpis) : '' };
+    if (edit.type === 'sub') return { code: sub?.code ?? nextSubCode, name: sub?.name ?? '', objective: sub?.objective ?? '', link: sub?.link ?? '', kpis: sub ? kpiLinesText(sub.kpis, kpiYears) : '', projects: projectLinesText(sub?.projects ?? []) };
+    if (edit.type === 'monitoring') return { monitoring: (doc.monitoring ?? []).map((m) => `${m.period} | ${m.detail}`).join('\n') };
     return { considerations: doc.considerations.join('\n') };
   });
   const [localErr, setLocalErr] = useState('');
@@ -318,18 +397,27 @@ function Editor({ edit, doc, saving, error, onClose, onSave }: { edit: Edit; doc
     }
     if (edit.type === 'strategy') return onSave(withStrategy((s) => ({ ...s, hospGoal: f.hospGoal.trim(), nurseTitle: f.nurseTitle.trim(), nurseGoal: f.nurseGoal.trim() })));
     if (edit.type === 'sub') {
-      const kpis = parseKpiLines(f.kpis);
-      if (typeof kpis === 'string') return setLocalErr(kpis);
+      const parsed = parseKpiLines(f.kpis, kpiYears);
+      if (typeof parsed === 'string') return setLocalErr(parsed);
+      // คง KPI Dictionary เดิมของตัวชี้วัด (จับคู่ด้วยรหัส หรือชื่อ)
+      const kpis = parsed.map((k) => { const old = sub?.kpis.find((o) => (k.code && o.code === k.code) || o.name === k.name); return old?.dict ? { ...k, dict: old.dict } : k; });
+      const projects = parseProjectLines(f.projects);
+      if (typeof projects === 'string') return setLocalErr(projects);
       if (!f.name.trim()) return setLocalErr('กรุณาระบุชื่อกลยุทธ์');
       if (!/^\d{1,2}\.\d{1,2}$/.test(f.code.trim())) return setLocalErr('รหัสกลยุทธ์ต้องเป็นรูปแบบ เช่น 1.4');
       if (strategy!.subs.some((u) => u.code === f.code.trim() && u.code !== sub?.code)) return setLocalErr('รหัสกลยุทธ์ซ้ำ');
-      const next: PlanSub = { code: f.code.trim(), name: f.name.trim(), ...(f.link.trim() ? { link: f.link.trim() } : {}), kpis };
+      const next: PlanSub = { code: f.code.trim(), name: f.name.trim(), ...(f.objective.trim() ? { objective: f.objective.trim() } : {}), ...(f.link.trim() ? { link: f.link.trim() } : {}), kpis, ...(projects.length ? { projects } : {}) };
       return onSave(withStrategy((s) => ({ ...s, subs: (sub ? s.subs.map((u) => (u.code === sub.code ? next : u)) : [...s.subs, next]).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })) })));
+    }
+    if (edit.type === 'monitoring') {
+      const monitoring = lines(f.monitoring).map((l) => { const [period = '', ...rest] = l.split('|').map((x) => x.trim()); return { period, detail: rest.join(' | ') }; });
+      if (monitoring.some((m) => !m.period || !m.detail)) return setLocalErr('แต่ละบรรทัดต้องมี รอบเวลา | แนวทางกำกับติดตาม');
+      return onSave({ ...doc, monitoring });
     }
     return onSave({ ...doc, considerations: lines(f.considerations) });
   };
   const remove = () => { if (sub && confirm(`ลบกลยุทธ์ ${sub.code}?`)) onSave(withStrategy((s) => ({ ...s, subs: s.subs.filter((u) => u.code !== sub.code) }))); };
-  const title = edit.type === 'direction' ? 'แก้ไขวิสัยทัศน์ พันธกิจ ค่านิยม' : edit.type === 'strategy' ? `แก้ไขยุทธศาสตร์ที่ ${strategy!.no}` : edit.type === 'sub' ? (sub ? `แก้ไขกลยุทธ์ ${sub.code}` : `เพิ่มกลยุทธ์ในยุทธศาสตร์ที่ ${strategy!.no}`) : 'แก้ไขประเด็นที่ควรพิจารณา';
+  const title = edit.type === 'direction' ? 'แก้ไขวิสัยทัศน์ พันธกิจ ค่านิยม' : edit.type === 'strategy' ? `แก้ไขยุทธศาสตร์ที่ ${strategy!.no}` : edit.type === 'sub' ? (sub ? `แก้ไขกลยุทธ์ ${sub.code}` : `เพิ่มกลยุทธ์ในยุทธศาสตร์ที่ ${strategy!.no}`) : edit.type === 'monitoring' ? 'แก้ไขกรอบการกำกับติดตามแผน' : doc.monitoring ? 'แก้ไขข้อตกลงในการนำแผนไปใช้' : 'แก้ไขประเด็นที่ควรพิจารณา';
 
   return (
     <div role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/60 p-3">
@@ -354,11 +442,15 @@ function Editor({ edit, doc, saving, error, onClose, onSave }: { edit: Edit; doc
               <label className="block text-xs font-semibold text-gray-600">รหัส<input value={f.code} onChange={set('code')} className={input} /></label>
               <label className="block text-xs font-semibold text-gray-600">ชื่อกลยุทธ์<input value={f.name} onChange={set('name')} className={input} /></label>
             </div>
+            <label className="block text-xs font-semibold text-gray-600">วัตถุประสงค์เชิงยุทธศาสตร์<textarea rows={2} value={f.objective} onChange={set('objective')} className={input} /></label>
             <label className="block text-xs font-semibold text-gray-600">สอดคล้องกลยุทธ์โรงพยาบาล<input value={f.link} onChange={set('link')} className={input} /></label>
-            <label className="block text-xs font-semibold text-gray-600">ตัวชี้วัด <span className="font-normal text-gray-400">(บรรทัดละ 1 ตัว: ชื่อ | เป้าหมาย | รหัส KPI ในระบบ ถ้ามี เช่น 158,159)</span>
+            <label className="block text-xs font-semibold text-gray-600">ตัวชี้วัด <span className="font-normal text-gray-400">{kpiYears.length ? `(บรรทัดละ 1 ตัว: รหัส | ชื่อ | หน่วย | ${kpiYears.join(' | ')} | รหัส KPI ในระบบ ถ้ามี เช่น 158,159)` : '(บรรทัดละ 1 ตัว: ชื่อ | เป้าหมาย | รหัส KPI ในระบบ ถ้ามี เช่น 158,159)'}</span>
               <textarea rows={8} value={f.kpis} onChange={set('kpis')} className={`${input} font-mono text-xs`} /></label>
+            <label className="block text-xs font-semibold text-gray-600">โครงการ / กิจกรรม <span className="font-normal text-gray-400">(บรรทัดละ 1 รายการ: รหัส | โครงการ หรือ กิจกรรม | ชื่อ | กิจกรรมสำคัญ | ผลลัพธ์ที่คาดหวัง · กิจกรรมสำคัญหลายข้อคั่นด้วย ;)</span>
+              <textarea rows={6} value={f.projects} onChange={set('projects')} className={`${input} font-mono text-xs`} /></label>
           </>}
-          {edit.type === 'considerations' && <label className="block text-xs font-semibold text-gray-600">ประเด็นที่ควรพิจารณา <span className="font-normal text-gray-400">(บรรทัดละ 1 ข้อ)</span><textarea rows={8} value={f.considerations} onChange={set('considerations')} className={input} /></label>}
+          {edit.type === 'monitoring' && <label className="block text-xs font-semibold text-gray-600">กรอบการกำกับติดตาม <span className="font-normal text-gray-400">(บรรทัดละ 1 ข้อ: รอบเวลา | แนวทางกำกับติดตาม)</span><textarea rows={6} value={f.monitoring} onChange={set('monitoring')} className={input} /></label>}
+          {edit.type === 'considerations' && <label className="block text-xs font-semibold text-gray-600">{doc.monitoring ? 'ข้อตกลงในการนำแผนไปใช้' : 'ประเด็นที่ควรพิจารณา'} <span className="font-normal text-gray-400">(บรรทัดละ 1 ข้อ)</span><textarea rows={8} value={f.considerations} onChange={set('considerations')} className={input} /></label>}
           {(localErr || error) && <p role="alert" className="text-sm text-red-700">{localErr || error}</p>}
         </div>
         <footer className="flex items-center gap-2 border-t border-gray-100 px-5 py-3">

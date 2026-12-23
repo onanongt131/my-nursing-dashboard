@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import PlanKpiDictionary from '@/components/PlanKpiDictionary';
 
 // KPI Dictionary — ข้อมูลประจำตัวของตัวชี้วัดทุกตัว (นิยาม สูตร แหล่งข้อมูล ผู้รับผิดชอบ เป้าหมาย)
 type Kpi = Record<string, any>;
@@ -50,6 +51,9 @@ export default function KpiDictionaryPage() {
   const [group, setGroup] = useState('all');
   const [status, setStatus] = useState('all');
   const [openId, setOpenId] = useState<number | null>(null);
+  // system = KPI ในระบบ (ตาราง kpis) · plan = ตัวชี้วัดในร่างแผน 2570–2574
+  const [view, setView] = useState<'system' | 'plan'>('system');
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('view') === 'plan') setView('plan'); }, []);
 
   useEffect(() => {
     fetch('/api/kpi-dictionary', { cache: 'no-store' }).then(async (r) => {
@@ -105,18 +109,22 @@ export default function KpiDictionaryPage() {
           </p>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาชื่อตัวชี้วัด หมวด โรค หน่วยงาน ผู้รับผิดชอบ" aria-label="ค้นหา" className="min-w-0 flex-1 basis-64 rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
-          <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="กลุ่มตัวชี้วัด" className="rounded-lg border border-gray-200 px-2 py-2 text-sm">
-            <option value="all">ทุกกลุ่ม</option><option value="plan">KPI ตามแผน</option><option value="category">KPI ตามหมวด</option><option value="rm">KPI RM</option>
-          </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="สถานะข้อมูล" className="rounded-lg border border-gray-200 px-2 py-2 text-sm">
-            <option value="all">ทุกสถานะ</option><option value="incomplete">ข้อมูลยังไม่ครบ</option><option value="target">เป้าหมายไม่ชัดเจน</option><option value="complete">ข้อมูลครบ</option>
-          </select>
-          <span className="text-xs text-gray-500">แสดง {shown.length} รายการ</span>
+        <div role="tablist" aria-label="ชุดตัวชี้วัด" className="inline-flex rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
+          {([['system', 'KPI ในระบบ'], ['plan', 'ตัวชี้วัดแผน 2570–2574 (ร่าง)']] as const).map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${view === k ? 'bg-[#083334] text-white shadow' : 'text-gray-600 hover:bg-gray-50'}`}>{label}</button>)}
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาชื่อตัวชี้วัด หมวด โรค หน่วยงาน ผู้รับผิดชอบ" aria-label="ค้นหา" className="min-w-0 flex-1 basis-64 rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+          {view === 'system' && <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="กลุ่มตัวชี้วัด" className="rounded-lg border border-gray-200 px-2 py-2 text-sm">
+            <option value="all">ทุกกลุ่ม</option><option value="plan">KPI ตามแผน</option><option value="category">KPI ตามหมวด</option><option value="rm">KPI RM</option>
+          </select>}
+          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="สถานะข้อมูล" className="rounded-lg border border-gray-200 px-2 py-2 text-sm">
+            <option value="all">ทุกสถานะ</option><option value="incomplete">ข้อมูลยังไม่ครบ</option>{view === 'system' && <option value="target">เป้าหมายไม่ชัดเจน</option>}<option value="complete">ข้อมูลครบ</option>
+          </select>
+          {view === 'system' && <span className="text-xs text-gray-500">แสดง {shown.length} รายการ</span>}
+        </div>
+
+        {view === 'plan' ? <PlanKpiDictionary q={q} status={status} /> : <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
           {items === null ? <p className="p-8 text-center text-sm text-gray-400">กำลังโหลด…</p> : !shown.length ? <p className="p-8 text-center text-sm text-gray-400">ไม่พบตัวชี้วัดตามเงื่อนไข</p> : (
             <ul className="divide-y divide-gray-100">
               {shown.map((k) => {
@@ -152,7 +160,7 @@ export default function KpiDictionaryPage() {
               })}
             </ul>
           )}
-        </div>
+        </div>}
       </div>
       {open && createPortal(<KpiCard k={open} canEdit={canEdit && ready} onClose={() => setOpenId(null)} onSaved={saved} />, document.body)}
     </div>

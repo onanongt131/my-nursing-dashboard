@@ -34,7 +34,8 @@ const COLS: Record<Mode, Col[]> = {
   fte: [
     { label: 'จน.ผป./วัน', title: 'จำนวนผู้ป่วยเฉลี่ยต่อวัน', value: (u) => (u.daysWithData ? u.patients : null), digits: 2 },
     { label: 'NHPPD', title: 'ชั่วโมงการพยาบาลต่อผู้ป่วยต่อวัน', value: (u) => u.nhppd, digits: 2 },
-    { label: 'พยบ. ตาม FTE', title: 'FTE = ผป./วัน × NHPPD × 1.4 × 1.2 ÷ 7 = RN ที่ควรมี (100%)', value: (u) => u.fteRn, digits: 2, total: true, strong: true },
+    { label: 'FTE', title: 'ผป./วัน × NHPPD × 1.4 × 1.2 ÷ 7', value: (u) => u.fte, digits: 2, total: true },
+    { label: 'พยบ. ตาม FTE', title: 'FTE × 1512 ÷ (365 × 7)', value: (u) => u.fteRn, digits: 2, total: true, strong: true },
     { label: '80% FTE', title: 'RN ขั้นต่ำ = 80% ของ พยบ. ตาม FTE (ICU ใช้ 100%)', value: (u) => u.fteMin, total: true },
   ],
 };
@@ -170,7 +171,7 @@ export default function WisnPanel({ month }: { month: string }) {
       </div>
       <p className="text-[11px] leading-relaxed text-gray-500">
         {mode === 'fte'
-          ? <>FTE = ผป./วัน × NHPPD × {data.config.fte.dayOff} × {data.config.fte.leave} ÷ {data.config.fte.shiftHours} = RN ที่ควรมี · RN ขั้นต่ำ = หอสามัญ {data.config.fte.minPct}%, ICU {data.config.fte.minPctIcu}% ของ FTE ·
+          ? <>FTE = ผป./วัน × NHPPD × {data.config.fte.dayOff} × {data.config.fte.leave} ÷ {data.config.fte.shiftHours} · พยบ. ตาม FTE = FTE × {data.config.fte.yearHours} ÷ (365 × {data.config.fte.shiftHours}) · RN ขั้นต่ำ = หอสามัญ {data.config.fte.minPct}%, ICU {data.config.fte.minPctIcu}% ของ พยบ. ตาม FTE ·
             สีเขียว = RN มีจริงถึง พยบ.ตาม FTE, เหลือง = ถึงขั้นต่ำ, แดง = ต่ำกว่าขั้นต่ำ</>
           : <>อัตรากำลังที่ต้องมี = Σ(ผู้ป่วยเฉลี่ยต่อวันแต่ละประเภท × ชม.การพยาบาล) × 365 × (1 + ตัวเผื่อ) ÷ (วันทำงานต่อปี × ชม.ต่อวัน) ·
             RN ที่ต้องมี = อัตรากำลังที่ต้องมี × สัดส่วน RN (ปัดเศษขึ้นเป็นจำนวนคน) · WISN ratio = RN ที่มีจริง ÷ RN ที่ต้องมี (≥ 1.00 เพียงพอ, 0.80–0.99 ขาดเล็กน้อย, &lt; 0.80 ขาดมาก)</>}
@@ -218,7 +219,7 @@ function ConfigBox({ mode, config, saved, canEdit, editing, setEditing, onSave, 
         </div>}
       </div>
       {!editing ? <p className="mt-1 truncate text-gray-600" title="ชม.การพยาบาลต่อผู้ป่วยต่อวัน แยกประเภท 1–5">{mode === 'fte'
-        ? `ตัวคูณ ${config.fte.dayOff} × ${config.fte.leave} ÷ ${config.fte.shiftHours} ชม. · RN ขั้นต่ำ สามัญ ${config.fte.minPct}% ICU ${config.fte.minPctIcu}% · NHPPD จากประเภทผู้ป่วย ${config.hours.join(' / ')} ชม.`
+        ? `ตัวคูณ ${config.fte.dayOff} × ${config.fte.leave} ÷ ${config.fte.shiftHours} ชม. · 1 FTE = ${config.fte.yearHours} ชม./ปี · RN ขั้นต่ำ สามัญ ${config.fte.minPct}% ICU ${config.fte.minPctIcu}% · NHPPD จากประเภทผู้ป่วย ${config.hours.join(' / ')} ชม.`
         : `ชม.การพยาบาล ประเภท 1–5: ${config.hours.join(' / ')} · มากกว่า 5: ${HIGH_DEPENDENCY_HOURS} · ${config.workingDays} วัน × ${config.hoursPerDay} ชม./ปี · ตัวเผื่อ ${config.allowancePct}% · RN สามัญ ${config.rnPct.general}% ICU ${config.rnPct.icu}% · RN ขั้นต่ำ ${config.minRn} คน/หอ`}</p> : <div className="mt-2 space-y-2">
         <div className="flex flex-wrap items-center gap-3">ชม.การพยาบาล/ผู้ป่วย/วัน: {form.hours.map((h, i) => <label key={i} className="flex items-center gap-1">{TYPES[i]} {input(h, (v) => setForm({ ...form, hours: form.hours.map((x, k) => (k === i ? v : x)) as WisnConfig['hours'] }), TYPES[i])}</label>)}</div>
         <div className="flex flex-wrap items-center gap-3">
@@ -233,6 +234,7 @@ function ConfigBox({ mode, config, saved, canEdit, editing, setEditing, onSave, 
           <label className="flex items-center gap-1">ตัวคูณวันหยุด {input(form.fte.dayOff, (v) => setForm({ ...form, fte: { ...form.fte, dayOff: v } }), 'ตัวคูณวันหยุด', '0.1')}</label>
           <label className="flex items-center gap-1">ตัวคูณการลา {input(form.fte.leave, (v) => setForm({ ...form, fte: { ...form.fte, leave: v } }), 'ตัวคูณการลา', '0.1')}</label>
           <label className="flex items-center gap-1">ชม./เวร {input(form.fte.shiftHours, (v) => setForm({ ...form, fte: { ...form.fte, shiftHours: v } }), 'ชั่วโมงต่อเวร')}</label>
+          <label className="flex items-center gap-1">ชม. 1 FTE/ปี {input(form.fte.yearHours, (v) => setForm({ ...form, fte: { ...form.fte, yearHours: v } }), 'ชั่วโมงต่อ FTE ต่อปี', '1')}</label>
           <label className="flex items-center gap-1">ขั้นต่ำสามัญ % {input(form.fte.minPct, (v) => setForm({ ...form, fte: { ...form.fte, minPct: v } }), 'RN ขั้นต่ำหอสามัญ', '1')}</label>
           <label className="flex items-center gap-1">ขั้นต่ำ ICU % {input(form.fte.minPctIcu, (v) => setForm({ ...form, fte: { ...form.fte, minPctIcu: v } }), 'RN ขั้นต่ำ ICU', '1')}</label>
         </div>

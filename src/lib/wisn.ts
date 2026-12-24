@@ -80,12 +80,12 @@ export function wisnRequired(census: number[], cfg: WisnConfig, icu: boolean) {
 export const wisnLevelOf = (v: number | null) => (v === null ? 'none' : v >= 1 ? 'green' : v >= 0.8 ? 'yellow' : 'red') as 'green' | 'yellow' | 'red' | 'none';
 export const wisnLabelOf = (v: number | null) => (v === null ? 'ไม่มีข้อมูล' : v >= 1 ? 'เพียงพอ' : v >= 0.8 ? 'ขาดเล็กน้อย' : 'ขาดมาก');
 
-/** สูตร FTE เดิม (Excel): FTE = ผป./วัน × NHPPD × 1.4 × 1.2 ÷ 7 = RN ที่ควรมี (100%)
- *  RN ขั้นต่ำ: หอสามัญ 80%, ICU 100% ของ FTE · (yearHours ไม่ใช้แล้ว เก็บไว้ให้ค่าที่บันทึกเดิมอ่านได้) */
+/** สูตร FTE เดิม (Excel): FTE = ผป./วัน × NHPPD × 1.4 × 1.2 ÷ 7 · พยบ.ตาม FTE = FTE × 1512 ÷ (365 × 7)
+ *  RN ขั้นต่ำ: หอสามัญ 80%, ICU 100% ของ พยบ.ตาม FTE */
 export function fteLegacy(patientsPerDay: number, nhppd: number, cfg: WisnConfig, icu = false) {
   const f = cfg.fte;
   const fte = (patientsPerDay * nhppd * f.dayOff * f.leave) / f.shiftHours;
-  const rn = fte;
+  const rn = (fte * f.yearHours) / (365 * f.shiftHours);
   const minPct = icu ? f.minPctIcu : f.minPct;
   return { fte, rn, min: (rn * minPct) / 100, minPct };
 }

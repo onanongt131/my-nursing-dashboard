@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PlanDoc } from '@/lib/planSeed';
-import { FY_MONTHS, MONTH_TH, WARD_KPI, draftUnitPlan, groupBySub, subOf, subsOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
+import { FY_MONTHS, MONTH_TH, WARD_KPI, draftUnitPlanFrom, planKeyFor, groupBySub, subOf, subsOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
 
 // แท็บแผนปฏิบัติการของหน่วยงาน · อ้างอิงยุทธศาสตร์/กลยุทธ์/ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ (nso_documents key=plan)
 const currentFy = () => { const d = new Date(); return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); };
@@ -32,13 +32,16 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
     return () => { live = false; };
   }, [departmentId, year]);
 
+  // แผนยุทธศาสตร์ตามปีงบ: ก่อน 2570 ใช้ฉบับ 2567–2571
+  const planKey = planKeyFor(year);
+  useEffect(() => { setStrategy(null); }, [planKey]);
   const loadStrategy = useCallback(async () => {
     if (strategy) return strategy;
-    const r = await fetch('/api/nso-documents?key=plan', { cache: 'no-store' });
+    const r = await fetch(`/api/nso-documents?key=${planKey}`, { cache: 'no-store' });
     const b = await r.json().catch(() => ({}));
     if (!r.ok || !b.content) throw new Error(b.error || 'โหลดแผนยุทธศาสตร์กลุ่มการไม่สำเร็จ');
     setStrategy(b.content); return b.content as PlanDoc;
-  }, [strategy]);
+  }, [strategy, planKey]);
   useEffect(() => { if (meta.canEdit) loadStrategy().catch(() => {}); }, [meta.canEdit, loadStrategy]);
 
   const save = async (next: UnitPlan) => {
@@ -52,7 +55,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
   };
   const makeDraft = async () => {
     setBusy(true); setError('');
-    try { setPlan(draftUnitPlan(await loadStrategy(), year)); setMeta((m) => ({ ...m, draft: true })); } catch (e) { setError(e instanceof Error ? e.message : 'สร้างร่างไม่สำเร็จ'); }
+    try { setPlan(draftUnitPlanFrom(await loadStrategy(), year)); setMeta((m) => ({ ...m, draft: true })); } catch (e) { setError(e instanceof Error ? e.message : 'สร้างร่างไม่สำเร็จ'); }
     setBusy(false);
   };
   const update = (fn: (p: UnitPlan) => UnitPlan) => { if (plan) void save(fn(plan)); };
@@ -117,7 +120,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-bold text-slate-900">แผนปฏิบัติการ {departmentName} ปีงบประมาณ {year}</h3>
-          <p className="text-xs text-slate-500">อ้างอิงยุทธศาสตร์ กลยุทธ์ และตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มภารกิจด้านการพยาบาล{meta.updatedAt && !meta.draft ? ` · ปรับปรุงล่าสุด ${new Date(meta.updatedAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</p>
+          <p className="text-xs text-slate-500">อ้างอิงยุทธศาสตร์ กลยุทธ์ และตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มภารกิจด้านการพยาบาล ฉบับ {year < 2570 ? '2567–2571' : '2570–2574'}{meta.updatedAt && !meta.draft ? ` · ปรับปรุงล่าสุด ${new Date(meta.updatedAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</p>
         </div>
         <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="ปีงบประมาณ" className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm">{years.map((y) => <option key={y} value={y}>ปีงบ {y}</option>)}</select>
         {plan && <>

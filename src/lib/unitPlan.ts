@@ -103,3 +103,61 @@ export function groupBySub(s: UnitSection) {
   s.kpis.forEach((k, index) => (groups.find((g) => g.code === subOf(k)) ?? other).items.push({ k, index }));
   return [...groups, other].filter((g) => g.items.length);
 }
+
+/** ร่างจากแผนยุทธศาสตร์ฉบับ 2567–2571 (ตัวชี้วัดอยู่ระดับยุทธศาสตร์ ไม่มีรหัส) · key = คำขึ้นต้นชื่อตัวชี้วัดในแผน */
+type OldMap = { key: string; sub: string; name: string; target: string; acts: string[] | UnitActivity[] };
+const W = (code: string) => WARD_ACTIVITIES[code] ?? [];
+const X = (i: number) => WARD_EXTRA[i].activities;
+const OLD_2567: Record<number, OldMap[]> = {
+  1: [
+    { key: 'ร้อยละการปฏิบัติตาม Clinical', sub: '1.1', name: 'ร้อยละการปฏิบัติตาม Clinical Nursing Practice Guideline (CNPG) ของหน่วยงาน', target: '≥ 80%', acts: [act('นำ CNPG โรคสำคัญของหน่วยงานสู่การปฏิบัติ'), act('สุ่มตรวจการปฏิบัติตาม CNPG และสะท้อนผล', 'แกน QA')] },
+    { key: 'ร้อยละความสมบูรณ์ของการบันทึก', sub: '1.1', name: 'ร้อยละความสมบูรณ์ของการบันทึกทางการพยาบาล', target: '≥ 90%', acts: W('1.3-K01') },
+    { key: 'จำนวนอุบัติการณ์การระบุตัว', sub: '1.2', name: 'จำนวนอุบัติการณ์การระบุตัวผู้ป่วยผิดพลาด', target: '0', acts: W('1.1-K04') },
+    { key: 'อัตราการเกิด Pressure Sore', sub: '1.2', name: 'อัตราการเกิด Pressure Sore ระดับ 2 ขึ้นไป (ต่อ 1,000 วันนอน)', target: '< 2', acts: X(0) },
+    { key: 'อุบัติการณ์การพลัดตก', sub: '1.2', name: 'อุบัติการณ์การพลัดตกหกล้ม ระดับ E ขึ้นไป', target: '0', acts: X(2) },
+    { key: 'อุบัติการณ์ท่อช่วยหายใจ', sub: '1.2', name: 'อุบัติการณ์ท่อช่วยหายใจเลื่อนหลุดจากการเฝ้าระวังไม่เหมาะสม', target: '0', acts: [act('ตรวจสอบตำแหน่งและการยึดตรึงท่อช่วยหายใจทุกเวร'), act('ประเมินภาวะสับสน และผูกยึดอย่างปลอดภัยตามแนวทาง'), act('ทบทวนทันทีเมื่อเกิดท่อเลื่อนหลุด', 'แกน RM')] },
+    { key: 'อัตราการเกิดภาวะแทรกซ้อนจากการสารน้ำ', sub: '1.2', name: 'อัตราการเกิดภาวะแทรกซ้อนจากการให้สารน้ำ/ยา/เลือด (Phlebitis ต่อ 1,000 device day)', target: '< 2', acts: X(1) },
+    { key: 'อัตรา Medication Error', sub: '1.2', name: 'อัตรา Medication Error ระดับ E ขึ้นไป', target: '0', acts: W('1.1-K05') },
+    { key: 'อัตราการติดเชื้อ', sub: '1.2', name: 'อัตราการติดเชื้อในโรงพยาบาล (VAP / CAUTI / CLABSI)', target: 'VAP < 4 · CAUTI < 1.5 · CLABSI < 4', acts: [...X(3), ...X(4), ...X(5)] },
+    { key: 'ร้อยละผู้ป่วยโรคสำคัญ', sub: '1.3', name: 'ร้อยละผู้ป่วยโรคสำคัญได้รับการดูแลตามเกณฑ์ Fast Track / Sepsis Bundle / EWS', target: '≥ 90%', acts: W('1.1-K03') },
+    { key: 'ร้อยละผู้ป่วยได้รับ Discharge', sub: '1.4', name: 'ร้อยละผู้ป่วยได้รับ Discharge Planning ครบถ้วน', target: '≥ 90%', acts: [...W('3.3-K01'), ...W('3.3-K03')] },
+  ],
+  2: [
+    { key: 'ร้อยละผู้ป่วยได้รับการประเมินความต้องการ', sub: '2.2', name: 'ร้อยละผู้ป่วยได้รับการประเมินความต้องการด้านสุขภาพแบบองค์รวม', target: '≥ 80%', acts: [act('ประเมินความต้องการด้านร่างกาย จิตใจ สังคม และจิตวิญญาณตั้งแต่แรกรับ'), act('วางแผนการพยาบาลร่วมกับผู้ป่วยและครอบครัว')] },
+    { key: 'ระดับความพึงพอใจของผู้รับบริการ', sub: '2.3', name: 'ระดับความพึงพอใจของผู้รับบริการด้านการพยาบาล', target: '≥ 80%', acts: W('1.1-K06') },
+    { key: 'ร้อยละผู้ป่วยต่างชาติ', sub: '2.4', name: 'ร้อยละผู้ป่วยต่างชาติได้รับการประเมินด้านภาษาและวัฒนธรรม', target: '≥ 80%', acts: [act('ประเมินภาษา ศาสนา อาหาร และความเชื่อของผู้ป่วยต่างชาติแรกรับ'), act('ใช้ล่าม / สื่อหลายภาษา และ Teach-back ในการให้ข้อมูล')] },
+  ],
+  3: [
+    { key: 'ร้อยละผู้ป่วย NCD', sub: '3.2', name: 'ร้อยละผู้ป่วย NCD ได้รับ Health Coaching / Lifestyle Modification ก่อนจำหน่าย', target: '≥ 80%', acts: [act('ให้คำแนะนำปรับพฤติกรรมผู้ป่วยเบาหวาน ความดันโลหิตสูง ก่อนจำหน่าย'), act('ประเมินความเข้าใจด้วย Teach-back')] },
+  ],
+  4: [
+    { key: 'ร้อยละบุคลากรผ่านการประเมิน Competency', sub: '4.1', name: 'ร้อยละบุคลากรผ่านการประเมิน Competency ตามเกณฑ์ (Core / Specific)', target: '≥ 80%', acts: [...W('4.1-K01'), ...W('4.1-K02')] },
+    { key: 'ร้อยละการนิเทศ', sub: '4.3', name: 'ร้อยละการนิเทศทางการพยาบาลเป็นไปตามแผน', target: '≥ 90%', acts: [act('จัดทำแผนนิเทศทางคลินิกของหน่วยงาน', 'หัวหน้าหน่วยงาน', [10]), act('นิเทศทางคลินิกตามแผนและบันทึกผล', 'หัวหน้าหน่วยงาน / หัวหน้าเวร')] },
+    { key: 'จำนวนผลงาน CQI', sub: '4.4', name: 'จำนวนผลงาน CQI / R2R / นวัตกรรมของหน่วยงานที่นำไปใช้จริง', target: '≥ 2 เรื่อง', acts: W('1.3-K03') },
+    { key: 'Nursing Productivity', sub: '4.5', name: 'Nursing Productivity ของหน่วยงานอยู่ในเกณฑ์ 90–110%', target: '90–110%', acts: W('4.3-K01') },
+    { key: 'คะแนนความสุข', sub: '4.6', name: 'คะแนนความสุขในการทำงาน (Happinometer) และความผูกพัน (Engagement Score)', target: 'ตามเกณฑ์ที่กำหนด', acts: [...W('4.3-K02'), ...W('4.3-K03')] },
+  ],
+  5: [
+    { key: 'ร้อยละหน่วยงานผ่านการประเมินมาตรฐาน', sub: '5.1', name: 'หน่วยงานผ่านการประเมินมาตรฐานการพยาบาล', target: 'ผ่าน', acts: W('1.1-K01') },
+    { key: 'ร้อยละเหตุการณ์ความเสี่ยง', sub: '5.2', name: 'ร้อยละเหตุการณ์ความเสี่ยงได้รับการทบทวนตามระยะเวลาที่กำหนด', target: '≥ 90%', acts: W('5.1-K02') },
+    { key: 'ร้อยละหน่วยงานใช้ Dashboard', sub: '5.3', name: 'หน่วยงานใช้ Dashboard ในการติดตามตัวชี้วัด', target: 'ทุกเดือน', acts: [act('บันทึกข้อมูลตัวชี้วัดใน Nursing Dashboard ครบทุกเดือน', 'ผู้รับผิดชอบตัวชี้วัด'), act('ทบทวนผลตัวชี้วัดในการประชุมหน่วยงานทุกเดือน', 'หัวหน้าหน่วยงาน')] },
+    { key: 'ร้อยละหน่วยงานผ่านเกณฑ์ Green', sub: '5.5', name: 'หน่วยงานผ่านเกณฑ์ Green Office / Green Hospital', target: 'ผ่าน', acts: [act('คัดแยกขยะตามประเภท'), act('ประหยัดพลังงาน ปิดไฟและเครื่องใช้ไฟฟ้าเมื่อไม่ใช้งาน')] },
+    { key: '', sub: '5.4', name: 'จำนวนรายการเวชภัณฑ์/วัสดุที่พบ Dead stock หรือหมดอายุในหน่วยงาน', target: '0', acts: W('5.2-K03') },
+  ],
+};
+
+/** เลือกวิธีร่างตามฉบับแผน: 2567–2571 ใช้ตารางจับคู่ด้านบน · ฉบับอื่นใช้รหัสตัวชี้วัด */
+export function draftUnitPlanFrom(plan: PlanDoc, fiscalYear: number): UnitPlan {
+  if (!plan.period.startsWith('2567')) return draftUnitPlan(plan, fiscalYear);
+  const sections: UnitSection[] = plan.strategies.map((s) => {
+    const count: Record<string, number> = {};
+    const kpis: UnitKpi[] = (OLD_2567[s.no] ?? []).map((m) => {
+      count[m.sub] = (count[m.sub] ?? 0) + 1;
+      return { name: m.name, planCode: `${m.sub}-K${String(count[m.sub]).padStart(2, '0')}`, results: ['', '', ''], target: m.target, activities: (m.acts as UnitActivity[]).map((a) => ({ ...a, months: [...a.months] })) };
+    });
+    return { strategyNo: s.no, strategyName: `${s.name}${s.nurseTitle ? ` · ${s.nurseTitle}` : ''}`, strategy: s.subs.map((u) => `${u.code} ${u.name}`).join('\n'), goal: s.nurseGoal || s.hospGoal, kpis };
+  }).filter((s) => s.kpis.length);
+  return { fiscalYear, sections };
+}
+/** ฉบับแผนยุทธศาสตร์ที่ใช้กับปีงบ: ก่อน 2570 = ฉบับ 2567–2571 */
+export const planKeyFor = (fiscalYear: number) => (fiscalYear < 2570 ? 'plan_2567' : 'plan');

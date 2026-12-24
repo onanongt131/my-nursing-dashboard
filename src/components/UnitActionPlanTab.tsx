@@ -209,7 +209,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
         'header' in editing
           ? <HeaderDialog s={plan.sections[editing.s]} busy={busy} onClose={() => setEdit(null)} onSave={async (v) => { const next = { ...plan, sections: plan.sections.map((x, i) => (i === editing.s ? { ...x, ...v } : x)) }; if (meta.draft) { setPlan(next); setEdit(null); } else if (await save(next)) setEdit(null); }} />
           : <KpiDialog k={editing.k === null ? null : plan.sections[editing.s].kpis[editing.k]} year={plan.fiscalYear} busy={busy} subs={subsOf(plan.sections[editing.s]).filter((u) => u.code)}
-              options={(strategy?.strategies.find((x) => x.no === plan.sections[editing.s].strategyNo)?.subs ?? []).flatMap((u) => u.kpis.filter((k) => k.code).map((k) => ({ code: k.code!, name: WARD_KPI[k.code!]?.name ?? k.name, target: WARD_KPI[k.code!]?.target ?? k.targets?.[Math.max(0, plan.fiscalYear - (Number((strategy!.period.match(/\d{4}/) ?? [])[0]) || plan.fiscalYear))] || k.target })))}
+              options={(strategy?.strategies.find((x) => x.no === plan.sections[editing.s].strategyNo)?.subs ?? []).flatMap((u) => u.kpis.filter((k) => k.code).map((k) => ({ code: k.code!, name: WARD_KPI[k.code!]?.name ?? k.name, target: WARD_KPI[k.code!]?.target ?? (k.targets?.[Math.max(0, plan.fiscalYear - (Number((strategy!.period.match(/\d{4}/) ?? [])[0]) || plan.fiscalYear))] || k.target) })))}
               onClose={() => setEdit(null)}
               onSave={async (v) => {
                 const next = { ...plan, sections: plan.sections.map((x, i) => (i !== editing.s ? x : { ...x, kpis: editing.k === null ? [...x.kpis, v] : x.kpis.map((k, j) => (j === editing.k ? v : k)) })) };

@@ -145,6 +145,7 @@ export default function UnitBudgetTab({ departmentId, departmentName }: { depart
       {!meta.ready && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">ยังไม่มีตารางแผนงบประมาณ — ผู้ดูแลระบบรันไฟล์ <code>supabase/unit_budgets.sql</code> ใน Supabase ก่อน</p>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+      {meta.loaded && meta.ready && !meta.canEdit && <p className="text-xs text-slate-500">ดูได้อย่างเดียว · {SALARY_KINDS.includes(page) ? 'หัวหน้าหน่วยงาน' : 'บุคลากรของหน่วยงาน'}เป็นผู้กรอกข้อมูลหน้านี้</p>}
       {SALARY_KINDS.includes(page) && <p className="text-xs text-slate-500">🔒 ข้อมูลเงินเดือนรายคน เห็นได้เฉพาะหัวหน้าหน่วยงาน ผู้ดูแลระบบ และหัวหน้าพยาบาล</p>}
 
       {!meta.loaded || !doc ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">กำลังโหลด…</p>
@@ -240,7 +241,7 @@ function People({ d, extra, edit, onChange }: { d: PeopleDoc; extra: boolean; ed
                 {edit && <td className="border border-slate-200 px-1 text-center"><button type="button" onClick={() => onChange({ people: d.people.filter((_, j) => j !== i) })} className="text-xs text-rose-600 hover:underline">ลบ</button></td>}
               </tr>
             ))}
-            {!d.people.length && <tr><td colSpan={extra ? 17 : 15} className="border border-slate-200 px-3 py-4 text-center text-slate-400">ยังไม่มีรายชื่อ</td></tr>}
+            {!d.people.length && <tr><td colSpan={extra ? 17 : 15} className="border border-slate-200 px-3 py-4 text-center text-slate-400">ยังไม่มีรายชื่อ{edit ? ' — กด ✚ เพิ่มรายชื่อ ด้านล่าง หรือ ⬆ นำเข้าจาก Excel ด้านบน' : ''}</td></tr>}
             <tr className="bg-slate-100 font-bold">
               <th scope="row" className="sticky left-0 z-10 border border-slate-200 bg-slate-100 px-2 py-1.5 text-left text-xs">รวม ({d.people.length} คน)</th>
               {FY_MONTHS.map((_, i) => <td key={i} className={`${td} px-2`}>{fmt(monthTotal(i))}</td>)}
@@ -251,8 +252,8 @@ function People({ d, extra, edit, onChange }: { d: PeopleDoc; extra: boolean; ed
           </tbody>
         </table>
       </div>
-      {edit && <div className="flex flex-wrap gap-3 text-xs">
-        <button type="button" onClick={() => onChange({ people: [...d.people, { name: '', months: blank(12), ...(extra ? { pts: null, pos: null } : {}) }] })} className="font-semibold text-emerald-700 hover:underline">✚ เพิ่มรายชื่อ</button>
+      {edit && <div className="flex flex-wrap items-center gap-3 text-xs">
+        <button type="button" onClick={() => onChange({ people: [...d.people, { name: '', months: blank(12), ...(extra ? { pts: null, pos: null } : {}) }] })} className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-100">✚ เพิ่มรายชื่อ</button>
         <span className="text-slate-400">เคล็ดลับ: กรอกเดือน ต.ค. แล้วกด</span>
         <button type="button" onClick={() => onChange({ people: d.people.map((p) => ({ ...p, months: p.months.map((v, i) => (i === 0 ? v : v ?? p.months[0])) })) })} className="font-semibold text-sky-700 hover:underline">คัดลอกเงินเดือน ต.ค. ไปเดือนที่ว่าง</button>
       </div>}
@@ -291,7 +292,7 @@ function Supplies({ d, year, edit, onChange }: { d: SuppliesDoc; year: number; e
         </table>
       </div>
       {edit && <div className="flex flex-wrap gap-3 text-xs">
-        <button type="button" onClick={() => setItems([...items, { name: '', days: blank(31) }])} className="font-semibold text-emerald-700 hover:underline">✚ เพิ่มรายการ</button>
+        <button type="button" onClick={() => setItems([...items, { name: '', days: blank(31) }])} className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-100">✚ เพิ่มรายการ</button>
         {!items.length && <button type="button" onClick={() => setItems((prev && d.months[prev]?.length ? d.months[prev].map((x) => x.name) : SUPPLY_DEFAULTS).map((name) => ({ name, days: blank(31) })))} className="font-semibold text-sky-700 hover:underline">
           ใช้รายการ{prev && d.months[prev]?.length ? `เดียวกับเดือน ${MONTH_TH[prev]}` : 'ตั้งต้น'}</button>}
       </div>}
@@ -338,7 +339,7 @@ function Repairs({ d, edit, onChange }: { d: RepairsDoc; edit: boolean; onChange
           </tbody>
         </table>
       </div>
-      {edit && <button type="button" onClick={() => onChange({ rows: [...d.rows, { no: '', problem: '', material: null, labor: null, ops: null, note: '' }] })} className="text-xs font-semibold text-emerald-700 hover:underline">✚ เพิ่มรายการส่งซ่อม</button>}
+      {edit && <button type="button" onClick={() => onChange({ rows: [...d.rows, { no: '', problem: '', material: null, labor: null, ops: null, note: '' }] })} className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">✚ เพิ่มรายการส่งซ่อม</button>}
     </div>
   );
 }

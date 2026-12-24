@@ -8,7 +8,8 @@ const ALL = [...FY_MONTHS];
 
 export type UnitActivity = { text: string; months: number[]; owner: string };
 /** results = ผลลัพธ์ย้อนหลัง 3 ปี (เก่า → ใหม่) */
-export type UnitKpi = { name: string; planCode: string | null; results: [string, string, string]; target: string; activities: UnitActivity[] };
+/** sub = รหัสกลยุทธ์ (เช่น 1.1) ใช้จัดกลุ่ม · ถ้าไม่ระบุใช้จาก planCode */
+export type UnitKpi = { name: string; planCode: string | null; sub?: string | null; results: [string, string, string]; target: string; activities: UnitActivity[] };
 export type UnitSection = { strategyNo: number; strategyName: string; strategy: string; goal: string; kpis: UnitKpi[] };
 export type UnitPlan = { fiscalYear: number; sections: UnitSection[] };
 
@@ -19,7 +20,7 @@ export function validUnitPlan(v: unknown): v is UnitPlan {
   const p = v as UnitPlan;
   if (!Number.isInteger(p.fiscalYear) || p.fiscalYear < 2560 || p.fiscalYear > 2600 || !Array.isArray(p.sections) || p.sections.length > 10) return false;
   return p.sections.every((s) => s && Number.isInteger(s.strategyNo) && str(s.strategyName, 300) && str(s.strategy, 2000) && str(s.goal, 2000)
-    && Array.isArray(s.kpis) && s.kpis.length <= 60 && s.kpis.every((k) => k && str(k.name, 500) && (k.planCode === null || str(k.planCode, 20)) && str(k.target, 100)
+    && Array.isArray(s.kpis) && s.kpis.length <= 60 && s.kpis.every((k) => k && str(k.name, 500) && (k.planCode === null || str(k.planCode, 20)) && (k.sub === undefined || k.sub === null || str(k.sub, 20)) && str(k.target, 100)
       && Array.isArray(k.results) && k.results.length === 3 && k.results.every((r) => str(r, 50))
       && Array.isArray(k.activities) && k.activities.length <= 30 && k.activities.every((a) => a && str(a.text, 1000) && str(a.owner, 200)
         && Array.isArray(a.months) && a.months.every((m) => Number.isInteger(m) && m >= 1 && m <= 12))));
@@ -54,12 +55,12 @@ const WARD_ACTIVITIES: Record<string, UnitActivity[]> = {
 
 /** ตัวชี้วัดเฉพาะหอผู้ป่วยที่ไม่มีในแผนกลุ่มการ (อยู่ภายใต้ยุทธศาสตร์ 1) */
 const WARD_EXTRA: UnitKpi[] = [
-  { name: 'อัตราการเกิดแผลกดทับระดับ 2–4 (ต่อ 1,000 วันนอน)', planCode: null, results: ['', '', ''], target: '< 2', activities: [act('ประเมิน Braden scale เพื่อค้นหากลุ่มเสี่ยงทุกราย'), act('Quick round เฝ้าระวังกลุ่มเสี่ยง และพลิกตะแคงตัวทุก 2 ชม.'), act('ทบทวนทันทีเมื่อพบแผลกดทับ')] },
-  { name: 'อัตราการเกิด Phlebitis (ต่อ 1,000 device day)', planCode: null, results: ['', '', ''], target: '< 2', activities: [act('Quick round เฝ้าระวังตำแหน่งให้สารน้ำเวรละ 2 ครั้ง'), act('บันทึกการเฝ้าระวังลงระบบ IV care ทุกเวร'), act('ทบทวนทันทีเมื่อเกิดภาวะแทรกซ้อน')] },
-  { name: 'อุบัติการณ์พลัดตกหกล้ม', planCode: null, results: ['', '', ''], target: '0', activities: [act('ประเมินความเสี่ยง Fall ผู้ป่วยรับใหม่ทุกรายและประเมินซ้ำทุกเวรบ่าย'), act('ติดป้ายเสี่ยงพลัดตกตามระดับความเสี่ยง')] },
-  { name: 'อัตราการเกิด VAP (ต่อ 1,000 ventilator day)', planCode: null, results: ['', '', ''], target: '< 4', activities: [act('ดูแลความสะอาดช่องปากผู้ป่วยใส่ท่อช่วยหายใจอย่างถูกวิธี', 'แกน IC'), act('ตรวจสอบ circuit ไม่ให้มีน้ำขังโดยใช้ Quick round')] },
-  { name: 'อัตราการเกิด CAUTI (ต่อ 1,000 catheter day)', planCode: null, results: ['', '', ''], target: '< 1.5', activities: [act('Quick round ทบทวนความจำเป็นในการคาสายสวนปัสสาวะทุกวัน'), act('ทำความสะอาดอวัยวะสืบพันธุ์อย่างน้อยวันละ 2 ครั้ง', 'ผู้ช่วยเหลือคนไข้')] },
-  { name: 'อัตราการติดเชื้อจากสายสวนหลอดเลือดส่วนกลาง CLABSI (ต่อ 1,000 catheter day)', planCode: null, results: ['', '', ''], target: '< 4', activities: [act('ใช้ Tegaderm with CHG ในผู้ป่วยใส่ C-line'), act('ใช้ Full PPE ทุกครั้งในการใส่ C-line', 'แพทย์และพยาบาล')] },
+  { name: 'อัตราการเกิดแผลกดทับระดับ 2–4 (ต่อ 1,000 วันนอน)', planCode: null, sub: '1.1', results: ['', '', ''], target: '< 2', activities: [act('ประเมิน Braden scale เพื่อค้นหากลุ่มเสี่ยงทุกราย'), act('Quick round เฝ้าระวังกลุ่มเสี่ยง และพลิกตะแคงตัวทุก 2 ชม.'), act('ทบทวนทันทีเมื่อพบแผลกดทับ')] },
+  { name: 'อัตราการเกิด Phlebitis (ต่อ 1,000 device day)', planCode: null, sub: '1.1', results: ['', '', ''], target: '< 2', activities: [act('Quick round เฝ้าระวังตำแหน่งให้สารน้ำเวรละ 2 ครั้ง'), act('บันทึกการเฝ้าระวังลงระบบ IV care ทุกเวร'), act('ทบทวนทันทีเมื่อเกิดภาวะแทรกซ้อน')] },
+  { name: 'อุบัติการณ์พลัดตกหกล้ม', planCode: null, sub: '1.1', results: ['', '', ''], target: '0', activities: [act('ประเมินความเสี่ยง Fall ผู้ป่วยรับใหม่ทุกรายและประเมินซ้ำทุกเวรบ่าย'), act('ติดป้ายเสี่ยงพลัดตกตามระดับความเสี่ยง')] },
+  { name: 'อัตราการเกิด VAP (ต่อ 1,000 ventilator day)', planCode: null, sub: '1.1', results: ['', '', ''], target: '< 4', activities: [act('ดูแลความสะอาดช่องปากผู้ป่วยใส่ท่อช่วยหายใจอย่างถูกวิธี', 'แกน IC'), act('ตรวจสอบ circuit ไม่ให้มีน้ำขังโดยใช้ Quick round')] },
+  { name: 'อัตราการเกิด CAUTI (ต่อ 1,000 catheter day)', planCode: null, sub: '1.1', results: ['', '', ''], target: '< 1.5', activities: [act('Quick round ทบทวนความจำเป็นในการคาสายสวนปัสสาวะทุกวัน'), act('ทำความสะอาดอวัยวะสืบพันธุ์อย่างน้อยวันละ 2 ครั้ง', 'ผู้ช่วยเหลือคนไข้')] },
+  { name: 'อัตราการติดเชื้อจากสายสวนหลอดเลือดส่วนกลาง CLABSI (ต่อ 1,000 catheter day)', planCode: null, sub: '1.1', results: ['', '', ''], target: '< 4', activities: [act('ใช้ Tegaderm with CHG ในผู้ป่วยใส่ C-line'), act('ใช้ Full PPE ทุกครั้งในการใส่ C-line', 'แพทย์และพยาบาล')] },
 ];
 
 /** สร้างร่างแผนปฏิบัติการของหอผู้ป่วยจากแผนยุทธศาสตร์กลุ่มการ (เฉพาะตัวชี้วัดที่หอผู้ป่วยมีส่วนร่วม) */
@@ -75,4 +76,17 @@ export function draftUnitPlan(plan: PlanDoc, fiscalYear: number): UnitPlan {
     return { strategyNo: s.no, strategyName: `${s.name}${s.nurseTitle ? ` · ${s.nurseTitle}` : ''}`, strategy: s.subs.map((u) => `${u.code} ${u.name}`).join('\n'), goal: s.nurseGoal || s.hospGoal, kpis };
   }).filter((s) => s.kpis.length);
   return { fiscalYear, sections };
+}
+
+/** รหัสกลยุทธ์ของตัวชี้วัด: sub ที่กำหนด หรือส่วนหน้าของ planCode (1.1-K01 → 1.1) */
+export const subOf = (k: UnitKpi) => k.sub || (k.planCode ? k.planCode.split('-')[0] : '') || '';
+/** รายการกลยุทธ์จากข้อความกลยุทธ์ของยุทธศาสตร์ (บรรทัดละ "รหัส ชื่อ") */
+export const subsOf = (s: UnitSection) => s.strategy.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const m = l.match(/^(\d+\.\d+)\s+(.*)$/); return m ? { code: m[1], name: m[2] } : { code: '', name: l }; });
+/** จัดกลุ่มตัวชี้วัดตามกลยุทธ์ (คงลำดับกลยุทธ์ตามข้อความ และลำดับตัวชี้วัดเดิม) · index = ตำแหน่งใน kpis */
+export function groupBySub(s: UnitSection) {
+  const subs = subsOf(s).filter((x) => x.code);
+  const groups = subs.map((u) => ({ code: u.code, name: u.name, items: [] as { k: UnitKpi; index: number }[] }));
+  const other = { code: '', name: 'ตัวชี้วัดอื่นของหน่วยงาน', items: [] as { k: UnitKpi; index: number }[] };
+  s.kpis.forEach((k, index) => (groups.find((g) => g.code === subOf(k)) ?? other).items.push({ k, index }));
+  return [...groups, other].filter((g) => g.items.length);
 }

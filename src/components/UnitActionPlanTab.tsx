@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PlanDoc } from '@/lib/planSeed';
-import { FY_MONTHS, MONTH_TH, draftUnitPlan, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
+import { FY_MONTHS, MONTH_TH, draftUnitPlan, groupBySub, subOf, subsOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
 
 // แท็บแผนปฏิบัติการของหน่วยงาน · อ้างอิงยุทธศาสตร์/กลยุทธ์/ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ (nso_documents key=plan)
 const currentFy = () => { const d = new Date(); return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); };
@@ -73,7 +73,9 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
         ['ตัวชี้วัด', 'ผลลัพธ์', '', '', 'เป้าหมาย', 'โครงการ / กิจกรรม', ...FY_MONTHS.map(() => ''), 'ผู้รับผิดชอบ'],
         ['', ...[3, 2, 1].map((d) => `ปี ${plan.fiscalYear - d}`), `ปี ${plan.fiscalYear}`, '', ...FY_MONTHS.map((m) => MONTH_TH[m]), ''],
       ];
-      s.kpis.forEach((k, ki) => {
+      let no = 0;
+      for (const g of groupBySub(s)) rows.push([g.code ? `กลยุทธ์ ${g.code} ${g.name}` : g.name]), g.items.forEach(({ k }) => {
+        const ki = no++;
         const acts = k.activities.length ? k.activities : [{ text: '', owner: '', months: [] }];
         acts.forEach((a, ai) => rows.push([ai ? '' : `${ki + 1}. ${k.name}${k.planCode ? ` (${k.planCode})` : ''}`, ...(ai ? ['', '', '', ''] : [...k.results, k.target]), `${ai + 1}. ${a.text}`, ...FY_MONTHS.map((m) => (a.months.includes(m) ? '✓' : '')), a.owner]));
       });
@@ -143,13 +145,15 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
               </thead>
               <tbody>
                 {!s.kpis.length && <tr><td colSpan={18} className="border border-slate-200 px-3 py-4 text-center text-slate-400">ยังไม่มีตัวชี้วัด — กด ✚ เพิ่มตัวชี้วัด หรือ ลบยุทธศาสตร์ ถ้าหน่วยงานไม่มีส่วนร่วม</td></tr>}
-                {s.kpis.map((k, ki) => {
+                {(() => { let no = 0; return groupBySub(s).map((g) => [
+                  <tr key={`g-${g.code}`} className="bg-slate-50"><td colSpan={18} className="border border-slate-200 px-2 py-1.5 text-xs font-bold text-slate-700">{g.code ? <><span className="mr-1.5 rounded bg-white px-1.5 font-mono text-slate-500 ring-1 ring-slate-200">กลยุทธ์ {g.code}</span>{g.name}</> : g.name}</td></tr>,
+                  ...g.items.map(({ k, index: ki }) => { const n = ++no;
                   const acts = k.activities.length ? k.activities : [{ text: '', owner: '', months: [] } as UnitActivity];
                   return acts.map((a, ai) => (
                     <tr key={`${ki}-${ai}`} className="align-top">
                       {ai === 0 && <>
                         <td rowSpan={acts.length} className="border border-slate-200 px-2 py-1.5">
-                          <p className="font-semibold text-slate-800">{ki + 1}. {k.name}</p>
+                          <p className="font-semibold text-slate-800">{n}. {k.name}</p>
                           <div className="mt-1 flex flex-wrap items-center gap-1">
                             {k.planCode ? <span className="rounded bg-emerald-50 px-1.5 font-mono text-[10px] text-emerald-800" title="ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ">{k.planCode}</span> : <span className="rounded bg-slate-100 px-1.5 text-[10px] text-slate-500">ตัวชี้วัดหน่วยงาน</span>}
                             {meta.canEdit && <><button type="button" onClick={() => setEdit({ s: si, k: ki })} className="text-[11px] font-semibold text-emerald-700 hover:underline">แก้ไข</button><button type="button" onClick={() => removeKpi(si, ki)} className="text-[11px] text-rose-600 hover:underline">ลบ</button></>}
@@ -163,7 +167,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
                       <td className="border border-slate-200 px-2 py-1.5 text-slate-600">{a.owner}</td>
                     </tr>
                   ));
-                })}
+                }).flat()]); })()}
               </tbody>
             </table>
           </div>
@@ -179,7 +183,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
       {editing && plan && createPortal(
         'header' in editing
           ? <HeaderDialog s={plan.sections[editing.s]} busy={busy} onClose={() => setEdit(null)} onSave={async (v) => { const next = { ...plan, sections: plan.sections.map((x, i) => (i === editing.s ? { ...x, ...v } : x)) }; if (meta.draft) { setPlan(next); setEdit(null); } else if (await save(next)) setEdit(null); }} />
-          : <KpiDialog k={editing.k === null ? null : plan.sections[editing.s].kpis[editing.k]} year={plan.fiscalYear} busy={busy}
+          : <KpiDialog k={editing.k === null ? null : plan.sections[editing.s].kpis[editing.k]} year={plan.fiscalYear} busy={busy} subs={subsOf(plan.sections[editing.s]).filter((u) => u.code)}
               options={(strategy?.strategies.find((x) => x.no === plan.sections[editing.s].strategyNo)?.subs ?? []).flatMap((u) => u.kpis.filter((k) => k.code).map((k) => ({ code: k.code!, name: k.name, target: k.targets?.[Math.max(0, plan.fiscalYear - (Number((strategy!.period.match(/\d{4}/) ?? [])[0]) || plan.fiscalYear))] || k.target })))}
               onClose={() => setEdit(null)}
               onSave={async (v) => {
@@ -220,7 +224,7 @@ function HeaderDialog({ s, busy, onClose, onSave }: { s: UnitSection; busy: bool
   );
 }
 
-function KpiDialog({ k, year, options, busy, onClose, onSave }: { k: UnitKpi | null; year: number; options: { code: string; name: string; target: string }[]; busy: boolean; onClose: () => void; onSave: (v: UnitKpi) => void }) {
+function KpiDialog({ k, year, options, subs, busy, onClose, onSave }: { k: UnitKpi | null; year: number; subs: { code: string; name: string }[]; options: { code: string; name: string; target: string }[]; busy: boolean; onClose: () => void; onSave: (v: UnitKpi) => void }) {
   const [f, setF] = useState<UnitKpi>(() => k ? { ...k, results: [...k.results] as UnitKpi['results'], activities: k.activities.map((a) => ({ ...a, months: [...a.months] })) }
     : { name: '', planCode: null, results: ['', '', ''], target: '', activities: [{ text: '', owner: 'ทุกคนในหน่วยงาน', months: [...FY_MONTHS] }] });
   const [err, setErr] = useState('');
@@ -232,8 +236,12 @@ function KpiDialog({ k, year, options, busy, onClose, onSave }: { k: UnitKpi | n
   return (
     <Shell title={k ? 'แก้ไขตัวชี้วัดและกิจกรรม' : 'เพิ่มตัวชี้วัด'} busy={busy} onClose={onClose} onSave={submit}>
       {options.length > 0 && <label className="block text-xs font-semibold text-slate-600">อ้างอิงตัวชี้วัดแผนยุทธศาสตร์กลุ่มการ
-        <select value={f.planCode ?? ''} onChange={(e) => { const o = options.find((x) => x.code === e.target.value); setF((x) => ({ ...x, planCode: o?.code ?? null, ...(o ? { name: o.name, target: x.target || o.target } : {}) })); }} className={input}>
+        <select value={f.planCode ?? ''} onChange={(e) => { const o = options.find((x) => x.code === e.target.value); setF((x) => ({ ...x, planCode: o?.code ?? null, ...(o ? { name: o.name, target: x.target || o.target, sub: null } : {}) })); }} className={input}>
           <option value="">— ตัวชี้วัดของหน่วยงานเอง —</option>{options.map((o) => <option key={o.code} value={o.code}>{o.code} {o.name}</option>)}
+        </select></label>}
+      {!f.planCode && subs.length > 0 && <label className="block text-xs font-semibold text-slate-600">อยู่ภายใต้กลยุทธ์
+        <select value={subOf(f)} onChange={(e) => setF({ ...f, sub: e.target.value || null })} className={input}>
+          <option value="">— ไม่ระบุ (ตัวชี้วัดอื่นของหน่วยงาน) —</option>{subs.map((u) => <option key={u.code} value={u.code}>{u.code} {u.name}</option>)}
         </select></label>}
       <label className="block text-xs font-semibold text-slate-600">ชื่อตัวชี้วัด<textarea rows={2} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} className={input} /></label>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

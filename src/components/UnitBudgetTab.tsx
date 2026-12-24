@@ -33,7 +33,10 @@ function Cell({ value, onChange, edit, wide }: { value: number | null | undefine
 export default function UnitBudgetTab({ departmentId, departmentName }: { departmentId: string; departmentName?: string }) {
   const [year, setYear] = useState(currentFy);
   const [page, setPage] = useState<BudgetKind>('expense');
-  const [doc, setDoc] = useState<BudgetDoc | null>(null);
+  const [loaded, setLoaded] = useState<{ kind: BudgetKind; doc: BudgetDoc } | null>(null);
+  // ใช้ข้อมูลเฉพาะเมื่อเป็นของหน้าที่เปิดอยู่ (ตอนสลับหน้า ข้อมูลหน้าเดิมยังค้างจนกว่าจะโหลดเสร็จ)
+  const doc = loaded && loaded.kind === page ? loaded.doc : null;
+  const setDoc = (d: BudgetDoc | null, kind: BudgetKind = page) => setLoaded(d ? { kind, doc: d } : null);
   const [meta, setMeta] = useState({ loaded: false, ready: true, canEdit: false, canSalary: false, updatedAt: null as string | null });
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -45,7 +48,7 @@ export default function UnitBudgetTab({ departmentId, departmentName }: { depart
     const r = await fetch(`/api/unit-budget?department_id=${departmentId}&year=${fy}&kind=${kind}`, { cache: 'no-store' });
     const b = await r.json().catch(() => ({}));
     if (!r.ok) { setError(b.error || 'โหลดข้อมูลไม่สำเร็จ'); setMeta((m) => ({ ...m, loaded: true })); if (r.status === 403 && SALARY_KINDS.includes(kind)) setPage('expense'); return; }
-    setDoc(b.content && validDoc(kind, b.content) ? b.content : emptyDoc(kind));
+    setDoc(b.content && validDoc(kind, b.content) ? b.content : emptyDoc(kind), kind);
     setMeta({ loaded: true, ready: !!b.ready, canEdit: !!b.canEdit, canSalary: !!b.canSalary, updatedAt: b.updatedAt ?? null });
   }, [departmentId]);
   useEffect(() => { void load(page, year); }, [load, page, year]);

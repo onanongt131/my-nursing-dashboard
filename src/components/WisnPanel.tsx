@@ -32,10 +32,10 @@ const COLS: Record<Mode, Col[]> = {
     { label: 'RN ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน • ไม่ต่ำกว่า RN ขั้นต่ำต่อหอ', value: (u) => u.requiredRn, digits: 0, total: true, strong: true, raisedFrom: (u) => u.rnRaisedFrom },
   ],
   fte: [
-    { label: 'ผป./วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน', value: (u) => (u.daysWithData ? u.patients : null), digits: 2 },
+    { label: 'จน.ผป./วัน', title: 'จำนวนผู้ป่วยเฉลี่ยต่อวัน', value: (u) => (u.daysWithData ? u.patients : null), digits: 2 },
     { label: 'NHPPD', title: 'ชั่วโมงการพยาบาลต่อผู้ป่วยต่อวัน', value: (u) => u.nhppd, digits: 2 },
-    { label: 'FTE (RN ควรมี)', title: 'FTE = ผป./วัน × NHPPD × 1.4 × 1.2 ÷ 7 = RN ที่ควรมี (100%)', value: (u) => u.fteRn, digits: 2, total: true, strong: true },
-    { label: 'RN ขั้นต่ำ', title: 'หอสามัญ 80%, ICU 100% ของ FTE', value: (u) => u.fteMin, total: true },
+    { label: 'พยบ. ตาม FTE', title: 'FTE = ผป./วัน × NHPPD × 1.4 × 1.2 ÷ 7 = RN ที่ควรมี (100%)', value: (u) => u.fteRn, digits: 2, total: true, strong: true },
+    { label: '80% FTE', title: 'RN ขั้นต่ำ = 80% ของ พยบ. ตาม FTE (ICU ใช้ 100%)', value: (u) => u.fteMin, total: true },
   ],
 };
 
@@ -80,7 +80,7 @@ export default function WisnPanel({ month }: { month: string }) {
     return { ...u, nhppd, fte: f?.fte ?? null, fteRn: f?.rn ?? null, fteMin: f?.min ?? null, minPct: f?.minPct ?? null, need, min: mode === 'fte' ? f?.min ?? null : need === null ? null : need * 0.8 };
   });
   const cols = COLS[mode];
-  const ratioLabel = mode === 'fte' ? 'RN มีจริง ÷ FTE' : 'WISN ratio';
+  const ratioLabel = mode === 'fte' ? 'RN มีจริง ÷ พยบ.ตาม FTE' : 'WISN ratio';
   const done = units.filter((u) => u.need !== null && u.rnActual !== null);
   const req = total(done, (u) => u.need), act = total(done, (u) => u.rnActual), overall = req > 0 ? act / req : null;
   const level = (a: number, n: number, m: number) => fteLevelOf(a, n, m);
@@ -118,7 +118,7 @@ export default function WisnPanel({ month }: { month: string }) {
         </div>
         <div className="flex shrink-0 gap-2 text-xs">
           <Stat label={`${ratioLabel} รวม`} value={fmt(overall, 2)} cls={overallTone} sub={mode === 'fte' ? (overall === null ? 'ไม่มีข้อมูล' : act >= req ? 'ถึงเกณฑ์ FTE' : act >= total(done, (u) => u.min) ? 'ถึงขั้นต่ำ' : 'ต่ำกว่าขั้นต่ำ') : wisnLabelOf(overall)} />
-          <Stat label={mode === 'fte' ? 'RN มีจริง / FTE' : 'RN มีจริง / ต้องมี'} value={`${fmt(act, 0)} / ${fmt(req, mode === 'fte' ? 1 : 0)}`} sub={`${done.length} หน่วยงาน`} />
+          <Stat label={mode === 'fte' ? 'RN มีจริง / ตาม FTE' : 'RN มีจริง / ต้องมี'} value={`${fmt(act, 0)} / ${fmt(req, mode === 'fte' ? 1 : 0)}`} sub={`${done.length} หน่วยงาน`} />
           <Stat label="หน่วยงานที่ขาด RN" value={String(short)} cls={short ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'} sub={mode === 'fte' ? 'ต่ำกว่า พยบ.ตาม FTE' : 'WISN ratio < 1.00'} />
         </div>
       </div>

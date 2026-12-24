@@ -26,12 +26,15 @@ const total = (list: Unit[], f: (u: Unit) => number | null) => list.reduce((t, u
 
 const COLS: Record<Mode, Col[]> = {
   wisn: [
+    { label: 'วันนอน', title: 'จำนวนวันนอนรวมในช่วงข้อมูล = ผู้ป่วยเฉลี่ยต่อวัน × จำนวนวันที่มีข้อมูล', value: (u) => (u.daysWithData ? u.patients * u.daysWithData : null), digits: 0, total: true },
     { label: 'ผู้ป่วย/วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน (รวมประเภท 1–5 และมากกว่าประเภท 5)', value: (u) => (u.daysWithData ? u.patients : null) },
     { label: 'ชม.พยาบาล/วัน', value: (u) => u.nursingHours },
+    { label: 'NHPPD', title: 'ชั่วโมงการพยาบาลต่อผู้ป่วยต่อวัน = ชม.พยาบาล/วัน ÷ ผู้ป่วย/วัน', value: (u) => u.nhppd, digits: 2 },
     { label: 'อัตรากำลังต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredTotal, digits: 0, total: true },
     { label: 'RN ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน • ไม่ต่ำกว่า RN ขั้นต่ำต่อหอ', value: (u) => u.requiredRn, digits: 0, total: true, strong: true, raisedFrom: (u) => u.rnRaisedFrom },
   ],
   fte: [
+    { label: 'วันนอน', title: 'จำนวนวันนอนรวมในช่วงข้อมูล = ผู้ป่วยเฉลี่ยต่อวัน × จำนวนวันที่มีข้อมูล', value: (u) => (u.daysWithData ? u.patients * u.daysWithData : null), digits: 0, total: true },
     { label: 'จน.ผป./วัน', title: 'จำนวนผู้ป่วยเฉลี่ยต่อวัน', value: (u) => (u.daysWithData ? u.patients : null), digits: 2 },
     { label: 'NHPPD', title: 'ชั่วโมงการพยาบาลต่อผู้ป่วยต่อวัน', value: (u) => u.nhppd, digits: 2 },
     { label: 'FTE', title: 'ผป./วัน × NHPPD × 1.4 × 1.2 ÷ 7', value: (u) => u.fte, digits: 2, total: true },
@@ -90,6 +93,24 @@ export default function WisnPanel({ month }: { month: string }) {
   const groups = [...new Set(units.map((u) => u.group))].sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
   const lastDay = new Date(new Date(data.period.end + 'T00:00:00Z').getTime() - 86400000).toISOString().slice(0, 10);
 
+  const exportExcel = async () => {
+    const XLSX = await import('xlsx');
+    const num = (v: number | null, d: number) => (v === null || !Number.isFinite(v) ? null : Number(v.toFixed(d)));
+    const head = ['กลุ่มงาน', 'หน่วยงาน', ...cols.map((c) => c.label), 'RN มีจริง', 'ขาด/เกิน', mode === 'fte' ? 'มีจริง/ตาม FTE' : 'WISN ratio'];
+    const rows: (string | number | null)[][] = [
+      [`อัตรากำลังตามภาระงาน (${mode === 'fte' ? 'FTE สูตรเดิม' : 'WISN'}) ปีงบประมาณ ${data.fiscalYear} · ข้อมูล ${thDate(data.period.start)} – ${thDate(lastDay)}`], head,
+    ];
+    for (const g of groups) for (const u of units.filter((x) => x.group === g).sort((x, y) => x.name.localeCompare(y.name, 'th', { numeric: true, sensitivity: 'base' }))) {
+      const ok = u.need !== null && u.rnActual !== null;
+      rows.push([g, u.name, ...cols.map((c) => num(c.value(u), c.digits ?? 1)), u.rnActual, ok ? num(u.rnActual! - u.need!, 1) : null, ok && u.need ? num(u.rnActual! / u.need, 2) : null]);
+    }
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [{ wch: 18 }, { wch: 28 }, ...cols.map(() => ({ wch: 13 })), { wch: 10 }, { wch: 10 }, { wch: 12 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, mode === 'fte' ? 'FTE' : 'WISN');
+    XLSX.writeFile(wb, `อัตรากำลัง_${mode === 'fte' ? 'FTE' : 'WISN'}_${data.period.start}_${lastDay}.xlsx`);
+  };
+
   return (
     <section className="w-full space-y-4 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 lg:flex-nowrap">
@@ -112,6 +133,7 @@ export default function WisnPanel({ month }: { month: string }) {
               <label className="flex items-center gap-1">จำนวน<select value={months} onChange={(e) => setMonths(Number(e.target.value))} className="rounded-lg border border-gray-200 px-2 py-1">{Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} เดือน</option>)}</select></label>
               <span className="text-gray-500">({thMonth(from)} – {thMonth(addMonths(from, months - 1))})</span>
             </>}
+            <button type="button" onClick={exportExcel} className="ml-1 rounded-lg border border-emerald-200 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button>
           </div>
           {data.period.requestedStart && data.period.requestedStart < data.period.start && (
             <p className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-[11px] text-amber-800">ระบบมีสถิติรายเวรตั้งแต่ {thDate(data.period.start)} — ช่วงก่อนหน้านั้นไม่มีข้อมูล {data.period.start < data.period.end ? <>จึงคำนวณจาก {thDate(data.period.start)} – {thDate(lastDay)}</> : 'ช่วงที่เลือกจึงไม่มีข้อมูล'}</p>

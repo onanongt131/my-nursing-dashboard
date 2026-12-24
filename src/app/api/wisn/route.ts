@@ -6,7 +6,7 @@ import { isIcuUnit, workforceUnits } from '@/lib/workforceUnits';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const FIRST_MONTH = '2026-10'; // เริ่มเก็บสถิติรายเวร
+const FIRST_MONTH = '2025-10'; // daily_staffing มีข้อมูลตั้งแต่ 1 ต.ค. 2568 (ปีงบ 2569)
 const missingTable = (e: unknown) => /wisn_|does not exist|schema cache/i.test(String((e as { message?: string })?.message || ''));
 /** แก้ค่ามาตรฐานและจำนวน RN ได้: ผู้ดูแลระบบ หรือผู้ได้รับสิทธิ์พิเศษ wisn_edit */
 const WISN_EDIT = 'wisn_edit';
@@ -28,13 +28,20 @@ export async function GET(request: NextRequest) {
   try {
     const user = await currentUser();
     if (!user) return fail('กรุณาเข้าสู่ระบบด้วยบัญชีที่ได้รับอนุมัติ', 401);
-    const month = request.nextUrl.searchParams.get('month') || '';
-    if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) return fail('เดือนไม่ถูกต้อง');
+    const sp = request.nextUrl.searchParams;
+    const MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/;
+    const addMonths = (ym: string, n: number) => { const [yy, mm] = ym.split('-').map(Number); const t = yy * 12 + (mm - 1) + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`; };
+    // ช่วงเวลา: ค่าเริ่มต้น = ต้นปีงบถึงเดือนที่เลือก · กำหนดเอง = from (เดือนเริ่มต้น) + months (1–12 เดือน) ข้ามปีงบได้
+    const from = sp.get('from') || '', months = Number(sp.get('months') || 0);
+    const custom = !!from;
+    if (custom && (!MONTH.test(from) || !Number.isInteger(months) || months < 1 || months > 12)) return fail('ช่วงเวลาไม่ถูกต้อง');
+    const month = custom ? addMonths(from, months - 1) : sp.get('month') || '';
+    if (!MONTH.test(month)) return fail('เดือนไม่ถูกต้อง');
     const [y, m] = month.split('-').map(Number);
     const fiscalYear = (m >= 10 ? y + 1 : y) + 543;
-    const fyStart = `${m >= 10 ? y : y - 1}-10-01`;
+    const fyStart = custom ? `${from}-01` : `${m >= 10 ? y : y - 1}-10-01`;
     const start = fyStart < `${FIRST_MONTH}-01` ? `${FIRST_MONTH}-01` : fyStart;
-    const end = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+    const end = `${addMonths(month, 1)}-01`;
     const client = db();
 
     const { data: depts, error: deptError } = await client.from('departments').select('id,Department,"group"').order('id');
@@ -103,7 +110,7 @@ export async function GET(request: NextRequest) {
       };
     });
     return NextResponse.json({
-      month, fiscalYear, period: { start, end }, config, configSaved: !!saved, tableReady,
+      month, fiscalYear, period: { start, end, requestedStart: fyStart, firstDataMonth: FIRST_MONTH }, range: custom ? { from, months } : null, config, configSaved: !!saved, tableReady,
       canEditConfig: tableReady && canEditWisn(user), items,
     }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {

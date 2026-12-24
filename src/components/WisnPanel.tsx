@@ -10,7 +10,7 @@ type Item = {
   rnActual: number | null; rnSource: 'manual' | 'staff' | null; staffRn: number | null;
   ratio: number | null; gap: number | null; canEdit: boolean;
 };
-type Data = { month: string; fiscalYear: number; period: { start: string; end: string }; config: WisnConfig; configSaved: boolean; tableReady: boolean; canEditConfig: boolean; items: Item[] };
+type Data = { month: string; fiscalYear: number; period: { start: string; end: string; requestedStart?: string; firstDataMonth?: string }; range?: { from: string; months: number } | null; config: WisnConfig; configSaved: boolean; tableReady: boolean; canEditConfig: boolean; items: Item[] };
 type Mode = 'wisn' | 'fte';
 type Unit = Item & { nhppd: number | null; fte: number | null; fteRn: number | null; fteMin: number | null; minPct: number | null; need: number | null; min: number | null };
 type Col = { label: string; title?: string; value: (u: Unit) => number | null; digits?: number; total?: boolean; strong?: boolean; raisedFrom?: (u: Unit) => number | null | undefined };
@@ -26,32 +26,43 @@ const total = (list: Unit[], f: (u: Unit) => number | null) => list.reduce((t, u
 
 const COLS: Record<Mode, Col[]> = {
   wisn: [
+    { label: 'วันนอน', title: 'จำนวนวันนอนรวมในช่วงข้อมูล = ผู้ป่วยเฉลี่ยต่อวัน × จำนวนวันที่มีข้อมูล', value: (u) => (u.daysWithData ? u.patients * u.daysWithData : null), digits: 0, total: true },
     { label: 'ผู้ป่วย/วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน (รวมประเภท 1–5 และมากกว่าประเภท 5)', value: (u) => (u.daysWithData ? u.patients : null) },
     { label: 'ชม.พยาบาล/วัน', value: (u) => u.nursingHours },
+    { label: 'NHPPD', title: 'ชั่วโมงการพยาบาลต่อผู้ป่วยต่อวัน = ชม.พยาบาล/วัน ÷ ผู้ป่วย/วัน', value: (u) => u.nhppd, digits: 2 },
     { label: 'อัตรากำลังต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน', value: (u) => u.requiredTotal, digits: 0, total: true },
     { label: 'RN ต้องมี', title: 'ปัดเศษขึ้นเป็นจำนวนคน • ไม่ต่ำกว่า RN ขั้นต่ำต่อหอ', value: (u) => u.requiredRn, digits: 0, total: true, strong: true, raisedFrom: (u) => u.rnRaisedFrom },
   ],
   fte: [
-    { label: 'ผป./วัน', title: 'ผู้ป่วยเฉลี่ยต่อวัน', value: (u) => (u.daysWithData ? u.patients : null), digits: 2 },
+    { label: 'วันนอน', title: 'จำนวนวันนอนรวมในช่วงข้อมูล = ผู้ป่วยเฉลี่ยต่อวัน × จำนวนวันที่มีข้อมูล', value: (u) => (u.daysWithData ? u.patients * u.daysWithData : null), digits: 0, total: true },
+    { label: 'จน.ผป./วัน', title: 'จำนวนผู้ป่วยเฉลี่ยต่อวัน', value: (u) => (u.daysWithData ? u.patients : null), digits: 2 },
     { label: 'NHPPD', title: 'ชั่วโมงการพยาบาลต่อผู้ป่วยต่อวัน', value: (u) => u.nhppd, digits: 2 },
     { label: 'FTE', title: 'ผป./วัน × NHPPD × 1.4 × 1.2 ÷ 7', value: (u) => u.fte, digits: 2, total: true },
     { label: 'พยบ. ตาม FTE', title: 'FTE × 1512 ÷ (365 × 7)', value: (u) => u.fteRn, digits: 2, total: true, strong: true },
-    { label: 'RN ขั้นต่ำ', title: 'หอสามัญ 80%, ICU 100% ของ พยบ. ตาม FTE', value: (u) => u.fteMin, total: true },
+    { label: '80% FTE', title: 'RN ขั้นต่ำ = 80% ของ พยบ. ตาม FTE (ICU ใช้ 100%)', value: (u) => u.fteMin, total: true },
   ],
 };
 
+const addMonths = (ym: string, n: number) => { const [y, m] = ym.split('-').map(Number); const t = y * 12 + (m - 1) + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`; };
+const thMonth = (ym: string) => new Intl.DateTimeFormat('th-TH', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(ym + '-01T00:00:00Z'));
+
 export default function WisnPanel({ month }: { month: string }) {
+  // ช่วงเวลา: fy = ต้นปีงบถึงเดือนที่เลือก · custom = เดือนเริ่มต้น + จำนวนเดือน (ข้ามปีงบได้)
+  const [rangeMode, setRangeMode] = useState<'fy' | 'custom'>('fy');
+  const [from, setFrom] = useState(() => addMonths(month, -5));
+  const [months, setMonths] = useState(6);
+  const query = rangeMode === 'custom' ? `from=${from}&months=${months}` : `month=${month}`;
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState(''), [reload, setReload] = useState(0);
   const [editing, setEditing] = useState(false), [msg, setMsg] = useState(''), [mode, setMode] = useState<Mode>('wisn');
 
   useEffect(() => {
     const c = new AbortController();
     setError('');
-    fetch('/api/wisn?month=' + month, { cache: 'no-store', signal: c.signal })
+    fetch('/api/wisn?' + query, { cache: 'no-store', signal: c.signal })
       .then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'อ่านข้อมูล WISN ไม่สำเร็จ'); setData(d); })
       .catch((e) => { if (!c.signal.aborted) { setData(null); setError(e.message); } });
     return () => c.abort();
-  }, [month, reload]);
+  }, [query, reload]);
 
   const save = useCallback(async (body: Record<string, unknown>) => {
     if (!data) return false;
@@ -64,7 +75,7 @@ export default function WisnPanel({ month }: { month: string }) {
   }, [data]);
 
   if (error) return <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>;
-  if (!data || data.month !== month) return <p role="status" className="p-6 text-sm text-gray-500">กำลังคำนวณ WISN…</p>;
+  if (!data || (rangeMode === 'custom' ? data.range?.from !== from || data.range?.months !== months : data.range || data.month !== month)) return <p role="status" className="p-6 text-sm text-gray-500">กำลังคำนวณ WISN…</p>;
 
   const units: Unit[] = data.items.map((u) => {
     const nhppd = u.daysWithData && u.patients > 0 && u.nursingHours !== null ? u.nursingHours / u.patients : null;
@@ -82,6 +93,24 @@ export default function WisnPanel({ month }: { month: string }) {
   const groups = [...new Set(units.map((u) => u.group))].sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
   const lastDay = new Date(new Date(data.period.end + 'T00:00:00Z').getTime() - 86400000).toISOString().slice(0, 10);
 
+  const exportExcel = async () => {
+    const XLSX = await import('xlsx');
+    const num = (v: number | null, d: number) => (v === null || !Number.isFinite(v) ? null : Number(v.toFixed(d)));
+    const head = ['กลุ่มงาน', 'หน่วยงาน', ...cols.map((c) => c.label), 'RN มีจริง', 'ขาด/เกิน', mode === 'fte' ? 'มีจริง/ตาม FTE' : 'WISN ratio'];
+    const rows: (string | number | null)[][] = [
+      [`อัตรากำลังตามภาระงาน (${mode === 'fte' ? 'FTE สูตรเดิม' : 'WISN'}) ปีงบประมาณ ${data.fiscalYear} · ข้อมูล ${thDate(data.period.start)} – ${thDate(lastDay)}`], head,
+    ];
+    for (const g of groups) for (const u of units.filter((x) => x.group === g).sort((x, y) => x.name.localeCompare(y.name, 'th', { numeric: true, sensitivity: 'base' }))) {
+      const ok = u.need !== null && u.rnActual !== null;
+      rows.push([g, u.name, ...cols.map((c) => num(c.value(u), c.digits ?? 1)), u.rnActual, ok ? num(u.rnActual! - u.need!, 1) : null, ok && u.need ? num(u.rnActual! / u.need, 2) : null]);
+    }
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [{ wch: 18 }, { wch: 28 }, ...cols.map(() => ({ wch: 13 })), { wch: 10 }, { wch: 10 }, { wch: 12 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, mode === 'fte' ? 'FTE' : 'WISN');
+    XLSX.writeFile(wb, `อัตรากำลัง_${mode === 'fte' ? 'FTE' : 'WISN'}_${data.period.start}_${lastDay}.xlsx`);
+  };
+
   return (
     <section className="w-full space-y-4 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 lg:flex-nowrap">
@@ -94,6 +123,21 @@ export default function WisnPanel({ month }: { month: string }) {
             </div>
           </div>
           <p className="mt-1 text-xs text-gray-500">ภาระงานเฉลี่ยจากสถิติรายเวร {thDate(data.period.start)} – {thDate(lastDay)} · RN มีจริงกรอกที่หน้า <a href="/dashboard/staffing/plan" className="font-semibold text-emerald-700 underline">แผนอัตรากำลังประจำปี</a> (ถ้าไม่กรอก นับจากตาราง staff)</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-semibold text-gray-600">ช่วงข้อมูล</span>
+            <select value={rangeMode} onChange={(e) => setRangeMode(e.target.value as 'fy' | 'custom')} aria-label="ช่วงข้อมูล" className="rounded-lg border border-gray-200 px-2 py-1">
+              <option value="fy">ต้นปีงบถึงเดือนที่เลือก</option><option value="custom">กำหนดช่วงเอง</option>
+            </select>
+            {rangeMode === 'custom' && <>
+              <label className="flex items-center gap-1">ตั้งแต่<input type="month" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className="rounded-lg border border-gray-200 px-2 py-0.5" /></label>
+              <label className="flex items-center gap-1">จำนวน<select value={months} onChange={(e) => setMonths(Number(e.target.value))} className="rounded-lg border border-gray-200 px-2 py-1">{Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} เดือน</option>)}</select></label>
+              <span className="text-gray-500">({thMonth(from)} – {thMonth(addMonths(from, months - 1))})</span>
+            </>}
+            <button type="button" onClick={exportExcel} className="ml-1 rounded-lg border border-emerald-200 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button>
+          </div>
+          {data.period.requestedStart && data.period.requestedStart < data.period.start && (
+            <p className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-[11px] text-amber-800">ระบบมีสถิติรายเวรตั้งแต่ {thDate(data.period.start)} — ช่วงก่อนหน้านั้นไม่มีข้อมูล {data.period.start < data.period.end ? <>จึงคำนวณจาก {thDate(data.period.start)} – {thDate(lastDay)}</> : 'ช่วงที่เลือกจึงไม่มีข้อมูล'}</p>
+          )}
         </div>
         <div className="flex shrink-0 gap-2 text-xs">
           <Stat label={`${ratioLabel} รวม`} value={fmt(overall, 2)} cls={overallTone} sub={mode === 'fte' ? (overall === null ? 'ไม่มีข้อมูล' : act >= req ? 'ถึงเกณฑ์ FTE' : act >= total(done, (u) => u.min) ? 'ถึงขั้นต่ำ' : 'ต่ำกว่าขั้นต่ำ') : wisnLabelOf(overall)} />
@@ -212,9 +256,9 @@ function ConfigBox({ mode, config, saved, canEdit, editing, setEditing, onSave, 
           <label className="flex items-center gap-1">ตัวคูณวันหยุด {input(form.fte.dayOff, (v) => setForm({ ...form, fte: { ...form.fte, dayOff: v } }), 'ตัวคูณวันหยุด', '0.1')}</label>
           <label className="flex items-center gap-1">ตัวคูณการลา {input(form.fte.leave, (v) => setForm({ ...form, fte: { ...form.fte, leave: v } }), 'ตัวคูณการลา', '0.1')}</label>
           <label className="flex items-center gap-1">ชม./เวร {input(form.fte.shiftHours, (v) => setForm({ ...form, fte: { ...form.fte, shiftHours: v } }), 'ชั่วโมงต่อเวร')}</label>
+          <label className="flex items-center gap-1">ชม. 1 FTE/ปี {input(form.fte.yearHours, (v) => setForm({ ...form, fte: { ...form.fte, yearHours: v } }), 'ชั่วโมงต่อ FTE ต่อปี', '1')}</label>
           <label className="flex items-center gap-1">ขั้นต่ำสามัญ % {input(form.fte.minPct, (v) => setForm({ ...form, fte: { ...form.fte, minPct: v } }), 'RN ขั้นต่ำหอสามัญ', '1')}</label>
           <label className="flex items-center gap-1">ขั้นต่ำ ICU % {input(form.fte.minPctIcu, (v) => setForm({ ...form, fte: { ...form.fte, minPctIcu: v } }), 'RN ขั้นต่ำ ICU', '1')}</label>
-          <label className="flex items-center gap-1">ชม. 1 FTE/ปี {input(form.fte.yearHours, (v) => setForm({ ...form, fte: { ...form.fte, yearHours: v } }), 'ชั่วโมงต่อ FTE ต่อปี', '1')}</label>
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={() => onSave(form)} className="rounded-md bg-emerald-700 px-3 py-1 font-semibold text-white hover:bg-emerald-800">บันทึก</button>

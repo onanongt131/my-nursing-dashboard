@@ -8,7 +8,7 @@ import {EMPTY_INPUT, computePlanRow, type ActualFallback, isPlanMethod, parsePla
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const FIRST_DATE = '2026-10-01'; // เริ่มเก็บสถิติรายเวร
+const FIRST_DATE = '2025-10-01'; // daily_staffing มีข้อมูลตั้งแต่ 1 ต.ค. 2568 (ปีงบ 2569)
 /** กรอกแผนอัตรากำลังได้: ผู้ดูแลระบบ หรือสิทธิ์พิเศษ wisn_edit */
 const canEditPlan = (u: AuditUser) => u.role === 'admin' || u.permissions.includes('wisn_edit');
 const yearOf = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n >= 2569 && n <= 2600 ? n : null; };

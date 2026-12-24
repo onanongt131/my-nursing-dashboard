@@ -269,12 +269,13 @@ function People({ d, extra, edit, onChange }: { d: PeopleDoc; extra: boolean; ed
 
 function Supplies({ d, year, edit, onChange }: { d: SuppliesDoc; year: number; edit: boolean; onChange: (d: SuppliesDoc) => void }) {
   const [month, setMonth] = useState(() => { const m = new Date().getMonth() + 1; return m; });
-  const items = d.months[month] ?? [];
+  const prevM = FY_MONTHS[FY_MONTHS.indexOf(month) - 1];
+  // เดือนที่ยังไม่เคยกรอก: แสดงรายการตั้งต้นไว้ให้เลย (รายการเดียวกับเดือนก่อน หรือ 10 รายการตามแบบฟอร์ม) · บันทึกเมื่อกรอก
+  const items = d.months[month] ?? (prevM && d.months[prevM]?.length ? d.months[prevM] : SUPPLY_DEFAULTS.map((name) => ({ name }))).map((x) => ({ name: x.name, days: blank(31) }));
   const calYear = (month >= 10 ? year - 1 : year) - 543;
   const days = new Date(calYear, month, 0).getDate();
   const setItems = (next: typeof items) => onChange({ months: { ...d.months, [month]: next } });
   const setDay = (i: number, j: number, v: number | null) => setItems(items.map((it, k) => (k === i ? { ...it, days: it.days.map((x, q) => (q === j ? v : x)) } : it)));
-  const prev = FY_MONTHS[FY_MONTHS.indexOf(month) - 1];
   const names = [...new Set(FY_MONTHS.flatMap((m) => (d.months[m] ?? []).map((it) => it.name)))];
   return (
     <div className="space-y-3">
@@ -299,8 +300,7 @@ function Supplies({ d, year, edit, onChange }: { d: SuppliesDoc; year: number; e
       </div>
       {edit && <div className="flex flex-wrap gap-3 text-xs">
         <button type="button" onClick={() => setItems([...items, { name: '', days: blank(31) }])} className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-100">✚ เพิ่มรายการ</button>
-        {!items.length && <button type="button" onClick={() => setItems((prev && d.months[prev]?.length ? d.months[prev].map((x) => x.name) : SUPPLY_DEFAULTS).map((name) => ({ name, days: blank(31) })))} className="font-semibold text-sky-700 hover:underline">
-          ใช้รายการ{prev && d.months[prev]?.length ? `เดียวกับเดือน ${MONTH_TH[prev]}` : 'ตั้งต้น'}</button>}
+
       </div>}
       {names.length > 0 && <details className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm" open>
         <summary className="cursor-pointer text-sm font-bold text-slate-700">สรุปจำนวนใช้ทั้งปี</summary>

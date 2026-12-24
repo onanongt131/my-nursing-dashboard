@@ -1,9 +1,10 @@
 // แผนยุทธศาสตร์ฝ่ายการพยาบาล: ฉบับใช้อยู่ 2567–2571 (PLAN_2567_SEED) และร่างฉบับใหม่ 2570–2574 (PLAN_SEED)
 import { PLAN_KPI_DICT, type PlanKpiDict } from '@/lib/planKpiDict';
+import { PLAN_2569_STRATEGIES } from '@/lib/plan2569';
 // kpiIds = ตัวชี้วัดที่มีอยู่แล้วในระบบ (kpis.id) ใช้ดึงผลจริงมาแสดง · ไม่มี = ตัวชี้วัดใหม่ที่ต้องกำหนด
 
 /** target = ค่าเป้าหมายปีแรก · targets = ค่าเป้าหมายรายปีตามช่วงแผน (ถ้ามี) */
-export type PlanKpi = { code?: string; name: string; unit?: string; target: string; targets?: string[]; kpiIds?: number[]; dict?: PlanKpiDict };
+export type PlanKpi = { code?: string; name: string; unit?: string; target: string; targets?: string[]; kpiIds?: number[]; dict?: PlanKpiDict; /** กิจกรรมตามแผน (แผนรายปี) */ acts?: string[] };
 /** kind: โครงการ (ค่าเริ่มต้น) หรือ กิจกรรม (ปรับลดจากโครงการ ไม่ต้องจัดทำเป็นโครงการ) */
 export type PlanProject = { code: string; name: string; activities: string; outcome: string; kind?: 'project' | 'activity' };
 export type PlanSub = { code: string; name: string; objective?: string; link?: string; kpis: PlanKpi[]; projects?: PlanProject[] };
@@ -257,7 +258,15 @@ export const PLAN_2567_SEED: PlanDoc = {
 };
 
 /** ฉบับของแผน (key ใน nso_documents) · สถานะตั้งต้นเมื่อยังไม่มีการบันทึก */
+/** แผนยุทธศาสตร์รายปี ปีงบประมาณ 2569 (จากไฟล์ "แผนยุทธศาสตร์ NSO ปี 69") */
+export const PLAN_2569_SEED: PlanDoc = {
+  title: 'แผนยุทธศาสตร์กลุ่มการพยาบาล โรงพยาบาลวชิระภูเก็ต ประจำปีงบประมาณ 2569', period: '2569',
+  vision: VISION, mission: MISSION, goals: GOALS, values: '', focus: ['3P Safety'], flagship: [], principles: [], considerations: [],
+  strategies: PLAN_2569_STRATEGIES,
+};
+
 export const PLAN_EDITIONS = [
   { key: 'plan_2567', label: 'ฉบับใช้อยู่ 2567–2571', seed: PLAN_2567_SEED, defaultStatus: 'approved' },
+  { key: 'plan_2569', label: 'แผนปีงบ 2569', seed: PLAN_2569_SEED, defaultStatus: 'approved' },
   { key: 'plan', label: 'ร่างฉบับใหม่ 2570–2574', seed: PLAN_SEED, defaultStatus: 'draft' },
 ] as const;

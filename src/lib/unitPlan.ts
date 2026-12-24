@@ -1,5 +1,5 @@
 // แผนปฏิบัติการของหน่วยงาน (ตาราง unit_action_plans) อ้างอิงแผนยุทธศาสตร์กลุ่มภารกิจด้านการพยาบาล
-import type { PlanDoc } from '@/lib/planSeed';
+import type { PlanDoc, PlanKpi } from '@/lib/planSeed';
 
 /** เดือนตามปีงบประมาณ ต.ค.–ก.ย. (ค่าเป็นเลขเดือนจริง) */
 export const FY_MONTHS = [10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
@@ -146,8 +146,65 @@ const OLD_2567: Record<number, OldMap[]> = {
   ],
 };
 
+/** แผนรายปี 2569: ตัวชี้วัดตั้งต้นระดับหอผู้ป่วย (รหัสตามแผน 2569) · ชื่อ/เป้าหมายระดับหอ และกิจกรรม · กลุ่มโรคยุทธศาสตร์ที่ 1 ให้หน่วยงานเลือกเพิ่มเอง */
+type Pick = { name?: string; target?: string; acts?: UnitActivity[] };
+const A = (...t: string[]) => t.map((x) => act(x));
+const PICK_2569: Record<string, Pick> = {
+  '2.1-K01': {}, '2.1-K02': {},
+  '3.1-K07': {},
+  '4.1-K02': { name: 'อัตราพยาบาลในหน่วยงานมีสมรรถนะหลัก (Core competency) ผ่านเกณฑ์', acts: W('4.1-K01') },
+  '4.1-K03': { name: 'อัตราพยาบาลในหน่วยงานมีสมรรถนะเชิงวิชาชีพ (Nursing process, IV care) ผ่านเกณฑ์', acts: A('ประเมิน Functional competency: Nursing process และ IV care', 'สอนและนิเทศในหน่วยงานรายที่ยังไม่ผ่าน') },
+  '4.1-K04': { name: 'อัตราพยาบาลในหน่วยงานมีสมรรถนะเฉพาะด้าน (Specific competency) ผ่านเกณฑ์', acts: W('4.1-K02') },
+  '4.1-K05': { name: 'อัตราพยาบาลในหน่วยงานได้รับการพัฒนาศักยภาพ 10 วัน/คน/ปี', acts: [act('จัดทำแผนพัฒนารายบุคคล (IDP) และติดตามวันอบรม', 'หัวหน้าหน่วยงาน')] },
+  '4.1-K08': { name: 'อัตราบุคลากรใหม่ของหน่วยงานได้รับการปฐมนิเทศ', acts: W('4.1-K03') },
+  '4.1-K09': { name: 'อัตราบุคลากรใหม่ของหน่วยงานผ่านเกณฑ์ประเมินสมรรถนะ 3, 6, 9 เดือน', acts: [act('ประเมินสมรรถนะบุคลากรใหม่ 3, 6, 9 เดือน', 'หัวหน้าหน่วยงาน / Preceptor')] },
+  '4.2-K07': { name: 'หน่วยงานมีผลงาน CQI / นวัตกรรม อย่างน้อย 1 เรื่อง', target: '≥ 1 เรื่อง', acts: W('1.3-K03') },
+  '4.4-K01': { name: 'อัตราพยาบาลในหน่วยงานผ่านเกณฑ์ประเมินจริยธรรมและพฤติกรรมบริการระดับดีขึ้นไป', acts: W('5.2-K02') },
+  '4.5-K01': { name: 'Nursing Productivity ของหน่วยงานอยู่ในเกณฑ์ 90–110', target: '90–110', acts: W('4.3-K01') },
+  '4.5-K02': { name: 'หน่วยงานจัดอัตรากำลังตาม FTE ≥ 80% (ICU 100%)', target: 'ผ่าน', acts: [act('จัดเวรตามแผนอัตรากำลังและทบทวน FTE รายเดือน', 'หัวหน้าหน่วยงาน')] },
+  '4.5-K05': { name: 'พยาบาลในหน่วยงานทำงานไม่เกิน 60 ชั่วโมงต่อสัปดาห์', target: '100%', acts: [act('ตรวจสอบชั่วโมงการทำงานจากตารางเวรทุกเดือน', 'หัวหน้าหน่วยงาน')] },
+  '4.6-K02': { name: 'ร้อยละบุคลากรในหน่วยงานมีดัชนีความสุข (Happinometer) ≥ 70', acts: W('4.3-K02') },
+  '4.6-K07': { name: 'อัตราบุคลากรในหน่วยงานได้รับการตรวจสุขภาพประจำปี', acts: [act('ติดตามให้บุคลากรตรวจสุขภาพประจำปี', 'หัวหน้าหน่วยงาน')] },
+  '5.1-K02': { name: 'หน่วยงานผ่านเกณฑ์ประเมินคุณภาพการพยาบาลภายใน ระดับ 3 ขึ้นไป', target: 'ระดับ 3 ขึ้นไป', acts: W('1.1-K01') },
+  '5.2-K01': { name: 'จำนวนรายการ Dead stock ในหน่วยงาน', acts: W('5.2-K03') },
+  '5.2-K02': { name: 'จำนวนรายการเวชภัณฑ์ stock เกินค่า MAX', acts: A('ตรวจนับ stock และปรับค่า MAX/MIN ทุกเดือน') },
+  '5.2-K03': { name: 'จำนวนอุปกรณ์ sterile สูญหาย / ชำรุด', acts: A('ตรวจนับอุปกรณ์ sterile ส่ง-รับคืน CSSD ทุกครั้ง') },
+  '5.2-K04': { name: 'จำนวนอุปกรณ์ re-sterile ในหน่วยงาน', acts: A('หมุนเวียนใช้อุปกรณ์ตามวันหมดอายุ (FIFO)') },
+  '5.2-K05': { name: 'เครื่องมือในหน่วยงานได้รับการ calibrate / maintenance ตามแผน', acts: [act('ส่งเครื่องมือ calibrate / maintenance ตามแผน', 'ผู้รับผิดชอบเครื่องมือ')] },
+  '5.4-K02': { name: 'หน่วยงานมีการสำรองข้อมูลจำเป็น', target: 'ผ่าน', acts: [act('สำรองข้อมูลจำเป็นของหน่วยงานตามแนวทาง IM', 'ผู้รับผิดชอบ IM')] },
+  '5.5-K01': { name: 'หน่วยงานมีการทบทวน 12 กิจกรรม', target: 'ครบ', acts: [act('ทบทวน 12 กิจกรรมทบทวนคุณภาพในการประชุมหน่วยงาน', 'หัวหน้าหน่วยงาน')] },
+  '5.6-K01': { acts: A('ใช้กระบวนการพยาบาลครบทุกขั้นตอนในการดูแลผู้ป่วย') },
+  '5.6-K02': { acts: W('1.3-K01') },
+  '5.7-K01': { name: 'อัตราการติดเชื้อในโรงพยาบาล (VAP / CAUTI / CLABSI) ของหน่วยงาน', acts: [...X(3), ...X(4), ...X(5)] },
+  '5.7-K02': { acts: W('1.1-K04') },
+  '5.7-K03': { target: '< 2 ต่อ 1,000 วันนอน', acts: X(0) },
+  '5.7-K04': { acts: X(2) },
+  '5.7-K05': { acts: [act('ตรวจสอบตำแหน่งและการยึดตรึงท่อช่วยหายใจทุกเวร'), act('ประเมินภาวะสับสน และผูกยึดอย่างปลอดภัยตามแนวทาง'), act('ทบทวนทันทีเมื่อเกิดท่อเลื่อนหลุด', 'แกน RM')] },
+  '5.7-K06': { acts: W('1.1-K05') },
+  '5.7-K07': { acts: X(1) },
+};
+const clone = (a: UnitActivity[]) => a.map((x) => ({ ...x, months: [...x.months] }));
+/** แปลงตัวชี้วัดแผนเป็นตัวชี้วัดหน่วยงาน (ใช้ทั้งร่าง และเพิ่มทั้งกลุ่ม) */
+export function unitKpiFromPlan(k: PlanKpi, period: string, fyIndex = 0): UnitKpi {
+  // รหัสตัวชี้วัดแต่ละฉบับเป็นคนละชุด: แผน 2569 ใช้ PICK_2569 · ฉบับ 2570–2574 ใช้ WARD_KPI / WARD_ACTIVITIES
+  const annual = period === '2569';
+  const p: Pick = (annual && k.code && PICK_2569[k.code]) || (!annual && k.code && WARD_KPI[k.code]) || {};
+  return {
+    name: p.name ?? k.name, planCode: k.code ?? null, results: ['', '', ''],
+    target: p.target ?? (k.targets?.[fyIndex] || k.target),
+    activities: clone(p.acts ?? (k.acts ? k.acts.map((t) => act(t)) : (!annual && WARD_ACTIVITIES[k.code ?? '']) || [])),
+  };
+}
+const sectionOf = (s: PlanDoc['strategies'][number], kpis: UnitKpi[]): UnitSection =>
+  ({ strategyNo: s.no, strategyName: `${s.name}${s.nurseTitle ? ` · ${s.nurseTitle}` : ''}`, strategy: s.subs.map((u) => `${u.code} ${u.name}`).join('\n'), goal: s.nurseGoal || s.hospGoal, kpis });
+function draftUnitPlan2569(plan: PlanDoc, fiscalYear: number): UnitPlan {
+  // PICK_2569 ใช้กับแผนรายปี 2569 เท่านั้น (รหัสตัวชี้วัดคนละชุดกับฉบับ 2570–2574)
+  return { fiscalYear, sections: plan.strategies.map((s) => sectionOf(s, s.subs.flatMap((u) => u.kpis.filter((k) => k.code && PICK_2569[k.code]).map((k) => unitKpiFromPlan(k, '2569'))))) };
+}
+
 /** เลือกวิธีร่างตามฉบับแผน: 2567–2571 ใช้ตารางจับคู่ด้านบน · ฉบับอื่นใช้รหัสตัวชี้วัด */
 export function draftUnitPlanFrom(plan: PlanDoc, fiscalYear: number): UnitPlan {
+  if (plan.period === '2569') return draftUnitPlan2569(plan, fiscalYear);
   if (!plan.period.startsWith('2567')) return draftUnitPlan(plan, fiscalYear);
   const sections: UnitSection[] = plan.strategies.map((s) => {
     const count: Record<string, number> = {};
@@ -159,5 +216,5 @@ export function draftUnitPlanFrom(plan: PlanDoc, fiscalYear: number): UnitPlan {
   }).filter((s) => s.kpis.length);
   return { fiscalYear, sections };
 }
-/** ฉบับแผนยุทธศาสตร์ที่ใช้กับปีงบ: ก่อน 2570 = ฉบับ 2567–2571 */
-export const planKeyFor = (fiscalYear: number) => (fiscalYear < 2570 ? 'plan_2567' : 'plan');
+/** ฉบับแผนยุทธศาสตร์ที่ใช้กับปีงบ: 2569 = แผนรายปี 2569 · ก่อนนั้น = ฉบับ 2567–2571 · 2570 ขึ้นไป = ฉบับ 2570–2574 */
+export const planKeyFor = (fiscalYear: number) => (fiscalYear < 2569 ? 'plan_2567' : fiscalYear === 2569 ? 'plan_2569' : 'plan');

@@ -35,6 +35,7 @@ function validPlan(c: unknown): c is PlanDoc {
     && s.subs.every((u) => isRecord(u) && str(u.code, 10) && str(u.name, 1000) && opt(u.link, 500) && opt(u.objective, 2000) && Array.isArray(u.kpis)
       && u.kpis.every((k) => isRecord(k) && str(k.name, 1000) && str(k.target, 200) && opt(k.code, 20) && opt(k.unit, 50)
         && (k.targets === undefined || (Array.isArray(k.targets) && k.targets.length <= 10 && k.targets.every((t) => str(t, 100))))
+        && (k.acts === undefined || (Array.isArray(k.acts) && k.acts.length <= 30 && k.acts.every((x) => str(x, 1000))))
         && (k.kpiIds === undefined || (Array.isArray(k.kpiIds) && k.kpiIds.every((i) => Number.isSafeInteger(i) && i > 0)))
         && (k.dict === undefined || (isRecord(k.dict) && ['definition', 'objective', 'numerator', 'denominator', 'dataSource', 'owner'].every((f) => str((k.dict as Record<string, unknown>)[f]))
           && ((k.dict as Record<string, unknown>).multiplier === null || Number.isFinite((k.dict as Record<string, unknown>).multiplier))

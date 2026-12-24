@@ -18,8 +18,8 @@ type Num = number | null;
 const PERSONNEL = (key: string, label: string, withPro = false) => ({ key, label, cols: [
   { key: `${key}_salary`, label: 'เงินเดือน', money: true },
   ...(withPro ? [{ key: `${key}_pro`, label: 'ค่าวิชาชีพ', money: true }, { key: `${key}_pts`, label: 'พตส.', money: true }] : []),
-  { key: `${key}_ot_n`, label: 'จำนวนเวร OT', money: false }, { key: `${key}_ot`, label: 'ค่า OT', money: true },
-  { key: `${key}_sh_n`, label: 'จำนวนเวร (บ่าย/ดึก)', money: false }, { key: `${key}_sh`, label: 'ค่าเวร (บ่าย/ดึก)', money: true },
+  { key: `${key}_ot_n`, label: 'เวร OT', money: false }, { key: `${key}_ot`, label: 'ค่า OT', money: true },
+  { key: `${key}_sh_n`, label: 'เวรบ่าย/ดึก', money: false }, { key: `${key}_sh`, label: 'ค่าเวรบ่าย/ดึก', money: true },
 ] });
 /** คอลัมน์หน้ารายจ่าย เรียงตามไฟล์ Excel (คอลัมน์ B → AH ยกเว้น AG = รวม) · money = นับรวมเป็นเงิน */
 export const EXPENSE_GROUPS: { key: string; label: string; cols: { key: string; label: string; money: boolean }[]; personnel?: boolean }[] = [
@@ -43,8 +43,10 @@ export const PERSONNEL_MONEY_KEYS = EXPENSE_GROUPS.filter((g) => g.personnel).fl
 /** ค่ายา (Stock ward) แยกจากรวมค่าใช้จ่าย */
 export const DRUG_KEY = 'drug';
 
-export type ExpenseDoc = { values: Record<string, Num[]>; note: string };
-export type Person = { name: string; months: Num[]; pro?: Num; pos?: Num };
+/** fromSalary = เงินเดือน / ค่าวิชาชีพ / พตส. ของพยาบาลวิชาชีพ คำนวณจากหน้าเงินเดือน (แก้ในหน้ารายจ่ายไม่ได้) */
+export type ExpenseDoc = { values: Record<string, Num[]>; note: string; fromSalary?: boolean };
+/** pts = พตส. (คอลัมน์ O) · pos = ปจต / ค่าวิชาชีพ (คอลัมน์ P) · จำนวนต่อเดือน */
+export type Person = { name: string; months: Num[]; pts?: Num; pos?: Num };
 export type PeopleDoc = { people: Person[] };
 export type SupplyItem = { name: string; days: Num[] };
 export type SuppliesDoc = { months: Record<string, SupplyItem[]> };
@@ -71,9 +73,9 @@ const COL_KEYS = new Set([...EXPENSE_COLS.map((c) => c.key), DRUG_KEY]);
 
 export function validDoc(kind: BudgetKind, d: unknown): d is BudgetDoc {
   if (!rec(d)) return false;
-  if (kind === 'expense') return rec(d.values) && Object.entries(d.values).every(([k, v]) => COL_KEYS.has(k) && nums(v, 12)) && str(d.note, 4000);
+  if (kind === 'expense') return rec(d.values) && Object.entries(d.values).every(([k, v]) => COL_KEYS.has(k) && nums(v, 12)) && str(d.note, 4000) && (d.fromSalary === undefined || typeof d.fromSalary === 'boolean');
   if (kind === 'salary' || kind === 'wage') return Array.isArray(d.people) && d.people.length <= 200
-    && d.people.every((p) => rec(p) && str(p.name, 200) && nums(p.months, 12) && (p.pro === undefined || num(p.pro)) && (p.pos === undefined || num(p.pos)));
+    && d.people.every((p) => rec(p) && str(p.name, 200) && nums(p.months, 12) && (p.pts === undefined || num(p.pts)) && (p.pos === undefined || num(p.pos)));
   if (kind === 'supplies') return rec(d.months) && Object.entries(d.months).every(([m, items]) => /^(1[0-2]|[1-9])$/.test(m)
     && Array.isArray(items) && items.length <= 80 && items.every((i) => rec(i) && str(i.name, 200) && nums(i.days, 31)));
   return Array.isArray(d.rows) && d.rows.length <= 1000
@@ -116,7 +118,7 @@ export function parseWorkbook(sheets: Sheet[]): Partial<Record<BudgetKind, Budge
     const has = (r: unknown[]) => text(r[0]) || r.slice(1, 13).some((v) => toNum(v)) || (extra && (toNum(r[14]) || toNum(r[15])));
     const list = s.rows.slice(2).filter((r) => r && has(r)).map((r): Person => ({
       name: text(r[0]).slice(0, 200), months: FY_MONTHS.map((_, i) => toNum(r[1 + i])),
-      ...(extra ? { pro: toNum(r[14]), pos: toNum(r[15]) } : {}),
+      ...(extra ? { pts: toNum(r[14]), pos: toNum(r[15]) } : {}),
     }));
     return { people: list.slice(0, 200) };
   };
@@ -145,4 +147,19 @@ export function parseWorkbook(sheets: Sheet[]): Partial<Record<BudgetKind, Budge
     out.repairs = { rows: rows.slice(0, 1000) };
   }
   return out;
+}
+
+/** คอลัมน์หน้ารายจ่ายที่ดึงจากหน้าเงินเดือนรายคน */
+export const SALARY_LINKED = ['rn_salary', 'rn_pro', 'rn_pts'];
+/** ยอดรวมรายเดือนจากหน้าเงินเดือน: เงินเดือน = ผลรวมรายเดือน · ค่าวิชาชีพ (ปจต) และ พตส. นับเฉพาะเดือนที่คนนั้นมีเงินเดือน */
+export function salaryTotals(d: PeopleDoc): Record<string, Num[]> {
+  const out: Record<string, Num[]> = { rn_salary: blank(12), rn_pro: blank(12), rn_pts: blank(12) };
+  const add = (k: string, i: number, v: number | null | undefined) => { if (v) out[k][i] = (out[k][i] ?? 0) + v; };
+  for (const p of d.people) p.months.forEach((m, i) => { if (m === null) return; add('rn_salary', i, m); add('rn_pro', i, p.pos); add('rn_pts', i, p.pts); });
+  return out;
+}
+/** ใส่ยอดจากหน้าเงินเดือนลงหน้ารายจ่าย (ทับคอลัมน์ที่ดึงมา) */
+export function withSalary(e: ExpenseDoc, d: PeopleDoc | null): ExpenseDoc {
+  if (!d || !d.people.length) { const { fromSalary: _, ...rest } = e; void _; return rest; }
+  return { ...e, values: { ...e.values, ...salaryTotals(d) }, fromSalary: true };
 }

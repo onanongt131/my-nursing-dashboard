@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { canApprove, canCreate, canRead, currentUser, db, fail, unexpected, type AuditUser } from '@/lib/audits/chartServer';
-import { BUDGET_KINDS, SALARY_KINDS, validDoc, type BudgetKind } from '@/lib/unitBudget';
+import { BUDGET_KINDS, SALARY_KINDS, emptyDoc, validDoc, withSalary, type BudgetKind, type ExpenseDoc, type PeopleDoc } from '@/lib/unitBudget';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -55,7 +55,24 @@ export async function PUT(request: NextRequest) {
     if (c.error) return c.error;
     if (SALARY_KINDS.includes(kind) ? !canSalary(c.user, c.id) : !canCreate(c.user, c.id))
       return fail(SALARY_KINDS.includes(kind) ? 'ข้อมูลเงินเดือนแก้ไขได้เฉพาะหัวหน้าหน่วยงาน' : 'ไม่มีสิทธิ์แก้ไขข้อมูลของหน่วยงานนี้', 403);
-    const { error } = await db().from('unit_budgets').upsert({ department_id: c.id, fiscal_year: c.year, kind, content: body.content, updated_by: c.user.id, updated_at: new Date().toISOString() });
+    // เงินเดือน / ค่าวิชาชีพ / พตส. ของพยาบาลวิชาชีพในหน้ารายจ่าย = ยอดรวมจากหน้าเงินเดือนรายคน (คำนวณที่เซิร์ฟเวอร์ ผู้ไม่มีสิทธิ์เห็นเฉพาะยอดรวม)
+    const get = async (k: BudgetKind) => {
+      const { data, error } = await db().from('unit_budgets').select('content').eq('department_id', c.id).eq('fiscal_year', c.year).eq('kind', k).maybeSingle();
+      if (error) throw error;
+      return data?.content && validDoc(k, data.content) ? data.content : null;
+    };
+    const row = (k: BudgetKind, content: unknown) => ({ department_id: c.id, fiscal_year: c.year, kind: k, content, updated_by: c.user.id, updated_at: new Date().toISOString() });
+    let rows;
+    try {
+      rows = kind === 'salary'
+        ? [row('salary', body.content), row('expense', withSalary(((await get('expense')) ?? emptyDoc('expense')) as ExpenseDoc, body.content as PeopleDoc))]
+        : kind === 'expense' ? [row('expense', withSalary(body.content as ExpenseDoc, (await get('salary')) as PeopleDoc | null))]
+        : [row(kind, body.content)];
+    } catch (e) {
+      if (missingTable(e)) return fail('ยังไม่มีตาราง unit_budgets — รันไฟล์ supabase/unit_budgets.sql ก่อน');
+      return unexpected(e);
+    }
+    const { error } = await db().from('unit_budgets').upsert(rows);
     if (error && missingTable(error)) return fail('ยังไม่มีตาราง unit_budgets — รันไฟล์ supabase/unit_budgets.sql ก่อน');
     if (error) return unexpected(error);
     return NextResponse.json({ ok: true });

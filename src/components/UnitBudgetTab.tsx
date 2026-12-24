@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  DRUG_KEY, EXPENSE_COLS, EXPENSE_GROUPS, FY_MONTHS, MATERIAL_KEYS, MONTH_TH, PERSONNEL_MONEY_KEYS, SALARY_KINDS, SUPPLY_DEFAULTS,
+  DRUG_KEY, EXPENSE_COLS, SALARY_LINKED, EXPENSE_GROUPS, FY_MONTHS, MATERIAL_KEYS, MONTH_TH, PERSONNEL_MONEY_KEYS, SALARY_KINDS, SUPPLY_DEFAULTS,
   blank, emptyDoc, monthLabel, parseWorkbook, sum, validDoc,
   type BudgetDoc, type BudgetKind, type ExpenseDoc, type PeopleDoc, type RepairsDoc, type SuppliesDoc,
 } from '@/lib/unitBudget';
@@ -19,15 +19,15 @@ const PAGES: { kind: BudgetKind; label: string }[] = [
 const KIND_NAME: Record<BudgetKind, string> = { expense: 'รายจ่ายรายเดือน', salary: 'เงินเดือน / ค่าวิชาชีพ', wage: 'เงินเดือนลูกจ้าง', supplies: 'พัสดุห้องพิเศษ', repairs: 'รายการส่งซ่อม' };
 const fmt = (v: number | null | undefined) => (v === null || v === undefined || v === 0 ? '' : v.toLocaleString('th-TH', { maximumFractionDigits: 2 }));
 const parse = (s: string) => { if (s.trim() === '') return null; const n = Number(s.replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
-const th = 'border border-slate-200 bg-slate-50 px-2 py-1.5 text-center text-xs font-semibold text-slate-600';
-const td = 'border border-slate-200 px-1 py-0.5 text-right tabular-nums';
+const th = 'border border-slate-200 bg-slate-50 px-1 py-1 text-center text-[11px] font-semibold leading-tight text-slate-600';
+const td = 'border border-slate-200 px-0.5 py-0.5 text-right text-xs tabular-nums';
 
 function Cell({ value, onChange, edit, wide }: { value: number | null | undefined; onChange: (v: number | null) => void; edit: boolean; wide?: boolean }) {
   const [txt, setTxt] = useState<string | null>(null);
   if (!edit) return <span className="block px-1">{fmt(value)}</span>;
   return <input inputMode="decimal" value={txt ?? (value ?? '').toString()} onFocus={() => setTxt((value ?? '').toString())}
     onChange={(e) => setTxt(e.target.value)} onBlur={() => { if (txt !== null) onChange(parse(txt)); setTxt(null); }}
-    className={`${wide ? 'w-24' : 'w-16'} rounded border border-transparent bg-transparent px-1 py-0.5 text-right hover:border-slate-200 focus:border-emerald-400 focus:bg-white focus:outline-none`} />;
+    className={`${wide ? 'w-full min-w-[3.5rem]' : 'w-full min-w-[2rem]'} rounded border border-transparent bg-transparent px-1 py-0.5 text-right hover:border-slate-200 focus:border-emerald-400 focus:bg-white focus:outline-none`} />;
 }
 
 export default function UnitBudgetTab({ departmentId, departmentName }: { departmentId: string; departmentName?: string }) {
@@ -58,7 +58,7 @@ export default function UnitBudgetTab({ departmentId, departmentName }: { depart
   const save = async () => {
     if (!doc) return;
     setBusy(true); setError('');
-    try { await put(page, doc); setDirty(false); setMeta((m) => ({ ...m, updatedAt: new Date().toISOString() })); setNotice('บันทึกแล้ว'); }
+    try { await put(page, doc); if (page === 'expense') await load(page, year); else { setDirty(false); setMeta((m) => ({ ...m, updatedAt: new Date().toISOString() })); } setNotice(page === 'salary' ? 'บันทึกแล้ว · ปรับยอดเงินเดือน ค่าวิชาชีพ และ พตส. ในหน้ารายจ่ายรายเดือนแล้ว' : 'บันทึกแล้ว'); }
     catch (e) { setError(e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ'); }
     setBusy(false);
   };
@@ -96,8 +96,8 @@ export default function UnitBudgetTab({ departmentId, departmentName }: { depart
       rows.push(['รวม', ...EXPENSE_COLS.map((c) => sum(d.values[c.key])), MATERIAL_KEYS.reduce((t, k) => t + sum(d.values[k]), 0), sum(d.values[DRUG_KEY])]);
     } else if (page === 'salary' || page === 'wage') {
       const d = doc as PeopleDoc;
-      rows.push(['รายชื่อ', ...FY_MONTHS.map((m) => MONTH_TH[m]), 'Total', ...(page === 'salary' ? ['ค่าวิชาชีพ', 'ปจต'] : [])]);
-      d.people.forEach((p) => rows.push([p.name, ...p.months, sum(p.months), ...(page === 'salary' ? [p.pro ?? null, p.pos ?? null] : [])]));
+      rows.push(['รายชื่อ', ...FY_MONTHS.map((m) => MONTH_TH[m]), 'Total', ...(page === 'salary' ? ['พตส.', 'ปจต (ค่าวิชาชีพ)'] : [])]);
+      d.people.forEach((p) => rows.push([p.name, ...p.months, sum(p.months), ...(page === 'salary' ? [p.pts ?? null, p.pos ?? null] : [])]));
     } else if (page === 'supplies') {
       const d = doc as SuppliesDoc;
       for (const m of FY_MONTHS) {
@@ -175,10 +175,12 @@ function Expense({ d, year, edit, onChange }: { d: ExpenseDoc; year: number; edi
         <Card label="รวมทั้งสิ้น" value={totals.personnel + totals.material + totals.drug} tone="bg-emerald-50 text-emerald-900 ring-emerald-100" />
       </div>
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <table className="min-w-max border-collapse text-sm">
+        <table className="table-fixed border-collapse text-sm" style={{ width: `${7 + EXPENSE_COLS.reduce((t, c) => t + (c.money ? 4.5 : 2.75), 0) + 9.5}rem` }}>
+          {/* ความกว้างคอลัมน์: เงิน 4.5rem · จำนวนเวร 2.75rem · หัวคอลัมน์ขึ้นบรรทัดใหม่ได้ */}
+          <colgroup><col style={{ width: '7rem' }} />{EXPENSE_COLS.map((c) => <col key={c.key} style={{ width: c.money ? '4.5rem' : '2.75rem' }} />)}<col style={{ width: '5rem' }} /><col style={{ width: '4.5rem' }} /></colgroup>
           <thead>
             <tr>
-              <th rowSpan={2} className={`${th} sticky left-0 z-10 min-w-[8rem]`}>รายการ</th>
+              <th rowSpan={2} className={`${th} sticky left-0 z-10`}>รายการ</th>
               {EXPENSE_GROUPS.map((g) => (g.cols.length === 1 && !g.cols[0].label
                 ? <th key={g.key} rowSpan={2} className={th}>{g.label}</th>
                 : <th key={g.key} colSpan={g.cols.length} className={`${th} ${g.key === 'rn' ? 'bg-sky-50' : ''}`}>{g.label}</th>))}
@@ -190,8 +192,8 @@ function Expense({ d, year, edit, onChange }: { d: ExpenseDoc; year: number; edi
           <tbody>
             {FY_MONTHS.map((m, i) => (
               <tr key={m} className="hover:bg-slate-50/60">
-                <th scope="row" className="sticky left-0 z-10 border border-slate-200 bg-white px-2 py-1 text-left text-xs font-semibold text-slate-700">{monthLabel(m, year)}</th>
-                {EXPENSE_COLS.map((c) => <td key={c.key} className={`${td} ${c.money ? '' : 'bg-slate-50/50 text-slate-500'}`}><Cell value={v(c.key, i)} edit={edit} wide={c.money} onChange={(x) => set(c.key, i, x)} /></td>)}
+                <th scope="row" className="sticky left-0 z-10 truncate border border-slate-200 bg-white px-2 py-1 text-left text-xs font-semibold text-slate-700">{monthLabel(m, year)}</th>
+                {EXPENSE_COLS.map((c) => { const linked = !!d.fromSalary && SALARY_LINKED.includes(c.key); return <td key={c.key} title={linked ? 'ดึงจากหน้าเงินเดือน / ค่าวิชาชีพ' : undefined} className={`${td} ${linked ? 'bg-sky-50/70 text-sky-900' : c.money ? '' : 'bg-slate-50/50 text-slate-500'}`}><Cell value={v(c.key, i)} edit={edit && !linked} wide={c.money} onChange={(x) => set(c.key, i, x)} /></td>; })}
                 <td className={`${td} bg-amber-50/60 px-2 font-semibold`}>{fmt(matRow(i))}</td>
                 <td className={`${td} bg-violet-50/40`}><Cell value={v(DRUG_KEY, i)} edit={edit} wide onChange={(x) => set(DRUG_KEY, i, x)} /></td>
               </tr>
@@ -208,7 +210,7 @@ function Expense({ d, year, edit, onChange }: { d: ExpenseDoc; year: number; edi
       <label className="block text-xs font-semibold text-slate-600">หมายเหตุ
         <textarea value={d.note} readOnly={!edit} onChange={(e) => onChange({ ...d, note: e.target.value.slice(0, 4000) })} rows={2} placeholder={edit ? 'เช่น งบ covid, รายละเอียดงานซ่อม' : ''} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal" />
       </label>
-      <p className="text-xs text-slate-400">ช่องสีเทา = จำนวนเวร (ไม่นับรวมเป็นเงิน) · &quot;รวมค่าใช้จ่ายทั้งหมด&quot; นับวัสดุงานบ้านถึงงานช่าง ตามไฟล์เดิม</p>
+      <p className="text-xs text-slate-400">{d.fromSalary ? 'ช่องสีฟ้า = เงินเดือน ค่าวิชาชีพ (ปจต) และ พตส. ของพยาบาลวิชาชีพ ดึงจากหน้าเงินเดือนที่หัวหน้าลงแต่ละเดือน · ' : 'เงินเดือน ค่าวิชาชีพ และ พตส. ของพยาบาลวิชาชีพ จะดึงจากหน้าเงินเดือนอัตโนมัติเมื่อหัวหน้าลงข้อมูล · '}ช่องสีเทา = จำนวนเวร (เวร OT, เวรบ่าย/ดึก) (ไม่นับรวมเป็นเงิน) · &quot;รวมค่าใช้จ่ายทั้งหมด&quot; นับวัสดุงานบ้านถึงงานช่าง ตามไฟล์เดิม</p>
     </div>
   );
 }
@@ -222,7 +224,7 @@ function People({ d, extra, edit, onChange }: { d: PeopleDoc; extra: boolean; ed
         <table className="min-w-max border-collapse text-sm">
           <thead>
             <tr><th rowSpan={2} className={`${th} sticky left-0 z-10 min-w-[12rem]`}>รายชื่อ</th><th colSpan={13} className={th}>เงินเดือน</th>
-              {extra && <><th rowSpan={2} className={th}>ค่าวิชาชีพ</th><th rowSpan={2} className={th}>ปจต</th></>}{edit && <th rowSpan={2} className={th} />}</tr>
+              {extra && <><th rowSpan={2} className={th}>พตส.<br /><span className="font-normal">/เดือน</span></th><th rowSpan={2} className={th}>ปจต<br /><span className="font-normal">(ค่าวิชาชีพ)/เดือน</span></th></>}{edit && <th rowSpan={2} className={th} />}</tr>
             <tr>{FY_MONTHS.map((m) => <th key={m} className={`${th} font-normal`}>{MONTH_TH[m]}</th>)}<th className={th}>Total</th></tr>
           </thead>
           <tbody>
@@ -231,7 +233,7 @@ function People({ d, extra, edit, onChange }: { d: PeopleDoc; extra: boolean; ed
                 <td className="sticky left-0 z-10 border border-slate-200 bg-white px-1">{edit ? <input value={p.name} onChange={(e) => setP(i, { name: e.target.value.slice(0, 200) })} className="w-48 rounded px-1 py-0.5 focus:bg-slate-50 focus:outline-none" placeholder="ชื่อ-สกุล" /> : <span className="px-1">{p.name}</span>}</td>
                 {p.months.map((v, j) => <td key={j} className={td}><Cell value={v} edit={edit} wide onChange={(x) => setP(i, { months: p.months.map((y, k) => (k === j ? x : y)) })} /></td>)}
                 <td className={`${td} bg-slate-50 px-2 font-semibold`}>{fmt(sum(p.months))}</td>
-                {extra && <><td className={td}><Cell value={p.pro ?? null} edit={edit} onChange={(x) => setP(i, { pro: x })} /></td><td className={td}><Cell value={p.pos ?? null} edit={edit} onChange={(x) => setP(i, { pos: x })} /></td></>}
+                {extra && <><td className={td}><Cell value={p.pts ?? null} edit={edit} onChange={(x) => setP(i, { pts: x })} /></td><td className={td}><Cell value={p.pos ?? null} edit={edit} onChange={(x) => setP(i, { pos: x })} /></td></>}
                 {edit && <td className="border border-slate-200 px-1 text-center"><button type="button" onClick={() => onChange({ people: d.people.filter((_, j) => j !== i) })} className="text-xs text-rose-600 hover:underline">ลบ</button></td>}
               </tr>
             ))}
@@ -240,14 +242,14 @@ function People({ d, extra, edit, onChange }: { d: PeopleDoc; extra: boolean; ed
               <th scope="row" className="sticky left-0 z-10 border border-slate-200 bg-slate-100 px-2 py-1.5 text-left text-xs">รวม ({d.people.length} คน)</th>
               {FY_MONTHS.map((_, i) => <td key={i} className={`${td} px-2`}>{fmt(monthTotal(i))}</td>)}
               <td className={`${td} px-2`}>{fmt(d.people.reduce((t, p) => t + sum(p.months), 0))}</td>
-              {extra && <><td className={`${td} px-2`}>{fmt(d.people.reduce((t, p) => t + (p.pro ?? 0), 0))}</td><td className={`${td} px-2`}>{fmt(d.people.reduce((t, p) => t + (p.pos ?? 0), 0))}</td></>}
+              {extra && <><td className={`${td} px-2`}>{fmt(d.people.reduce((t, p) => t + (p.pts ?? 0), 0))}</td><td className={`${td} px-2`}>{fmt(d.people.reduce((t, p) => t + (p.pos ?? 0), 0))}</td></>}
               {edit && <td className="border border-slate-200" />}
             </tr>
           </tbody>
         </table>
       </div>
       {edit && <div className="flex flex-wrap gap-3 text-xs">
-        <button type="button" onClick={() => onChange({ people: [...d.people, { name: '', months: blank(12), ...(extra ? { pro: null, pos: null } : {}) }] })} className="font-semibold text-emerald-700 hover:underline">✚ เพิ่มรายชื่อ</button>
+        <button type="button" onClick={() => onChange({ people: [...d.people, { name: '', months: blank(12), ...(extra ? { pts: null, pos: null } : {}) }] })} className="font-semibold text-emerald-700 hover:underline">✚ เพิ่มรายชื่อ</button>
         <span className="text-slate-400">เคล็ดลับ: กรอกเดือน ต.ค. แล้วกด</span>
         <button type="button" onClick={() => onChange({ people: d.people.map((p) => ({ ...p, months: p.months.map((v, i) => (i === 0 ? v : v ?? p.months[0])) })) })} className="font-semibold text-sky-700 hover:underline">คัดลอกเงินเดือน ต.ค. ไปเดือนที่ว่าง</button>
       </div>}

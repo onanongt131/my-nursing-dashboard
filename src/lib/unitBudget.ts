@@ -32,7 +32,7 @@ export const EXPENSE_GROUPS: { key: string; label: string; cols: { key: string; 
   { key: 'forms', label: 'แบบพิมพ์', cols: [{ key: 'forms', label: '', money: true }] },
   { key: 'medical', label: 'วัสดุการแพทย์', cols: [{ key: 'medical', label: '', money: true }] },
   { key: 'nondrug', label: 'เวชภัณฑ์ไม่ใช่ยา', cols: [{ key: 'nondrug', label: '', money: true }] },
-  { key: 'material', label: 'วัสดุ', cols: [{ key: 'material', label: 'ห้องผ่าตัด', money: true }] },
+  { key: 'material', label: 'วัสดุห้องผ่าตัด', cols: [{ key: 'material', label: '', money: true }] },
   { key: 'computer', label: 'วัสดุคอมพิวเตอร์', cols: [{ key: 'computer', label: '', money: true }] },
   { key: 'repair', label: 'งานช่าง/ซ่อมบำรุง', cols: [{ key: 'repair', label: '', money: true }] },
 ];
@@ -43,10 +43,13 @@ export const PERSONNEL_MONEY_KEYS = EXPENSE_GROUPS.filter((g) => g.personnel).fl
 /** ค่ายา (Stock ward) แยกจากรวมค่าใช้จ่าย */
 export const DRUG_KEY = 'drug';
 
-/** fromSalary = เงินเดือน / ค่าวิชาชีพ / พตส. ของพยาบาลวิชาชีพ คำนวณจากหน้าเงินเดือน (แก้ในหน้ารายจ่ายไม่ได้) */
-export type ExpenseDoc = { values: Record<string, Num[]>; note: string; fromSalary?: boolean };
+/** linked = คอลัมน์ที่คำนวณจากหน้าเงินเดือน / ลูกจ้าง (แก้ในหน้ารายจ่ายไม่ได้) · fromSalary = รูปแบบเดิม (เลิกใช้) */
+// เดิม: fromSalary = เงินเดือน / ค่าวิชาชีพ / พตส. ของพยาบาลวิชาชีพ คำนวณจากหน้าเงินเดือน (แก้ในหน้ารายจ่ายไม่ได้) */
+export type ExpenseDoc = { values: Record<string, Num[]>; note: string; fromSalary?: boolean; linked?: string[] };
 /** pts = พตส. (คอลัมน์ O) · pos = ปจต / ค่าวิชาชีพ (คอลัมน์ P) · จำนวนต่อเดือน */
-export type Person = { name: string; months: Num[]; pts?: Num; pos?: Num };
+export type Person = { name: string; months: Num[]; pts?: Num; pos?: Num; /** ตำแหน่ง (หน้าเงินเดือน) ไม่ระบุ = พยาบาลวิชาชีพ */ role?: Role };
+export const ROLES = [{ key: 'rn', label: 'พยาบาลวิชาชีพ' }, { key: 'pn', label: 'ผู้ช่วยพยาบาล (PN)' }, { key: 'na', label: 'ผู้ช่วยเหลือคนไข้ (NA)' }, { key: 'wk', label: 'พนักงานประจำหอ' }] as const;
+export type Role = (typeof ROLES)[number]['key'];
 export type PeopleDoc = { people: Person[] };
 export type SupplyItem = { name: string; days: Num[] };
 export type SuppliesDoc = { months: Record<string, SupplyItem[]> };
@@ -73,9 +76,9 @@ const COL_KEYS = new Set([...EXPENSE_COLS.map((c) => c.key), DRUG_KEY]);
 
 export function validDoc(kind: BudgetKind, d: unknown): d is BudgetDoc {
   if (!rec(d)) return false;
-  if (kind === 'expense') return rec(d.values) && Object.entries(d.values).every(([k, v]) => COL_KEYS.has(k) && nums(v, 12)) && str(d.note, 4000) && (d.fromSalary === undefined || typeof d.fromSalary === 'boolean');
+  if (kind === 'expense') return rec(d.values) && Object.entries(d.values).every(([k, v]) => COL_KEYS.has(k) && nums(v, 12)) && str(d.note, 4000) && (d.fromSalary === undefined || typeof d.fromSalary === 'boolean') && (d.linked === undefined || (Array.isArray(d.linked) && d.linked.length <= 20 && d.linked.every((k) => COL_KEYS.has(String(k)))));
   if (kind === 'salary' || kind === 'wage') return Array.isArray(d.people) && d.people.length <= 200
-    && d.people.every((p) => rec(p) && str(p.name, 200) && nums(p.months, 12) && (p.pts === undefined || num(p.pts)) && (p.pos === undefined || num(p.pos)));
+    && d.people.every((p) => rec(p) && str(p.name, 200) && nums(p.months, 12) && (p.pts === undefined || num(p.pts)) && (p.role === undefined || ROLES.some((r) => r.key === p.role)) && (p.pos === undefined || num(p.pos)));
   if (kind === 'supplies') return rec(d.months) && Object.entries(d.months).every(([m, items]) => /^(1[0-2]|[1-9])$/.test(m)
     && Array.isArray(items) && items.length <= 80 && items.every((i) => rec(i) && str(i.name, 200) && nums(i.days, 31)));
   return Array.isArray(d.rows) && d.rows.length <= 1000
@@ -149,17 +152,27 @@ export function parseWorkbook(sheets: Sheet[]): Partial<Record<BudgetKind, Budge
   return out;
 }
 
-/** คอลัมน์หน้ารายจ่ายที่ดึงจากหน้าเงินเดือนรายคน */
-export const SALARY_LINKED = ['rn_salary', 'rn_pro', 'rn_pts'];
-/** ยอดรวมรายเดือนจากหน้าเงินเดือน: เงินเดือน = ผลรวมรายเดือน · ค่าวิชาชีพ (ปจต) และ พตส. นับเฉพาะเดือนที่คนนั้นมีเงินเดือน */
-export function salaryTotals(d: PeopleDoc): Record<string, Num[]> {
-  const out: Record<string, Num[]> = { rn_salary: blank(12), rn_pro: blank(12), rn_pts: blank(12) };
-  const add = (k: string, i: number, v: number | null | undefined) => { if (v) out[k][i] = (out[k][i] ?? 0) + v; };
-  for (const p of d.people) p.months.forEach((m, i) => { if (m === null) return; add('rn_salary', i, m); add('rn_pro', i, p.pos); add('rn_pts', i, p.pts); });
+/** ยอดรวมรายเดือนจากหน้าเงินเดือน (แยกตามตำแหน่ง) และหน้าเงินเดือนลูกจ้าง (= พนักงานประจำหอ)
+ *  เงินเดือน = ผลรวมรายเดือน · ค่าวิชาชีพ (ปจต) และ พตส. ของพยาบาลวิชาชีพ นับเฉพาะเดือนที่คนนั้นมีเงินเดือน
+ *  คืนเฉพาะคอลัมน์ของตำแหน่งที่มีรายชื่อ (ตำแหน่งที่ไม่มีรายชื่อยังกรอกเองในหน้ารายจ่ายได้) */
+export function salaryTotals(sal: PeopleDoc | null, wage: PeopleDoc | null): Record<string, Num[]> {
+  const out: Record<string, Num[]> = {};
+  const add = (k: string, i: number, v: number | null | undefined) => { out[k] ??= blank(12); if (v) out[k][i] = (out[k][i] ?? 0) + v; };
+  for (const p of sal?.people ?? []) {
+    const r = p.role ?? 'rn';
+    add(`${r}_salary`, 0, null);
+    if (r === 'rn') { add('rn_pro', 0, null); add('rn_pts', 0, null); }
+    p.months.forEach((m, i) => { if (m === null) return; add(`${r}_salary`, i, m); if (r === 'rn') { add('rn_pro', i, p.pos); add('rn_pts', i, p.pts); } });
+  }
+  for (const p of wage?.people ?? []) { add('wk_salary', 0, null); p.months.forEach((m, i) => add('wk_salary', i, m)); }
   return out;
 }
 /** ใส่ยอดจากหน้าเงินเดือนลงหน้ารายจ่าย (ทับคอลัมน์ที่ดึงมา) */
-export function withSalary(e: ExpenseDoc, d: PeopleDoc | null): ExpenseDoc {
-  if (!d || !d.people.length) { const { fromSalary: _, ...rest } = e; void _; return rest; }
-  return { ...e, values: { ...e.values, ...salaryTotals(d) }, fromSalary: true };
+export function withSalary(e: ExpenseDoc, sal: PeopleDoc | null, wage: PeopleDoc | null): ExpenseDoc {
+  const { fromSalary: _, linked: before, ...rest } = e; void _;
+  const t = salaryTotals(sal, wage);
+  // คอลัมน์ที่เคยดึงมาแต่ตอนนี้ไม่มีรายชื่อแล้ว: ล้างค่าเดิมออก (กรอกเองต่อได้)
+  for (const k of before ?? []) if (!t[k]) rest.values = { ...rest.values, [k]: blank(12) };
+  const keys = Object.keys(t);
+  return keys.length ? { ...rest, values: { ...rest.values, ...t }, linked: keys } : rest;
 }

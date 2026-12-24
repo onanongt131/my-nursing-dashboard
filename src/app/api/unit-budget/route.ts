@@ -55,7 +55,7 @@ export async function PUT(request: NextRequest) {
     if (c.error) return c.error;
     if (SALARY_KINDS.includes(kind) ? !canSalary(c.user, c.id) : !canCreate(c.user, c.id))
       return fail(SALARY_KINDS.includes(kind) ? 'ข้อมูลเงินเดือนแก้ไขได้เฉพาะหัวหน้าหน่วยงาน' : 'ไม่มีสิทธิ์แก้ไขข้อมูลของหน่วยงานนี้', 403);
-    // เงินเดือน / ค่าวิชาชีพ / พตส. ของพยาบาลวิชาชีพในหน้ารายจ่าย = ยอดรวมจากหน้าเงินเดือนรายคน (คำนวณที่เซิร์ฟเวอร์ ผู้ไม่มีสิทธิ์เห็นเฉพาะยอดรวม)
+    // เงินเดือนทุกตำแหน่ง (และค่าวิชาชีพ / พตส. ของพยาบาลวิชาชีพ) ในหน้ารายจ่าย = ยอดรวมจากหน้าเงินเดือนรายคน / ลูกจ้าง (คำนวณที่เซิร์ฟเวอร์ ผู้ไม่มีสิทธิ์เห็นเฉพาะยอดรวม)
     const get = async (k: BudgetKind) => {
       const { data, error } = await db().from('unit_budgets').select('content').eq('department_id', c.id).eq('fiscal_year', c.year).eq('kind', k).maybeSingle();
       if (error) throw error;
@@ -64,10 +64,12 @@ export async function PUT(request: NextRequest) {
     const row = (k: BudgetKind, content: unknown) => ({ department_id: c.id, fiscal_year: c.year, kind: k, content, updated_by: c.user.id, updated_at: new Date().toISOString() });
     let rows;
     try {
-      rows = kind === 'salary'
-        ? [row('salary', body.content), row('expense', withSalary(((await get('expense')) ?? emptyDoc('expense')) as ExpenseDoc, body.content as PeopleDoc))]
-        : kind === 'expense' ? [row('expense', withSalary(body.content as ExpenseDoc, (await get('salary')) as PeopleDoc | null))]
-        : [row(kind, body.content)];
+      if (kind === 'expense' || kind === 'salary' || kind === 'wage') {
+        const sal = (kind === 'salary' ? body.content : await get('salary')) as PeopleDoc | null;
+        const wage = (kind === 'wage' ? body.content : await get('wage')) as PeopleDoc | null;
+        const exp = (kind === 'expense' ? body.content : (await get('expense')) ?? emptyDoc('expense')) as ExpenseDoc;
+        rows = [...(kind === 'expense' ? [] : [row(kind, body.content)]), row('expense', withSalary(exp, sal, wage))];
+      } else rows = [row(kind, body.content)];
     } catch (e) {
       if (missingTable(e)) return fail('ยังไม่มีตาราง unit_budgets — รันไฟล์ supabase/unit_budgets.sql ก่อน');
       return unexpected(e);

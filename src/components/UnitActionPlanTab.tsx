@@ -55,7 +55,12 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
     setBusy(false);
   };
   const update = (fn: (p: UnitPlan) => UnitPlan) => { if (plan) void save(fn(plan)); };
-  const removeKpi = (s: number, k: number) => { if (confirm('ลบตัวชี้วัดนี้และกิจกรรมทั้งหมด?')) update((p) => ({ ...p, sections: p.sections.map((x, i) => (i !== s ? x : { ...x, kpis: x.kpis.filter((_, j) => j !== k) })) })); };
+  const removeSection = (si: number) => {
+    if (!plan) return;
+    const next = { ...plan, sections: plan.sections.filter((_, i) => i !== si) };
+    if (meta.draft) setPlan(next); else void save(next);
+  };
+  const removeKpi = (s: number, k: number) => { if (confirm('ลบตัวชี้วัดนี้และกิจกรรมทั้งหมด?')) (meta.draft ? (fn: (p: UnitPlan) => UnitPlan) => plan && setPlan(fn(plan)) : update)((p) => ({ ...p, sections: p.sections.map((x, i) => (i !== s ? x : { ...x, kpis: x.kpis.filter((_, j) => j !== k) })) })); };
 
   const exportExcel = async () => {
     if (!plan) return;
@@ -113,7 +118,10 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
             <div className="flex items-start gap-2">
               <span className={`shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold text-white ${TONE[(s.strategyNo - 1) % 5]}`}>ยุทธศาสตร์ที่ {s.strategyNo}</span>
               <h4 className="min-w-0 flex-1 text-sm font-bold text-slate-900">{s.strategyName}</h4>
-              {meta.canEdit && <button type="button" onClick={() => setEdit({ s: si, header: true })} className="shrink-0 text-xs font-semibold text-emerald-700 hover:underline">แก้ไข</button>}
+              {meta.canEdit && <span className="flex shrink-0 gap-3 text-xs font-semibold">
+                <button type="button" onClick={() => setEdit({ s: si, header: true })} className="text-emerald-700 hover:underline">แก้ไข</button>
+                <button type="button" onClick={() => { if (s.kpis.length === 0 || confirm(`ลบยุทธศาสตร์ที่ ${s.strategyNo} ออกจากแผนหน่วยงาน พร้อมตัวชี้วัด ${s.kpis.length} ตัว?`)) removeSection(si); }} className="text-rose-600 hover:underline">ลบยุทธศาสตร์</button>
+              </span>}
             </div>
             <dl className="mt-2 grid grid-cols-1 gap-1 text-xs text-slate-600 md:grid-cols-[80px_1fr]">
               <dt className="font-semibold text-slate-500">กลยุทธ์</dt><dd className="whitespace-pre-line">{s.strategy || '—'}</dd>
@@ -134,6 +142,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
                 <tr>{[3, 2, 1].map((d) => <th key={d} className="w-12 border border-slate-200 px-1 py-1 font-medium">{plan.fiscalYear - d}</th>)}{FY_MONTHS.map((m) => <th key={m} className="w-8 border border-slate-200 px-0.5 py-1 font-medium">{MONTH_TH[m]}</th>)}</tr>
               </thead>
               <tbody>
+                {!s.kpis.length && <tr><td colSpan={18} className="border border-slate-200 px-3 py-4 text-center text-slate-400">ยังไม่มีตัวชี้วัด — กด ✚ เพิ่มตัวชี้วัด หรือ ลบยุทธศาสตร์ ถ้าหน่วยงานไม่มีส่วนร่วม</td></tr>}
                 {s.kpis.map((k, ki) => {
                   const acts = k.activities.length ? k.activities : [{ text: '', owner: '', months: [] } as UnitActivity];
                   return acts.map((a, ai) => (

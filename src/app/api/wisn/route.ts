@@ -6,7 +6,7 @@ import { isIcuUnit, workforceUnits } from '@/lib/workforceUnits';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const FIRST_MONTH = '2026-10'; // เริ่มเก็บสถิติรายเวร
+const FIRST_MONTH = '2025-10'; // daily_staffing มีข้อมูลตั้งแต่ 1 ต.ค. 2568 (ปีงบ 2569)
 const missingTable = (e: unknown) => /wisn_|does not exist|schema cache/i.test(String((e as { message?: string })?.message || ''));
 /** แก้ค่ามาตรฐานและจำนวน RN ได้: ผู้ดูแลระบบ หรือผู้ได้รับสิทธิ์พิเศษ wisn_edit */
 const WISN_EDIT = 'wisn_edit';

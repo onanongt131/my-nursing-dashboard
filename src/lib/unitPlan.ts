@@ -10,7 +10,8 @@ export type UnitActivity = { text: string; months: number[]; owner: string };
 /** results = ผลลัพธ์ย้อนหลัง 3 ปี (เก่า → ใหม่) */
 /** sub = รหัสกลยุทธ์ (เช่น 1.1) ใช้จัดกลุ่ม · ถ้าไม่ระบุใช้จาก planCode */
 export type UnitKpi = { name: string; planCode: string | null; sub?: string | null; results: [string, string, string]; target: string; activities: UnitActivity[] };
-export type UnitSection = { strategyNo: number; strategyName: string; strategy: string; goal: string; kpis: UnitKpi[] };
+/** groups = กลุ่มตัวชี้วัด (เช่น กลุ่มโรคของแผน 2569) เมื่อกลยุทธ์ไม่ได้แยกเป็นรายข้อ · ไม่มี = จัดกลุ่มตามรายการกลยุทธ์ */
+export type UnitSection = { strategyNo: number; strategyName: string; strategy: string; goal: string; kpis: UnitKpi[]; groups?: { code: string; name: string }[] };
 export type UnitPlan = { fiscalYear: number; sections: UnitSection[] };
 
 const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
@@ -20,6 +21,7 @@ export function validUnitPlan(v: unknown): v is UnitPlan {
   const p = v as UnitPlan;
   if (!Number.isInteger(p.fiscalYear) || p.fiscalYear < 2560 || p.fiscalYear > 2600 || !Array.isArray(p.sections) || p.sections.length > 10) return false;
   return p.sections.every((s) => s && Number.isInteger(s.strategyNo) && str(s.strategyName, 300) && str(s.strategy, 2000) && str(s.goal, 2000)
+    && (s.groups === undefined || (Array.isArray(s.groups) && s.groups.length <= 40 && s.groups.every((g) => g && str(g.code, 20) && str(g.name, 500))))
     && Array.isArray(s.kpis) && s.kpis.length <= 60 && s.kpis.every((k) => k && str(k.name, 500) && (k.planCode === null || str(k.planCode, 20)) && (k.sub === undefined || k.sub === null || str(k.sub, 20)) && str(k.target, 100)
       && Array.isArray(k.results) && k.results.length === 3 && k.results.every((r) => str(r, 50))
       && Array.isArray(k.activities) && k.activities.length <= 30 && k.activities.every((a) => a && str(a.text, 1000) && str(a.owner, 200)
@@ -86,7 +88,7 @@ export function draftUnitPlan(plan: PlanDoc, fiscalYear: number): UnitPlan {
       target: WARD_KPI[k.code!]?.target ?? (k.targets?.[idx] || k.target), activities: WARD_ACTIVITIES[k.code!].map((a) => ({ ...a, months: [...a.months] })),
     })));
     if (s.no === 1) kpis.push(...WARD_EXTRA.map((k) => ({ ...k, activities: k.activities.map((a) => ({ ...a, months: [...a.months] })) })));
-    return { strategyNo: s.no, strategyName: `${s.name}${s.nurseTitle ? ` · ${s.nurseTitle}` : ''}`, strategy: s.subs.map((u) => `${u.code} ${u.name}`).join('\n'), goal: s.nurseGoal || s.hospGoal, kpis };
+    return sectionFromPlan(s, kpis, plan.period);
   }).filter((s) => s.kpis.length);
   return { fiscalYear, sections };
 }
@@ -95,9 +97,11 @@ export function draftUnitPlan(plan: PlanDoc, fiscalYear: number): UnitPlan {
 export const subOf = (k: UnitKpi) => k.sub || (k.planCode ? k.planCode.split('-')[0] : '') || '';
 /** รายการกลยุทธ์จากข้อความกลยุทธ์ของยุทธศาสตร์ (บรรทัดละ "รหัส ชื่อ") */
 export const subsOf = (s: UnitSection) => s.strategy.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const m = l.match(/^(\d+\.\d+)\s+(.*)$/); return m ? { code: m[1], name: m[2] } : { code: '', name: l }; });
+/** กลุ่มของตัวชี้วัด: groups ที่กำหนด หรือรายการกลยุทธ์ที่มีรหัส */
+export const groupsOf = (s: UnitSection) => s.groups ?? subsOf(s).filter((x) => x.code);
 /** จัดกลุ่มตัวชี้วัดตามกลยุทธ์ (คงลำดับกลยุทธ์ตามข้อความ และลำดับตัวชี้วัดเดิม) · index = ตำแหน่งใน kpis */
 export function groupBySub(s: UnitSection) {
-  const subs = subsOf(s).filter((x) => x.code);
+  const subs = groupsOf(s);
   const groups = subs.map((u) => ({ code: u.code, name: u.name, items: [] as { k: UnitKpi; index: number }[] }));
   const other = { code: '', name: 'ตัวชี้วัดอื่นของหน่วยงาน', items: [] as { k: UnitKpi; index: number }[] };
   s.kpis.forEach((k, index) => (groups.find((g) => g.code === subOf(k)) ?? other).items.push({ k, index }));
@@ -195,11 +199,9 @@ export function unitKpiFromPlan(k: PlanKpi, period: string, fyIndex = 0): UnitKp
     activities: clone(p.acts ?? (k.acts ? k.acts.map((t) => act(t)) : (!annual && WARD_ACTIVITIES[k.code ?? '']) || [])),
   };
 }
-const sectionOf = (s: PlanDoc['strategies'][number], kpis: UnitKpi[]): UnitSection =>
-  ({ strategyNo: s.no, strategyName: `${s.name}${s.nurseTitle ? ` · ${s.nurseTitle}` : ''}`, strategy: s.subs.map((u) => `${u.code} ${u.name}`).join('\n'), goal: s.nurseGoal || s.hospGoal, kpis });
 function draftUnitPlan2569(plan: PlanDoc, fiscalYear: number): UnitPlan {
   // PICK_2569 ใช้กับแผนรายปี 2569 เท่านั้น (รหัสตัวชี้วัดคนละชุดกับฉบับ 2570–2574)
-  return { fiscalYear, sections: plan.strategies.map((s) => sectionOf(s, s.subs.flatMap((u) => u.kpis.filter((k) => k.code && PICK_2569[k.code]).map((k) => unitKpiFromPlan(k, '2569'))))) };
+  return { fiscalYear, sections: plan.strategies.map((s) => sectionFromPlan(s, s.subs.flatMap((u) => u.kpis.filter((k) => k.code && PICK_2569[k.code]).map((k) => unitKpiFromPlan(k, '2569'))), plan.period)) };
 }
 
 /** เลือกวิธีร่างตามฉบับแผน: 2567–2571 ใช้ตารางจับคู่ด้านบน · ฉบับอื่นใช้รหัสตัวชี้วัด */
@@ -212,9 +214,17 @@ export function draftUnitPlanFrom(plan: PlanDoc, fiscalYear: number): UnitPlan {
       count[m.sub] = (count[m.sub] ?? 0) + 1;
       return { name: m.name, planCode: `${m.sub}-K${String(count[m.sub]).padStart(2, '0')}`, results: ['', '', ''], target: m.target, activities: (m.acts as UnitActivity[]).map((a) => ({ ...a, months: [...a.months] })) };
     });
-    return { strategyNo: s.no, strategyName: `${s.name}${s.nurseTitle ? ` · ${s.nurseTitle}` : ''}`, strategy: s.subs.map((u) => `${u.code} ${u.name}`).join('\n'), goal: s.nurseGoal || s.hospGoal, kpis };
+    return sectionFromPlan(s, kpis, plan.period);
   }).filter((s) => s.kpis.length);
   return { fiscalYear, sections };
 }
 /** ฉบับแผนยุทธศาสตร์ที่ใช้กับปีงบ: 2569 = แผนรายปี 2569 · ก่อนนั้น = ฉบับ 2567–2571 · 2570 ขึ้นไป = ฉบับ 2570–2574 */
 export const planKeyFor = (fiscalYear: number) => (fiscalYear < 2569 ? 'plan_2567' : fiscalYear === 2569 ? 'plan_2569' : 'plan');
+
+/** ยุทธศาสตร์จากแผนเป็นส่วนของแผนหน่วยงาน · แผนรายปี 2569: กลยุทธ์เป็นข้อความเดียว และกลุ่มโรค/วัตถุประสงค์เป็น groups */
+export function sectionFromPlan(s: PlanDoc['strategies'][number], kpis: UnitKpi[], period: string): UnitSection {
+  const base = { strategyNo: s.no, strategyName: `${s.name}${s.nurseTitle ? ` · ${s.nurseTitle}` : ''}`, goal: s.nurseGoal || s.hospGoal, kpis };
+  return period === '2569'
+    ? { ...base, strategy: s.hospGoal, groups: s.subs.map((u) => ({ code: u.code, name: u.name })) }
+    : { ...base, strategy: s.subs.map((u) => `${u.code} ${u.name}`).join('\n') };
+}

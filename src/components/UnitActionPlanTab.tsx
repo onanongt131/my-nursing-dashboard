@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PlanDoc } from '@/lib/planSeed';
-import { FY_MONTHS, MONTH_TH, draftUnitPlanFrom, unitKpiFromPlan, planKeyFor, groupBySub, subOf, subsOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
+import { FY_MONTHS, MONTH_TH, draftUnitPlanFrom, unitKpiFromPlan, planKeyFor, groupBySub, groupsOf, sectionFromPlan, subOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
 
 // แท็บแผนปฏิบัติการของหน่วยงาน · อ้างอิงยุทธศาสตร์/กลยุทธ์/ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ (nso_documents key=plan)
 /** ลำดับปีในช่วงแผน (ใช้เลือกค่าเป้าหมายรายปี) */
@@ -82,7 +82,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
         ['', ...[3, 2, 1].map((d) => `ปี ${plan.fiscalYear - d}`), `ปี ${plan.fiscalYear}`, '', ...FY_MONTHS.map((m) => MONTH_TH[m]), ''],
       ];
       let no = 0;
-      for (const g of groupBySub(s)) rows.push([g.code ? `กลยุทธ์ ${g.code} ${g.name}` : g.name]), g.items.forEach(({ k }) => {
+      for (const g of groupBySub(s)) rows.push([g.code ? `${s.groups ? '' : 'กลยุทธ์ '}${g.code} ${g.name}` : g.name]), g.items.forEach(({ k }) => {
         const ki = no++;
         const acts = k.activities.length ? k.activities : [{ text: '', owner: '', months: [] }];
         acts.forEach((a, ai) => rows.push([ai ? '' : `${ki + 1}. ${k.name}${k.planCode ? ` (${k.planCode})` : ''}`, ...(ai ? ['', '', '', ''] : [...k.results, k.target]), `${ai + 1}. ${a.text}`, ...FY_MONTHS.map((m) => (a.months.includes(m) ? '✓' : '')), a.owner]));
@@ -180,7 +180,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
               <tbody>
                 {!s.kpis.length && <tr><td colSpan={18} className="border border-slate-200 px-3 py-4 text-center text-slate-400">ยังไม่มีตัวชี้วัด — กด ✚ เพิ่มตัวชี้วัด หรือ ลบยุทธศาสตร์ ถ้าหน่วยงานไม่มีส่วนร่วม</td></tr>}
                 {(() => { let no = 0; return groupBySub(s).map((g) => [
-                  <tr key={`g-${g.code}`} className="bg-slate-50"><td colSpan={18} className="border border-slate-200 px-2 py-1.5 text-xs font-bold text-slate-700">{g.code ? <><span className="mr-1.5 rounded bg-white px-1.5 font-mono text-slate-500 ring-1 ring-slate-200">กลยุทธ์ {g.code}</span>{g.name}</> : g.name}</td></tr>,
+                  <tr key={`g-${g.code}`} className="bg-slate-50"><td colSpan={18} className="border border-slate-200 px-2 py-1.5 text-xs font-bold text-slate-700">{g.code ? <><span className="mr-1.5 rounded bg-white px-1.5 font-mono text-slate-500 ring-1 ring-slate-200">{s.groups ? "" : "กลยุทธ์ "}{g.code}</span>{g.name}</> : g.name}</td></tr>,
                   ...g.items.map(({ k, index: ki }) => { const n = ++no;
                   const acts = k.activities.length ? k.activities : [{ text: '', owner: '', months: [] } as UnitActivity];
                   return acts.map((a, ai) => (
@@ -223,13 +223,13 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
 
       {plan && meta.canEdit && strategy && (() => {
         const missing = strategy.strategies.filter((x) => !plan.sections.some((s) => s.strategyNo === x.no));
-        return missing.length ? <div className="flex flex-wrap gap-2 text-xs">{missing.map((x) => <button key={x.no} type="button" onClick={() => update((p) => ({ ...p, sections: [...p.sections, { strategyNo: x.no, strategyName: `${x.name}${x.nurseTitle ? ` · ${x.nurseTitle}` : ''}`, strategy: x.subs.map((u) => `${u.code} ${u.name}`).join('\n'), goal: x.nurseGoal, kpis: [] }].sort((a, b) => a.strategyNo - b.strategyNo) }))} className="rounded-lg border border-dashed border-slate-300 px-3 py-1.5 text-slate-600 hover:bg-slate-50">✚ เพิ่มยุทธศาสตร์ที่ {x.no}</button>)}</div> : null;
+        return missing.length ? <div className="flex flex-wrap gap-2 text-xs">{missing.map((x) => <button key={x.no} type="button" onClick={() => update((p) => ({ ...p, sections: [...p.sections, sectionFromPlan(x, [], strategy.period)].sort((a, b) => a.strategyNo - b.strategyNo) }))} className="rounded-lg border border-dashed border-slate-300 px-3 py-1.5 text-slate-600 hover:bg-slate-50">✚ เพิ่มยุทธศาสตร์ที่ {x.no}</button>)}</div> : null;
       })()}
 
       {editing && plan && createPortal(
         'header' in editing
           ? <HeaderDialog s={plan.sections[editing.s]} busy={busy} onClose={() => setEdit(null)} onSave={async (v) => { const next = { ...plan, sections: plan.sections.map((x, i) => (i === editing.s ? { ...x, ...v } : x)) }; if (meta.draft) { setPlan(next); setEdit(null); } else if (await save(next)) setEdit(null); }} />
-          : <KpiDialog k={editing.k === null ? null : plan.sections[editing.s].kpis[editing.k]} year={plan.fiscalYear} busy={busy} subs={subsOf(plan.sections[editing.s]).filter((u) => u.code)}
+          : <KpiDialog k={editing.k === null ? null : plan.sections[editing.s].kpis[editing.k]} year={plan.fiscalYear} busy={busy} subs={groupsOf(plan.sections[editing.s])}
               options={(strategy?.strategies.find((x) => x.no === plan.sections[editing.s].strategyNo)?.subs ?? []).flatMap((u) => u.kpis.filter((k) => k.code).map((k) => ({ code: k.code!, group: `${u.code} ${u.name}`, ...unitKpiFromPlan(k, strategy!.period, fyIndex(strategy!, plan.fiscalYear)) })))}
               onClose={() => setEdit(null)}
               onSave={async (v) => {

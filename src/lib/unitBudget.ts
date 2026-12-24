@@ -54,7 +54,7 @@ export type RepairRow = { no: string; problem: string; material: Num; labor: Num
 export type RepairsDoc = { rows: RepairRow[] };
 export type BudgetDoc = ExpenseDoc | PeopleDoc | SuppliesDoc | RepairsDoc;
 
-export const SUPPLY_DEFAULTS = ['น้ำดื่ม', 'สก๊อตไบร์ท', 'กระดาษชำระม้วนใหญ่', 'กระดาษชำระตั้งโต๊ะ', 'น้ำยาล้างจาน', 'แชมพู', 'ครีมอาบน้ำ', 'หวี', 'ชุดสำลีก้าน', 'กระดาษชำระม้วนเล็ก', 'หมวกอาบน้ำ'];
+export const SUPPLY_DEFAULTS = ['น้ำดื่ม', 'สก๊อตไบร์ท', 'กระดาษชำระม้วนใหญ่', 'กระดาษชำระตั้งโต๊ะ', 'น้ำยาล้างจาน', 'แชมพู', 'ครีมอาบน้ำ', 'หวี', 'ชุดสำลีก้าน', 'กระดาษชำระม้วนเล็ก'];
 export const blank = (n: number): Num[] => Array.from({ length: n }, () => null);
 export function emptyDoc(kind: BudgetKind): BudgetDoc {
   if (kind === 'expense') return { values: {}, note: '' };

@@ -47,9 +47,11 @@ export const DRUG_KEY = 'drug';
 // เดิม: fromSalary = เงินเดือน / ค่าวิชาชีพ / พตส. ของพยาบาลวิชาชีพ คำนวณจากหน้าเงินเดือน (แก้ในหน้ารายจ่ายไม่ได้) */
 export type ExpenseDoc = { values: Record<string, Num[]>; note: string; fromSalary?: boolean; linked?: string[] };
 /** pts = พตส. (คอลัมน์ O) · pos = ปจต / ค่าวิชาชีพ (คอลัมน์ P) · จำนวนต่อเดือน */
-export type Person = { name: string; months: Num[]; pts?: Num; pos?: Num; /** ตำแหน่ง (หน้าเงินเดือน) ไม่ระบุ = พยาบาลวิชาชีพ */ role?: Role };
+export type Person = { name: string; months: Num[]; pts?: Num; pos?: Num; /** ตำแหน่ง (หน้าเงินเดือนลูกจ้าง: pn / na / wk ไม่ระบุ = พนักงานประจำหอ) */ role?: Role };
 export const ROLES = [{ key: 'rn', label: 'พยาบาลวิชาชีพ' }, { key: 'pn', label: 'ผู้ช่วยพยาบาล (PN)' }, { key: 'na', label: 'ผู้ช่วยเหลือคนไข้ (NA)' }, { key: 'wk', label: 'พนักงานประจำหอ' }] as const;
 export type Role = (typeof ROLES)[number]['key'];
+/** ตำแหน่งในหน้าเงินเดือนลูกจ้าง (หน้าเงินเดือน = พยาบาลวิชาชีพ) */
+export const WAGE_ROLES = ROLES.filter((r) => r.key !== 'rn');
 export type PeopleDoc = { people: Person[] };
 export type SupplyItem = { name: string; days: Num[] };
 export type SuppliesDoc = { months: Record<string, SupplyItem[]> };
@@ -152,19 +154,22 @@ export function parseWorkbook(sheets: Sheet[]): Partial<Record<BudgetKind, Budge
   return out;
 }
 
-/** ยอดรวมรายเดือนจากหน้าเงินเดือน (แยกตามตำแหน่ง) และหน้าเงินเดือนลูกจ้าง (= พนักงานประจำหอ)
+/** ยอดรวมรายเดือนจากหน้าเงินเดือน (พยาบาลวิชาชีพ) และหน้าเงินเดือนลูกจ้าง (PN / NA / พนักงานประจำหอ)
  *  เงินเดือน = ผลรวมรายเดือน · ค่าวิชาชีพ (ปจต) และ พตส. ของพยาบาลวิชาชีพ นับเฉพาะเดือนที่คนนั้นมีเงินเดือน
  *  คืนเฉพาะคอลัมน์ของตำแหน่งที่มีรายชื่อ (ตำแหน่งที่ไม่มีรายชื่อยังกรอกเองในหน้ารายจ่ายได้) */
 export function salaryTotals(sal: PeopleDoc | null, wage: PeopleDoc | null): Record<string, Num[]> {
   const out: Record<string, Num[]> = {};
   const add = (k: string, i: number, v: number | null | undefined) => { out[k] ??= blank(12); if (v) out[k][i] = (out[k][i] ?? 0) + v; };
+  // หน้าเงินเดือน = พยาบาลวิชาชีพ
   for (const p of sal?.people ?? []) {
-    const r = p.role ?? 'rn';
-    add(`${r}_salary`, 0, null);
-    if (r === 'rn') { add('rn_pro', 0, null); add('rn_pts', 0, null); }
-    p.months.forEach((m, i) => { if (m === null) return; add(`${r}_salary`, i, m); if (r === 'rn') { add('rn_pro', i, p.pos); add('rn_pts', i, p.pts); } });
+    add('rn_salary', 0, null); add('rn_pro', 0, null); add('rn_pts', 0, null);
+    p.months.forEach((m, i) => { if (m === null) return; add('rn_salary', i, m); add('rn_pro', i, p.pos); add('rn_pts', i, p.pts); });
   }
-  for (const p of wage?.people ?? []) { add('wk_salary', 0, null); p.months.forEach((m, i) => add('wk_salary', i, m)); }
+  // หน้าเงินเดือนลูกจ้าง = PN / NA / พนักงานประจำหอ ตามตำแหน่ง
+  for (const p of wage?.people ?? []) {
+    const r = p.role && p.role !== 'rn' ? p.role : 'wk';
+    add(`${r}_salary`, 0, null); p.months.forEach((m, i) => add(`${r}_salary`, i, m));
+  }
   return out;
 }
 /** ใส่ยอดจากหน้าเงินเดือนลงหน้ารายจ่าย (ทับคอลัมน์ที่ดึงมา) */

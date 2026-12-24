@@ -20,11 +20,13 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
   const [strategy, setStrategy] = useState<PlanDoc | null>(null);
   const [edit, setEdit] = useState<Edit>(null);
   const [busy, setBusy] = useState(false);
+  /** แผนที่บันทึกไว้ก่อนสร้างร่างใหม่ (กดยกเลิกแล้วกลับมาใช้) */
+  const [saved, setSaved] = useState<UnitPlan | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let live = true;
-    setMeta((m) => ({ ...m, loaded: false })); setPlan(null); setError('');
+    setMeta((m) => ({ ...m, loaded: false })); setPlan(null); setSaved(null); setError('');
     fetch(`/api/unit-action-plan?department_id=${departmentId}&year=${year}`, { cache: 'no-store' }).then(async (r) => {
       const b = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(b.error || 'โหลดแผนปฏิบัติการไม่สำเร็จ');
@@ -52,12 +54,12 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
       const r = await fetch('/api/unit-action-plan', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ department_id: Number(departmentId), content: next }) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(b.error || 'บันทึกไม่สำเร็จ');
-      setPlan(next); setMeta((m) => ({ ...m, draft: false, updatedAt: new Date().toISOString() })); return true;
+      setPlan(next); setSaved(null); setMeta((m) => ({ ...m, draft: false, updatedAt: new Date().toISOString() })); return true;
     } catch (e) { setError(e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ'); return false; } finally { setBusy(false); }
   };
   const makeDraft = async () => {
     setBusy(true); setError('');
-    try { setPlan(draftUnitPlanFrom(await loadStrategy(), year)); setMeta((m) => ({ ...m, draft: true })); } catch (e) { setError(e instanceof Error ? e.message : 'สร้างร่างไม่สำเร็จ'); }
+    try { const d = draftUnitPlanFrom(await loadStrategy(), year); setSaved(meta.draft ? saved : plan); setPlan(d); setMeta((m) => ({ ...m, draft: true })); } catch (e) { setError(e instanceof Error ? e.message : 'สร้างร่างไม่สำเร็จ'); }
     setBusy(false);
   };
   const update = (fn: (p: UnitPlan) => UnitPlan) => { if (plan) void save(fn(plan)); };
@@ -126,6 +128,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
         </div>
         <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="ปีงบประมาณ" className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm">{years.map((y) => <option key={y} value={y}>ปีงบ {y}</option>)}</select>
         {plan && <>
+          {meta.canEdit && meta.ready && !meta.draft && <button type="button" disabled={busy} onClick={() => { if (confirm(`สร้างร่างใหม่จากแผนยุทธศาสตร์กลุ่มการแทนแผนปีงบ ${year}?\n\nร่างใหม่จะแทนที่ตัวชี้วัด กิจกรรม และผลลัพธ์ที่กรอกไว้ทั้งหมด เมื่อกด "บันทึกร่าง" · กด "ยกเลิก" เพื่อกลับไปใช้แผนเดิม`)) void makeDraft(); }} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">↺ สร้างร่างใหม่</button>}
           <button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ แผนปฏิบัติการ (Excel)</button>
           <button type="button" onClick={exportCollection} title="ผลตัวชี้วัดรายเดือน และติดตามกิจกรรมรายเดือน" className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-800">⬇ แบบเก็บข้อมูล (Excel)</button>
         </>}
@@ -134,9 +137,9 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
       {!meta.ready && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">ยังไม่มีตารางแผนปฏิบัติการ — ผู้ดูแลระบบรันไฟล์ <code className="font-mono">supabase/unit_action_plans.sql</code> ใน Supabase SQL Editor แล้วรีเฟรชหน้านี้</p>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {meta.draft && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-        <span className="flex-1">ร่างจากแผนยุทธศาสตร์กลุ่มการ ยังไม่ได้บันทึก · ตรวจและปรับตัวชี้วัด กิจกรรม เดือน และผู้รับผิดชอบ แล้วกดบันทึก (เติมผลลัพธ์ย้อนหลังของหน่วยงานเอง)</span>
+        <span className="flex-1">ร่างจากแผนยุทธศาสตร์กลุ่มการ ยังไม่ได้บันทึก · ตรวจและปรับตัวชี้วัด กิจกรรม เดือน และผู้รับผิดชอบ แล้วกดบันทึก (เติมผลลัพธ์ย้อนหลังของหน่วยงานเอง){saved && <b className="block text-amber-800">กด &quot;บันทึกร่าง&quot; จะแทนแผนเดิมที่บันทึกไว้ · กด &quot;ยกเลิก&quot; เพื่อกลับไปใช้แผนเดิม</b>}</span>
         <button type="button" disabled={busy} onClick={() => plan && save(plan)} className="rounded-lg bg-emerald-700 px-4 py-1.5 font-semibold text-white disabled:opacity-50">{busy ? 'กำลังบันทึก…' : 'บันทึกร่าง'}</button>
-        <button type="button" disabled={busy} onClick={() => { setPlan(null); setMeta((m) => ({ ...m, draft: false })); }} className="rounded-lg border border-sky-300 px-3 py-1.5">ยกเลิก</button>
+        <button type="button" disabled={busy} onClick={() => { setPlan(saved); setSaved(null); setMeta((m) => ({ ...m, draft: false })); }} className="rounded-lg border border-sky-300 px-3 py-1.5">ยกเลิก</button>
       </div>}
 
       {!meta.loaded ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">กำลังโหลด…</p> : !plan ? (

@@ -1,0 +1,257 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { PlanDoc } from '@/lib/planSeed';
+import { FY_MONTHS, MONTH_TH, draftUnitPlan, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
+
+// แท็บแผนปฏิบัติการของหน่วยงาน · อ้างอิงยุทธศาสตร์/กลยุทธ์/ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ (nso_documents key=plan)
+const currentFy = () => { const d = new Date(); return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); };
+const TONE = ['bg-violet-600', 'bg-orange-500', 'bg-emerald-600', 'bg-sky-600', 'bg-pink-600'];
+type Edit = { s: number; k: number | null } | { s: number; header: true } | null;
+
+export default function UnitActionPlanTab({ departmentId, departmentName }: { departmentId: string; departmentName?: string }) {
+  const [year, setYear] = useState(currentFy);
+  const [plan, setPlan] = useState<UnitPlan | null>(null);
+  const [meta, setMeta] = useState({ ready: true, canEdit: false, updatedAt: null as string | null, loaded: false, draft: false });
+  const [strategy, setStrategy] = useState<PlanDoc | null>(null);
+  const [edit, setEdit] = useState<Edit>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    setMeta((m) => ({ ...m, loaded: false })); setPlan(null); setError('');
+    fetch(`/api/unit-action-plan?department_id=${departmentId}&year=${year}`, { cache: 'no-store' }).then(async (r) => {
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(b.error || 'โหลดแผนปฏิบัติการไม่สำเร็จ');
+      if (!live) return;
+      setPlan(b.content); setMeta({ ready: !!b.ready, canEdit: !!b.canEdit, updatedAt: b.updatedAt ?? null, loaded: true, draft: false });
+    }).catch((e) => { if (live) { setError(e.message); setMeta((m) => ({ ...m, loaded: true })); } });
+    return () => { live = false; };
+  }, [departmentId, year]);
+
+  const loadStrategy = useCallback(async () => {
+    if (strategy) return strategy;
+    const r = await fetch('/api/nso-documents?key=plan', { cache: 'no-store' });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok || !b.content) throw new Error(b.error || 'โหลดแผนยุทธศาสตร์กลุ่มการไม่สำเร็จ');
+    setStrategy(b.content); return b.content as PlanDoc;
+  }, [strategy]);
+  useEffect(() => { if (meta.canEdit) loadStrategy().catch(() => {}); }, [meta.canEdit, loadStrategy]);
+
+  const save = async (next: UnitPlan) => {
+    setBusy(true); setError('');
+    try {
+      const r = await fetch('/api/unit-action-plan', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ department_id: Number(departmentId), content: next }) });
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(b.error || 'บันทึกไม่สำเร็จ');
+      setPlan(next); setMeta((m) => ({ ...m, draft: false, updatedAt: new Date().toISOString() })); return true;
+    } catch (e) { setError(e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ'); return false; } finally { setBusy(false); }
+  };
+  const makeDraft = async () => {
+    setBusy(true); setError('');
+    try { setPlan(draftUnitPlan(await loadStrategy(), year)); setMeta((m) => ({ ...m, draft: true })); } catch (e) { setError(e instanceof Error ? e.message : 'สร้างร่างไม่สำเร็จ'); }
+    setBusy(false);
+  };
+  const update = (fn: (p: UnitPlan) => UnitPlan) => { if (plan) void save(fn(plan)); };
+  const removeKpi = (s: number, k: number) => { if (confirm('ลบตัวชี้วัดนี้และกิจกรรมทั้งหมด?')) update((p) => ({ ...p, sections: p.sections.map((x, i) => (i !== s ? x : { ...x, kpis: x.kpis.filter((_, j) => j !== k) })) })); };
+
+  const exportExcel = async () => {
+    if (!plan) return;
+    const XLSX = await import('xlsx');
+    const wb = XLSX.utils.book_new();
+    for (const s of plan.sections) {
+      const rows: (string | null)[][] = [
+        [`ยุทธศาสตร์ที่ ${s.strategyNo} แผนปฏิบัติการ ${departmentName ?? ''} ปีงบประมาณ ${plan.fiscalYear}`],
+        [`ยุทธศาสตร์ที่ ${s.strategyNo} ${s.strategyName}`], [`กลยุทธ์ ${s.strategy.replace(/\n/g, ' · ')}`], [`เป้าประสงค์ ${s.goal}`],
+        ['ตัวชี้วัด', 'ผลลัพธ์', '', '', 'เป้าหมาย', 'โครงการ / กิจกรรม', ...FY_MONTHS.map(() => ''), 'ผู้รับผิดชอบ'],
+        ['', ...[3, 2, 1].map((d) => `ปี ${plan.fiscalYear - d}`), `ปี ${plan.fiscalYear}`, '', ...FY_MONTHS.map((m) => MONTH_TH[m]), ''],
+      ];
+      s.kpis.forEach((k, ki) => {
+        const acts = k.activities.length ? k.activities : [{ text: '', owner: '', months: [] }];
+        acts.forEach((a, ai) => rows.push([ai ? '' : `${ki + 1}. ${k.name}${k.planCode ? ` (${k.planCode})` : ''}`, ...(ai ? ['', '', '', ''] : [...k.results, k.target]), `${ai + 1}. ${a.text}`, ...FY_MONTHS.map((m) => (a.months.includes(m) ? '✓' : '')), a.owner]));
+      });
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = [{ wch: 40 }, { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 10 }, { wch: 50 }, ...FY_MONTHS.map(() => ({ wch: 5 })), { wch: 20 }];
+      XLSX.utils.book_append_sheet(wb, ws, `ยุทธศาสตร์ ${s.strategyNo}`);
+    }
+    XLSX.writeFile(wb, `แผนปฏิบัติการ_${departmentName ?? departmentId}_${plan.fiscalYear}.xlsx`);
+  };
+
+  const years = Array.from({ length: 6 }, (_, i) => currentFy() - 1 + i);
+  const editing = edit && plan ? edit : null;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-base font-bold text-slate-900">แผนปฏิบัติการ {departmentName} ปีงบประมาณ {year}</h3>
+          <p className="text-xs text-slate-500">อ้างอิงยุทธศาสตร์ กลยุทธ์ และตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มภารกิจด้านการพยาบาล{meta.updatedAt && !meta.draft ? ` · ปรับปรุงล่าสุด ${new Date(meta.updatedAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</p>
+        </div>
+        <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="ปีงบประมาณ" className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm">{years.map((y) => <option key={y} value={y}>ปีงบ {y}</option>)}</select>
+        {plan && <button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button>}
+      </div>
+
+      {!meta.ready && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">ยังไม่มีตารางแผนปฏิบัติการ — ผู้ดูแลระบบรันไฟล์ <code className="font-mono">supabase/unit_action_plans.sql</code> ใน Supabase SQL Editor แล้วรีเฟรชหน้านี้</p>}
+      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {meta.draft && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <span className="flex-1">ร่างจากแผนยุทธศาสตร์กลุ่มการ ยังไม่ได้บันทึก · ตรวจและปรับตัวชี้วัด กิจกรรม เดือน และผู้รับผิดชอบ แล้วกดบันทึก (เติมผลลัพธ์ย้อนหลังของหน่วยงานเอง)</span>
+        <button type="button" disabled={busy} onClick={() => plan && save(plan)} className="rounded-lg bg-emerald-700 px-4 py-1.5 font-semibold text-white disabled:opacity-50">{busy ? 'กำลังบันทึก…' : 'บันทึกร่าง'}</button>
+        <button type="button" disabled={busy} onClick={() => { setPlan(null); setMeta((m) => ({ ...m, draft: false })); }} className="rounded-lg border border-sky-300 px-3 py-1.5">ยกเลิก</button>
+      </div>}
+
+      {!meta.loaded ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">กำลังโหลด…</p> : !plan ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+          <p className="text-sm text-slate-500">ยังไม่มีแผนปฏิบัติการของปีงบ {year}</p>
+          {meta.canEdit && meta.ready ? <button type="button" disabled={busy} onClick={makeDraft} className="mt-3 rounded-xl bg-emerald-700 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">{busy ? 'กำลังสร้าง…' : '✚ สร้างร่างจากแผนยุทธศาสตร์กลุ่มการ'}</button>
+            : <p className="mt-1 text-xs text-slate-400">หัวหน้าหน่วยงานเป็นผู้จัดทำแผน</p>}
+        </div>
+      ) : plan.sections.map((s, si) => (
+        <section key={s.strategyNo} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <header className="border-b border-slate-100 bg-slate-50 px-4 py-3">
+            <div className="flex items-start gap-2">
+              <span className={`shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold text-white ${TONE[(s.strategyNo - 1) % 5]}`}>ยุทธศาสตร์ที่ {s.strategyNo}</span>
+              <h4 className="min-w-0 flex-1 text-sm font-bold text-slate-900">{s.strategyName}</h4>
+              {meta.canEdit && <button type="button" onClick={() => setEdit({ s: si, header: true })} className="shrink-0 text-xs font-semibold text-emerald-700 hover:underline">แก้ไข</button>}
+            </div>
+            <dl className="mt-2 grid grid-cols-1 gap-1 text-xs text-slate-600 md:grid-cols-[80px_1fr]">
+              <dt className="font-semibold text-slate-500">กลยุทธ์</dt><dd className="whitespace-pre-line">{s.strategy || '—'}</dd>
+              <dt className="font-semibold text-slate-500">เป้าประสงค์</dt><dd>{s.goal || '—'}</dd>
+            </dl>
+          </header>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1100px] border-collapse text-xs">
+              <thead className="bg-slate-100 text-slate-600">
+                <tr>
+                  <th rowSpan={2} className="w-[24%] border border-slate-200 px-2 py-1.5 text-left">ตัวชี้วัด</th>
+                  <th colSpan={3} className="border border-slate-200 px-1 py-1">ผลลัพธ์</th>
+                  <th rowSpan={2} className="w-16 border border-slate-200 px-1 py-1">เป้าหมาย<br />{plan.fiscalYear}</th>
+                  <th rowSpan={2} className="border border-slate-200 px-2 py-1.5 text-left">โครงการ / กิจกรรม</th>
+                  <th colSpan={12} className="border border-slate-200 px-1 py-1">ปีงบประมาณ {plan.fiscalYear}</th>
+                  <th rowSpan={2} className="w-28 border border-slate-200 px-2 py-1">ผู้รับผิดชอบ</th>
+                </tr>
+                <tr>{[3, 2, 1].map((d) => <th key={d} className="w-12 border border-slate-200 px-1 py-1 font-medium">{plan.fiscalYear - d}</th>)}{FY_MONTHS.map((m) => <th key={m} className="w-8 border border-slate-200 px-0.5 py-1 font-medium">{MONTH_TH[m]}</th>)}</tr>
+              </thead>
+              <tbody>
+                {s.kpis.map((k, ki) => {
+                  const acts = k.activities.length ? k.activities : [{ text: '', owner: '', months: [] } as UnitActivity];
+                  return acts.map((a, ai) => (
+                    <tr key={`${ki}-${ai}`} className="align-top">
+                      {ai === 0 && <>
+                        <td rowSpan={acts.length} className="border border-slate-200 px-2 py-1.5">
+                          <p className="font-semibold text-slate-800">{ki + 1}. {k.name}</p>
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            {k.planCode ? <span className="rounded bg-emerald-50 px-1.5 font-mono text-[10px] text-emerald-800" title="ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ">{k.planCode}</span> : <span className="rounded bg-slate-100 px-1.5 text-[10px] text-slate-500">ตัวชี้วัดหน่วยงาน</span>}
+                            {meta.canEdit && <><button type="button" onClick={() => setEdit({ s: si, k: ki })} className="text-[11px] font-semibold text-emerald-700 hover:underline">แก้ไข</button><button type="button" onClick={() => removeKpi(si, ki)} className="text-[11px] text-rose-600 hover:underline">ลบ</button></>}
+                          </div>
+                        </td>
+                        {k.results.map((r, i) => <td key={i} rowSpan={acts.length} className="border border-slate-200 px-1 py-1.5 text-center text-slate-600">{r || '—'}</td>)}
+                        <td rowSpan={acts.length} className="border border-slate-200 px-1 py-1.5 text-center font-bold text-emerald-800">{k.target || '—'}</td>
+                      </>}
+                      <td className="border border-slate-200 px-2 py-1.5 text-slate-700">{a.text ? `${ai + 1}. ${a.text}` : <span className="text-slate-300">ยังไม่มีกิจกรรม</span>}</td>
+                      {FY_MONTHS.map((m) => <td key={m} className={`border border-slate-200 ${a.months.includes(m) ? TONE[(s.strategyNo - 1) % 5] + ' opacity-70' : ''}`} />)}
+                      <td className="border border-slate-200 px-2 py-1.5 text-slate-600">{a.owner}</td>
+                    </tr>
+                  ));
+                })}
+              </tbody>
+            </table>
+          </div>
+          {meta.canEdit && <div className="border-t border-slate-100 px-4 py-2"><button type="button" onClick={() => setEdit({ s: si, k: null })} className="text-xs font-semibold text-emerald-700 hover:underline">✚ เพิ่มตัวชี้วัด</button></div>}
+        </section>
+      ))}
+
+      {plan && meta.canEdit && strategy && (() => {
+        const missing = strategy.strategies.filter((x) => !plan.sections.some((s) => s.strategyNo === x.no));
+        return missing.length ? <div className="flex flex-wrap gap-2 text-xs">{missing.map((x) => <button key={x.no} type="button" onClick={() => update((p) => ({ ...p, sections: [...p.sections, { strategyNo: x.no, strategyName: `${x.name}${x.nurseTitle ? ` · ${x.nurseTitle}` : ''}`, strategy: x.subs.map((u) => `${u.code} ${u.name}`).join('\n'), goal: x.nurseGoal, kpis: [] }].sort((a, b) => a.strategyNo - b.strategyNo) }))} className="rounded-lg border border-dashed border-slate-300 px-3 py-1.5 text-slate-600 hover:bg-slate-50">✚ เพิ่มยุทธศาสตร์ที่ {x.no}</button>)}</div> : null;
+      })()}
+
+      {editing && plan && createPortal(
+        'header' in editing
+          ? <HeaderDialog s={plan.sections[editing.s]} busy={busy} onClose={() => setEdit(null)} onSave={async (v) => { const next = { ...plan, sections: plan.sections.map((x, i) => (i === editing.s ? { ...x, ...v } : x)) }; if (meta.draft) { setPlan(next); setEdit(null); } else if (await save(next)) setEdit(null); }} />
+          : <KpiDialog k={editing.k === null ? null : plan.sections[editing.s].kpis[editing.k]} year={plan.fiscalYear} busy={busy}
+              options={(strategy?.strategies.find((x) => x.no === plan.sections[editing.s].strategyNo)?.subs ?? []).flatMap((u) => u.kpis.filter((k) => k.code).map((k) => ({ code: k.code!, name: k.name, target: k.targets?.[Math.max(0, plan.fiscalYear - (Number((strategy!.period.match(/\d{4}/) ?? [])[0]) || plan.fiscalYear))] || k.target })))}
+              onClose={() => setEdit(null)}
+              onSave={async (v) => {
+                const next = { ...plan, sections: plan.sections.map((x, i) => (i !== editing.s ? x : { ...x, kpis: editing.k === null ? [...x.kpis, v] : x.kpis.map((k, j) => (j === editing.k ? v : k)) })) };
+                if (meta.draft) { setPlan(next); setEdit(null); } else if (await save(next)) setEdit(null);
+              }} />,
+        document.body)}
+    </div>
+  );
+}
+
+const input = 'mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none';
+
+function Shell({ title, children, onClose, onSave, busy }: { title: string; children: React.ReactNode; onClose: () => void; onSave: () => void; busy: boolean }) {
+  useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/60 p-3">
+      <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <header className="flex items-center justify-between bg-[#083334] px-5 py-3 text-white"><h2 className="font-bold">{title}</h2><button type="button" aria-label="ปิด" onClick={onClose} className="rounded-full px-2 text-2xl leading-none hover:bg-white/10">×</button></header>
+        <div className="space-y-3 overflow-y-auto px-5 py-4">{children}</div>
+        <footer className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">
+          <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-slate-200 px-4 py-2 text-sm">ยกเลิก</button>
+          <button type="button" onClick={onSave} disabled={busy} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function HeaderDialog({ s, busy, onClose, onSave }: { s: UnitSection; busy: boolean; onClose: () => void; onSave: (v: Pick<UnitSection, 'strategyName' | 'strategy' | 'goal'>) => void }) {
+  const [f, setF] = useState({ strategyName: s.strategyName, strategy: s.strategy, goal: s.goal });
+  return (
+    <Shell title={`แก้ไขยุทธศาสตร์ที่ ${s.strategyNo}`} busy={busy} onClose={onClose} onSave={() => onSave(f)}>
+      <label className="block text-xs font-semibold text-slate-600">ชื่อยุทธศาสตร์<input value={f.strategyName} onChange={(e) => setF({ ...f, strategyName: e.target.value })} className={input} /></label>
+      <label className="block text-xs font-semibold text-slate-600">กลยุทธ์ <span className="font-normal text-slate-400">(บรรทัดละ 1 กลยุทธ์)</span><textarea rows={3} value={f.strategy} onChange={(e) => setF({ ...f, strategy: e.target.value })} className={input} /></label>
+      <label className="block text-xs font-semibold text-slate-600">เป้าประสงค์<textarea rows={2} value={f.goal} onChange={(e) => setF({ ...f, goal: e.target.value })} className={input} /></label>
+    </Shell>
+  );
+}
+
+function KpiDialog({ k, year, options, busy, onClose, onSave }: { k: UnitKpi | null; year: number; options: { code: string; name: string; target: string }[]; busy: boolean; onClose: () => void; onSave: (v: UnitKpi) => void }) {
+  const [f, setF] = useState<UnitKpi>(() => k ? { ...k, results: [...k.results] as UnitKpi['results'], activities: k.activities.map((a) => ({ ...a, months: [...a.months] })) }
+    : { name: '', planCode: null, results: ['', '', ''], target: '', activities: [{ text: '', owner: 'ทุกคนในหน่วยงาน', months: [...FY_MONTHS] }] });
+  const [err, setErr] = useState('');
+  const setAct = (i: number, v: Partial<UnitActivity>) => setF((x) => ({ ...x, activities: x.activities.map((a, j) => (j === i ? { ...a, ...v } : a)) }));
+  const submit = () => {
+    if (!f.name.trim()) return setErr('กรุณาระบุชื่อตัวชี้วัด');
+    onSave({ ...f, name: f.name.trim(), target: f.target.trim(), activities: f.activities.filter((a) => a.text.trim()).map((a) => ({ ...a, text: a.text.trim(), owner: a.owner.trim(), months: [...FY_MONTHS].filter((m) => a.months.includes(m)) })) });
+  };
+  return (
+    <Shell title={k ? 'แก้ไขตัวชี้วัดและกิจกรรม' : 'เพิ่มตัวชี้วัด'} busy={busy} onClose={onClose} onSave={submit}>
+      {options.length > 0 && <label className="block text-xs font-semibold text-slate-600">อ้างอิงตัวชี้วัดแผนยุทธศาสตร์กลุ่มการ
+        <select value={f.planCode ?? ''} onChange={(e) => { const o = options.find((x) => x.code === e.target.value); setF((x) => ({ ...x, planCode: o?.code ?? null, ...(o ? { name: o.name, target: x.target || o.target } : {}) })); }} className={input}>
+          <option value="">— ตัวชี้วัดของหน่วยงานเอง —</option>{options.map((o) => <option key={o.code} value={o.code}>{o.code} {o.name}</option>)}
+        </select></label>}
+      <label className="block text-xs font-semibold text-slate-600">ชื่อตัวชี้วัด<textarea rows={2} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} className={input} /></label>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[3, 2, 1].map((d, i) => <label key={d} className="block text-xs font-semibold text-slate-600">ผลลัพธ์ ปี {year - d}<input value={f.results[i]} onChange={(e) => setF((x) => { const r = [...x.results] as UnitKpi['results']; r[i] = e.target.value; return { ...x, results: r }; })} className={input} /></label>)}
+        <label className="block text-xs font-semibold text-slate-600">เป้าหมาย ปี {year}<input value={f.target} onChange={(e) => setF({ ...f, target: e.target.value })} placeholder="เช่น ≥ 90%, < 2, 0" className={input} /></label>
+      </div>
+      <div>
+        <p className="text-xs font-semibold text-slate-600">โครงการ / กิจกรรม <span className="font-normal text-slate-400">(กดเดือนเพื่อเลือกช่วงดำเนินการ)</span></p>
+        <div className="mt-1 space-y-2">
+          {f.activities.map((a, i) => (
+            <div key={i} className="rounded-xl border border-slate-200 p-3">
+              <div className="flex gap-2">
+                <span className="mt-2 text-xs font-bold text-slate-400">{i + 1}.</span>
+                <textarea rows={2} value={a.text} onChange={(e) => setAct(i, { text: e.target.value })} placeholder="กิจกรรม" className={`${input} mt-0`} />
+                <button type="button" onClick={() => setF((x) => ({ ...x, activities: x.activities.filter((_, j) => j !== i) }))} className="self-start rounded px-2 py-1 text-xs text-rose-600 hover:bg-rose-50">ลบ</button>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1 pl-5">
+                {FY_MONTHS.map((m) => { const on = a.months.includes(m); return <button key={m} type="button" aria-pressed={on} onClick={() => setAct(i, { months: on ? a.months.filter((x) => x !== m) : [...a.months, m] })} className={`w-11 rounded-md border px-1 py-0.5 text-[11px] font-semibold ${on ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-200 text-slate-500 hover:bg-slate-50'}`}>{MONTH_TH[m]}</button>; })}
+                <button type="button" onClick={() => setAct(i, { months: a.months.length === 12 ? [] : [...FY_MONTHS] })} className="ml-1 text-[11px] text-emerald-700 hover:underline">{a.months.length === 12 ? 'ล้าง' : 'ทั้งปี'}</button>
+                <input value={a.owner} onChange={(e) => setAct(i, { owner: e.target.value })} placeholder="ผู้รับผิดชอบ" className="ml-auto w-48 rounded-lg border border-slate-200 px-2 py-1 text-xs" />
+              </div>
+            </div>
+          ))}
+          <button type="button" onClick={() => setF((x) => ({ ...x, activities: [...x.activities, { text: '', owner: 'ทุกคนในหน่วยงาน', months: [...FY_MONTHS] }] }))} className="text-xs font-semibold text-emerald-700 hover:underline">✚ เพิ่มกิจกรรม</button>
+        </div>
+      </div>
+      {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
+    </Shell>
+  );
+}

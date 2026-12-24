@@ -27,6 +27,7 @@ import {isDialysis,isEr} from '@/lib/dialysisStats';
 import DialysisMonthlyStats from '@/components/DialysisMonthlyStats';
 import DepartmentDailyStatsTab from '@/components/DepartmentDailyStatsTab';
 import dynamic from 'next/dynamic';
+const UnitActionPlanTab = dynamic(() => import('@/components/UnitActionPlanTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดแผนปฏิบัติการ…</p>});
 const SubmittedRecordsTab = dynamic(() => import('@/components/SubmittedRecordsTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดข้อมูลที่ส่งแล้ว…</p>});
 
 
@@ -68,7 +69,7 @@ export default function SingleDepartmentPage() {
   const [activeModal, setActiveModal] = useState<'wp_qa' | 'iv_care' | 'fall' | 'audit' | 'readmit' | 'ama' | null>(null);
 
   // เพิ่ม State สำหรับจัดการสลับ Tab (ระหว่าง KPI เดิม กับ สถิติหอผู้ป่วย)
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'kpi' | 'daily_stats' | 'submitted'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'kpi' | 'daily_stats' | 'submitted' | 'action_plan'>('dashboard');
   const [dialysisEntry, setDialysisEntry] = useState(0); // เปิดหน้าต่างบันทึกสถิติไตเทียมรายวัน
 
   const [userRole, setUserRole] = useState<string>('staff');
@@ -533,11 +534,14 @@ export default function SingleDepartmentPage() {
           📈 สถิติหอผู้ป่วยรายเดือน
         </button>
         <button type="button" onClick={() => setActiveTab('submitted')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='submitted'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🗂️ ข้อมูลที่ส่งแล้ว</button>
+        <button type="button" onClick={() => setActiveTab('action_plan')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='action_plan'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🗂️ แผนปฏิบัติการ</button>
       </div>
 
       {/* 2. ส่วนเนื้อหาหลัก แยกตาม Tab ที่เลือก */}
       {activeTab === 'dashboard' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"><aside className="lg:col-span-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><DepartmentEditor departmentId={deptId}/></aside><div className="lg:col-span-9 min-w-0"><DepartmentKpiDashboard departmentId={deptId}/></div></div>
+      ) : activeTab === 'action_plan' ? (
+        <UnitActionPlanTab key={deptId} departmentId={deptId} departmentName={departmentData?.Department} />
       ) : activeTab === 'submitted' ? (
         <SubmittedRecordsTab key={deptId} departmentId={deptId} pressureEnabled={departmentData?.pressure_sore_enabled === true} canApprove={canApprove} er={isEr(departmentData?.Department)} />
       ) : activeTab === 'daily_stats' ? (

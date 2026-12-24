@@ -219,22 +219,25 @@ function Expense({ d, year, edit, onChange }: { d: ExpenseDoc; year: number; edi
   );
 }
 
+/** ความกว้างคอลัมน์หน้าเงินเดือน (rem): ชื่อ · 12 เดือน · Total · (พตส. · ปจต) · ลบ */
+const peopleCols = (extra: boolean, edit: boolean) => [11, ...FY_MONTHS.map(() => 4.5), 5.5, ...(extra ? [4, 4.5] : []), ...(edit ? [2.5] : [])];
+
 function People({ d, extra, edit, onChange }: { d: PeopleDoc; extra: boolean; edit: boolean; onChange: (d: PeopleDoc) => void }) {
   const setP = (i: number, p: Partial<PeopleDoc['people'][number]>) => onChange({ people: d.people.map((x, j) => (j === i ? { ...x, ...p } : x)) });
   const monthTotal = (i: number) => d.people.reduce((t, p) => t + (p.months[i] ?? 0), 0);
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <table className="min-w-max border-collapse text-sm">
+        <table className="table-fixed border-collapse text-sm" style={{ width: `${peopleCols(extra, edit).reduce((a, b) => a + b, 0)}rem` }}><colgroup>{peopleCols(extra, edit).map((w, k) => <col key={k} style={{ width: `${w}rem` }} />)}</colgroup>
           <thead>
-            <tr><th rowSpan={2} className={`${th} sticky left-0 z-10 min-w-[12rem]`}>รายชื่อ</th><th colSpan={13} className={th}>เงินเดือน</th>
+            <tr><th rowSpan={2} className={`${th} sticky left-0 z-10`}>รายชื่อ</th><th colSpan={13} className={th}>เงินเดือน</th>
               {extra && <><th rowSpan={2} className={th}>พตส.<br /><span className="font-normal">/เดือน</span></th><th rowSpan={2} className={th}>ปจต<br /><span className="font-normal">(ค่าวิชาชีพ)/เดือน</span></th></>}{edit && <th rowSpan={2} className={th} />}</tr>
             <tr>{FY_MONTHS.map((m) => <th key={m} className={`${th} font-normal`}>{MONTH_TH[m]}</th>)}<th className={th}>Total</th></tr>
           </thead>
           <tbody>
             {d.people.map((p, i) => (
               <tr key={i}>
-                <td className="sticky left-0 z-10 border border-slate-200 bg-white px-1">{edit ? <input value={p.name} onChange={(e) => setP(i, { name: e.target.value.slice(0, 200) })} className="w-48 rounded px-1 py-0.5 focus:bg-slate-50 focus:outline-none" placeholder="ชื่อ-สกุล" /> : <span className="px-1">{p.name}</span>}</td>
+                <td className="sticky left-0 z-10 border border-slate-200 bg-white px-1">{edit ? <input value={p.name} onChange={(e) => setP(i, { name: e.target.value.slice(0, 200) })} className="w-full rounded px-1 py-0.5 text-xs focus:bg-slate-50 focus:outline-none" placeholder="ชื่อ-สกุล" /> : <span className="block truncate px-1 text-xs">{p.name}</span>}</td>
                 {p.months.map((v, j) => <td key={j} className={td}><Cell value={v} edit={edit} wide onChange={(x) => setP(i, { months: p.months.map((y, k) => (k === j ? x : y)) })} /></td>)}
                 <td className={`${td} bg-slate-50 px-2 font-semibold`}>{fmt(sum(p.months))}</td>
                 {extra && <><td className={td}><Cell value={p.pts ?? null} edit={edit} onChange={(x) => setP(i, { pts: x })} /></td><td className={td}><Cell value={p.pos ?? null} edit={edit} onChange={(x) => setP(i, { pos: x })} /></td></>}
@@ -274,14 +277,14 @@ function Supplies({ d, year, edit, onChange }: { d: SuppliesDoc; year: number; e
     <div className="space-y-3">
       <div className="flex flex-wrap gap-1">{FY_MONTHS.map((m) => <button key={m} type="button" onClick={() => setMonth(m)} className={`rounded-md px-2.5 py-1 text-xs font-semibold ${month === m ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>{MONTH_TH[m]}{d.months[m]?.length ? ' •' : ''}</button>)}</div>
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <table className="min-w-max border-collapse text-sm">
-          <thead><tr><th className={`${th} sticky left-0 z-10 min-w-[10rem]`}>{monthLabel(month, year)}</th>{Array.from({ length: days }, (_, j) => <th key={j} className={`${th} w-9 font-normal`}>{j + 1}</th>)}<th className={th}>รวม</th>{edit && <th className={th} />}</tr></thead>
+        <table className="table-fixed border-collapse text-sm" style={{ width: `${10 + days * 2.25 + 4 + (edit ? 2.5 : 0)}rem` }}><colgroup>{[10, ...Array.from({ length: days }, () => 2.25), 4, ...(edit ? [2.5] : [])].map((w, k) => <col key={k} style={{ width: `${w}rem` }} />)}</colgroup>
+          <thead><tr><th className={`${th} sticky left-0 z-10`}>{monthLabel(month, year)}</th>{Array.from({ length: days }, (_, j) => <th key={j} className={`${th} w-9 font-normal`}>{j + 1}</th>)}<th className={th}>รวม</th>{edit && <th className={th} />}</tr></thead>
           <tbody>
             {items.map((it, i) => (
               <tr key={i}>
-                <td className="sticky left-0 z-10 border border-slate-200 bg-white px-1">{edit ? <input value={it.name} onChange={(e) => setItems(items.map((x, k) => (k === i ? { ...x, name: e.target.value.slice(0, 200) } : x)))} className="w-40 rounded px-1 py-0.5 focus:bg-slate-50 focus:outline-none" /> : <span className="px-1">{it.name}</span>}</td>
+                <td className="sticky left-0 z-10 border border-slate-200 bg-white px-1">{edit ? <input value={it.name} onChange={(e) => setItems(items.map((x, k) => (k === i ? { ...x, name: e.target.value.slice(0, 200) } : x)))} className="w-full rounded px-1 py-0.5 text-xs focus:bg-slate-50 focus:outline-none" /> : <span className="px-1">{it.name}</span>}</td>
                 {it.days.slice(0, days).map((v, j) => <td key={j} className="border border-slate-200 p-0 text-right tabular-nums">{edit
-                  ? <input inputMode="decimal" value={v ?? ''} onChange={(e) => setDay(i, j, parse(e.target.value))} className="w-9 bg-transparent px-0.5 py-0.5 text-right focus:bg-emerald-50 focus:outline-none" />
+                  ? <input inputMode="decimal" value={v ?? ''} onChange={(e) => setDay(i, j, parse(e.target.value))} className="w-full bg-transparent px-0.5 py-0.5 text-right text-xs focus:bg-emerald-50 focus:outline-none" />
                   : <span className="block px-1">{fmt(v)}</span>}</td>)}
                 <td className={`${td} bg-slate-50 px-2 font-semibold`}>{fmt(sum(it.days))}</td>
                 {edit && <td className="border border-slate-200 px-1 text-center"><button type="button" onClick={() => setItems(items.filter((_, k) => k !== i))} className="text-xs text-rose-600 hover:underline">ลบ</button></td>}
@@ -298,7 +301,7 @@ function Supplies({ d, year, edit, onChange }: { d: SuppliesDoc; year: number; e
       </div>}
       {names.length > 0 && <details className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm" open>
         <summary className="cursor-pointer text-sm font-bold text-slate-700">สรุปจำนวนใช้ทั้งปี</summary>
-        <div className="mt-2 overflow-x-auto"><table className="min-w-max border-collapse text-sm">
+        <div className="mt-2 overflow-x-auto"><table className="table-fixed border-collapse text-sm" style={{ width: `${10 + 12 * 3.5 + 4}rem` }}><colgroup>{[10, ...FY_MONTHS.map(() => 3.5), 4].map((w, k) => <col key={k} style={{ width: `${w}rem` }} />)}</colgroup>
           <thead><tr><th className={th}>รายการ</th>{FY_MONTHS.map((m) => <th key={m} className={`${th} font-normal`}>{MONTH_TH[m]}</th>)}<th className={th}>รวม</th></tr></thead>
           <tbody>{names.map((n) => { const row = FY_MONTHS.map((m) => sum((d.months[m] ?? []).find((x) => x.name === n)?.days)); return (
             <tr key={n}><td className="border border-slate-200 px-2 py-1">{n}</td>{row.map((v, i) => <td key={i} className={`${td} px-2`}>{fmt(v)}</td>)}<td className={`${td} bg-slate-50 px-2 font-semibold`}>{fmt(row.reduce((a, b) => a + b, 0))}</td></tr>); })}</tbody>
@@ -311,12 +314,12 @@ function Supplies({ d, year, edit, onChange }: { d: SuppliesDoc; year: number; e
 function Repairs({ d, edit, onChange }: { d: RepairsDoc; edit: boolean; onChange: (d: RepairsDoc) => void }) {
   const setR = (i: number, r: Partial<RepairsDoc['rows'][number]>) => onChange({ rows: d.rows.map((x, j) => (j === i ? { ...x, ...r } : x)) });
   const total = (r: RepairsDoc['rows'][number]) => (r.material ?? 0) + (r.labor ?? 0) + (r.ops ?? 0);
-  const txt = (v: string, on: (s: string) => void, w: string, max: number) => (edit ? <input value={v} onChange={(e) => on(e.target.value.slice(0, max))} className={`${w} rounded px-1 py-0.5 focus:bg-slate-50 focus:outline-none`} /> : <span className="px-1">{v}</span>);
+  const txt = (v: string, on: (s: string) => void, w: string, max: number) => (edit ? <input value={v} onChange={(e) => on(e.target.value.slice(0, max))} className="w-full rounded px-1 py-0.5 text-xs focus:bg-slate-50 focus:outline-none" /> : <span className="px-1">{v}</span>);
   const col = (k: 'material' | 'labor' | 'ops') => d.rows.reduce((t, r) => t + (r[k] ?? 0), 0);
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full min-w-max border-collapse text-sm">
+        <table className="table-fixed border-collapse text-sm" style={{ width: `${63 + (edit ? 2.5 : 0)}rem` }}><colgroup>{[3, 8, 18, 5.5, 5, 5.5, 5.5, 12, ...(edit ? [2.5] : [])].map((w, k) => <col key={k} style={{ width: `${w}rem` }} />)}</colgroup>
           <thead><tr>{['ลำดับ', 'เลขที่ใบส่งซ่อม', 'อาการที่เสีย', 'ราคาค่าวัสดุ', 'ค่าแรง', 'ค่าดำเนินการ', 'รวม', 'หมายเหตุ'].map((h) => <th key={h} className={th}>{h}</th>)}{edit && <th className={th} />}</tr></thead>
           <tbody>
             {d.rows.map((r, i) => (

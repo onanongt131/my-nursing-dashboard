@@ -77,7 +77,7 @@ export default function DashboardPage() {
   const [plan, setPlan] = useState<PlanDoc>(PLAN_2567_SEED);
   const [planKpis, setPlanKpis] = useState<any[] | null>(null);
   useEffect(() => {
-    Promise.all(PLAN_EDITIONS.map((e) => fetch(`/api/nso-documents?key=${e.key}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
+    Promise.all(PLAN_EDITIONS.filter((e) => e.key !== 'plan_2569').map((e) => fetch(`/api/nso-documents?key=${e.key}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
       .then((docs) => {
         const approved = docs.filter((d) => d?.status === 'approved' && d.content).map((d) => d.content as PlanDoc).sort((a, b) => periodStart(b.period) - periodStart(a.period));
         if (approved[0]) setPlan(approved[0]);

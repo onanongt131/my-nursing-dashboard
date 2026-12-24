@@ -111,7 +111,8 @@ export async function GET(request: NextRequest) {
     const category = q.get('category'), kpiType = q.get('kpi_type');
     if (category) query = query.eq('category', category);
     if (kpiType) query = query.eq('kpi_type', kpiType);
-    const [{ data, error }, auto] = await Promise.all([query, autoValues()]);
+    const withDepartments = q.get('departments') === '1';
+    const [{ data, error }, auto, deps] = await Promise.all([query, autoValues(), withDepartments ? db().from('departments').select('id,Department') : Promise.resolve(null)]);
     if (error) return unexpected(error);
     const items = (data ?? []).map((k: Row) => {
       const operator = k.operator && String(k.operator).trim() ? OP[String(k.operator).trim()] ?? String(k.operator).trim() : null;
@@ -120,6 +121,7 @@ export async function GET(request: NextRequest) {
       const extra = a && !hasManual ? [{ id: `auto-${k.id}`, kpi_id: k.id, department_id: null, year: FY, month: null, value: a.value, source: 'auto', note: a.note }] : [];
       return { ...k, operator: a?.operator && !operator ? a.operator : operator, auto_source: a && !hasManual ? a.note : null, kpi_entries: [...entries, ...extra] };
     });
-    return NextResponse.json({ items }, { headers: { 'Cache-Control': 'private, no-store' } });
+    const departments = deps && !deps.error ? (deps.data ?? []).map((d: Row) => ({ id: Number(d.id), name: String(d.Department ?? '') })) : undefined;
+    return NextResponse.json({ items, ...(departments ? { departments } : {}) }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }
 }

@@ -8,6 +8,7 @@ import { FY_MONTHS, MONTH_TH, WARD_KPI, draftUnitPlan, groupBySub, subOf, subsOf
 // แท็บแผนปฏิบัติการของหน่วยงาน · อ้างอิงยุทธศาสตร์/กลยุทธ์/ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ (nso_documents key=plan)
 const currentFy = () => { const d = new Date(); return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); };
 const TONE = ['bg-violet-600', 'bg-orange-500', 'bg-emerald-600', 'bg-sky-600', 'bg-pink-600'];
+const CHECK = ['bg-violet-100 text-violet-700', 'bg-orange-100 text-orange-700', 'bg-emerald-100 text-emerald-700', 'bg-sky-100 text-sky-700', 'bg-pink-100 text-pink-700'];
 type Edit = { s: number; k: number | null } | { s: number; header: true } | null;
 
 export default function UnitActionPlanTab({ departmentId, departmentName }: { departmentId: string; departmentName?: string }) {
@@ -188,7 +189,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
                         <td rowSpan={acts.length} className="border border-slate-200 px-1 py-1.5 text-center font-bold text-emerald-800">{k.target || '—'}</td>
                       </>}
                       <td className="border border-slate-200 px-2 py-1.5 text-slate-700">{a.text ? `${ai + 1}. ${a.text}` : <span className="text-slate-300">ยังไม่มีกิจกรรม</span>}</td>
-                      {FY_MONTHS.map((m) => <td key={m} className={`border border-slate-200 ${a.months.includes(m) ? TONE[(s.strategyNo - 1) % 5] + ' opacity-70' : ''}`} />)}
+                      {FY_MONTHS.map((m) => <td key={m} className="border border-slate-200 text-center align-middle">{a.months.includes(m) && <span aria-label={`ดำเนินการ ${MONTH_TH[m]}`} className={`inline-flex h-5 w-5 items-center justify-center rounded-full ${CHECK[(s.strategyNo - 1) % 5]}`}><svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.5 8.5l3 3 6-7" /></svg></span>}</td>)}
                       <td className="border border-slate-200 px-2 py-1.5 text-slate-600">{a.owner}</td>
                     </tr>
                   ));

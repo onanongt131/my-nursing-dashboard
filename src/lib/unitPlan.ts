@@ -53,6 +53,19 @@ const WARD_ACTIVITIES: Record<string, UnitActivity[]> = {
   '5.2-K03': [act('บันทึกการเบิกจ่ายเวชภัณฑ์มิใช่ยาแบบ Real time', 'ผู้รับผิดชอบพัสดุ'), act('กำหนดค่า Max-Min และตรวจสอบ Dead stock / Expire ทุกสัปดาห์', 'ผู้รับผิดชอบพัสดุ'), act('ตรวจสอบอุปกรณ์การแพทย์ทุกวัน ไม่ให้สูญหาย', 'ทุกคนในหน่วยงาน')],
 };
 
+/** ชื่อและเป้าหมายระดับหอผู้ป่วยของตัวชี้วัดกลุ่มการที่วัดเป็น "ร้อยละหน่วยงาน" (ระดับหอวัดว่าหน่วยงานตัวเองผ่านหรือไม่) */
+export const WARD_KPI: Record<string, { name: string; target?: string }> = {
+  '1.1-K01': { name: 'หน่วยงานผ่านเกณฑ์มาตรฐานและระบบบริหารคุณภาพบริการพยาบาล (WP/QA, Audit Chart)', target: 'ผ่าน' },
+  '1.1-K02': { name: 'ร้อยละตัวชี้วัดคุณภาพการพยาบาลของหน่วยงานที่บรรลุเป้าหมาย' },
+  '1.3-K03': { name: 'จำนวนผลงาน CQI / นวัตกรรมของหน่วยงานที่นำไปใช้จริง', target: '≥ 2 เรื่อง' },
+  '2.1-K01': { name: 'หน่วยงานมีระบบรองรับผู้รับบริการต่างชาติครบตามมาตรฐาน', target: 'ผ่าน' },
+  '4.1-K02': { name: 'ร้อยละพยาบาลในหน่วยงานที่ผ่านเกณฑ์สมรรถนะเฉพาะทาง (Specific competency)' },
+  '4.2-K01': { name: 'หัวหน้าหน่วยงานผ่านเกณฑ์สมรรถนะด้านการบริหาร', target: 'ผ่าน' },
+  '4.3-K01': { name: 'Nursing Productivity ของหน่วยงานเฉลี่ยอยู่ในช่วง 90–110%', target: '90–110%' },
+  '5.1-K01': { name: 'หน่วยงานผ่านเกณฑ์กำกับดูแลวิชาชีพ (Nursing Governance)', target: 'ผ่าน' },
+  '5.2-K03': { name: 'จำนวนรายการเวชภัณฑ์/วัสดุที่พบ Dead stock หรือหมดอายุในหน่วยงาน', target: '0' },
+};
+
 /** ตัวชี้วัดเฉพาะหอผู้ป่วยที่ไม่มีในแผนกลุ่มการ (อยู่ภายใต้ยุทธศาสตร์ 1) */
 const WARD_EXTRA: UnitKpi[] = [
   { name: 'อัตราการเกิดแผลกดทับระดับ 2–4 (ต่อ 1,000 วันนอน)', planCode: null, sub: '1.1', results: ['', '', ''], target: '< 2', activities: [act('ประเมิน Braden scale เพื่อค้นหากลุ่มเสี่ยงทุกราย'), act('Quick round เฝ้าระวังกลุ่มเสี่ยง และพลิกตะแคงตัวทุก 2 ชม.'), act('ทบทวนทันทีเมื่อพบแผลกดทับ')] },
@@ -69,8 +82,8 @@ export function draftUnitPlan(plan: PlanDoc, fiscalYear: number): UnitPlan {
   const idx = Math.max(0, fiscalYear - start);
   const sections: UnitSection[] = plan.strategies.map((s) => {
     const kpis: UnitKpi[] = s.subs.flatMap((u) => u.kpis.filter((k) => k.code && WARD_ACTIVITIES[k.code]).map((k) => ({
-      name: k.name, planCode: k.code!, results: ['', '', ''] as [string, string, string],
-      target: k.targets?.[idx] || k.target, activities: WARD_ACTIVITIES[k.code!].map((a) => ({ ...a, months: [...a.months] })),
+      name: WARD_KPI[k.code!]?.name ?? k.name, planCode: k.code!, results: ['', '', ''] as [string, string, string],
+      target: WARD_KPI[k.code!]?.target ?? (k.targets?.[idx] || k.target), activities: WARD_ACTIVITIES[k.code!].map((a) => ({ ...a, months: [...a.months] })),
     })));
     if (s.no === 1) kpis.push(...WARD_EXTRA.map((k) => ({ ...k, activities: k.activities.map((a) => ({ ...a, months: [...a.months] })) })));
     return { strategyNo: s.no, strategyName: `${s.name}${s.nurseTitle ? ` · ${s.nurseTitle}` : ''}`, strategy: s.subs.map((u) => `${u.code} ${u.name}`).join('\n'), goal: s.nurseGoal || s.hospGoal, kpis };

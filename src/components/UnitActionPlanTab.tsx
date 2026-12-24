@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PlanDoc } from '@/lib/planSeed';
-import { FY_MONTHS, MONTH_TH, draftUnitPlan, groupBySub, subOf, subsOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
+import { FY_MONTHS, MONTH_TH, WARD_KPI, draftUnitPlan, groupBySub, subOf, subsOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
 
 // แท็บแผนปฏิบัติการของหน่วยงาน · อ้างอิงยุทธศาสตร์/กลยุทธ์/ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ (nso_documents key=plan)
 const currentFy = () => { const d = new Date(); return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); };
@@ -86,6 +86,28 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
     XLSX.writeFile(wb, `แผนปฏิบัติการ_${departmentName ?? departmentId}_${plan.fiscalYear}.xlsx`);
   };
 
+  /** แบบเก็บข้อมูล: ผลรายเดือนของตัวชี้วัด + ติดตามการทำกิจกรรมรายเดือน */
+  const exportCollection = async () => {
+    if (!plan) return;
+    const XLSX = await import('xlsx');
+    const wb = XLSX.utils.book_new();
+    const m = FY_MONTHS.map((x) => `${MONTH_TH[x]} ${String(x >= 10 ? plan.fiscalYear - 1 : plan.fiscalYear).slice(-2)}`);
+    const k1: (string | null)[][] = [[`แบบเก็บข้อมูลตัวชี้วัด ${departmentName ?? ''} ปีงบประมาณ ${plan.fiscalYear}`], ['กรอกผลรายเดือนในช่องเดือน · สรุปทั้งปีและผ่าน/ไม่ผ่านเทียบเป้าหมาย'],
+      ['ยุทธศาสตร์', 'กลยุทธ์', 'รหัส', 'ตัวชี้วัด', 'เป้าหมาย', ...m, 'ผลทั้งปี', 'ผ่าน/ไม่ผ่าน', 'หมายเหตุ']];
+    const k2: (string | null)[][] = [[`แบบติดตามกิจกรรม ${departmentName ?? ''} ปีงบประมาณ ${plan.fiscalYear}`], ['ช่อง "แผน" = เดือนที่วางแผนไว้ · กรอก ✓ เมื่อดำเนินการแล้ว หรือ ✗ ถ้ายังไม่ได้ทำ'],
+      ['ยุทธศาสตร์', 'กลยุทธ์', 'ตัวชี้วัด', 'กิจกรรม', 'ผู้รับผิดชอบ', ...m, 'ร้อยละที่ทำได้', 'ปัญหา/อุปสรรค']];
+    for (const s of plan.sections) for (const g of groupBySub(s)) for (const { k } of g.items) {
+      k1.push([String(s.strategyNo), g.code || '—', k.planCode ?? '', k.name, k.target, ...FY_MONTHS.map(() => ''), '', '', '']);
+      for (const a of k.activities) k2.push([String(s.strategyNo), g.code || '—', k.name, a.text, a.owner, ...FY_MONTHS.map((x) => (a.months.includes(x) ? 'แผน' : '')), '', '']);
+    }
+    const ws1 = XLSX.utils.aoa_to_sheet(k1), ws2 = XLSX.utils.aoa_to_sheet(k2);
+    ws1['!cols'] = [{ wch: 9 }, { wch: 8 }, { wch: 9 }, { wch: 50 }, { wch: 11 }, ...m.map(() => ({ wch: 8 })), { wch: 10 }, { wch: 11 }, { wch: 25 }];
+    ws2['!cols'] = [{ wch: 9 }, { wch: 8 }, { wch: 36 }, { wch: 50 }, { wch: 18 }, ...m.map(() => ({ wch: 8 })), { wch: 12 }, { wch: 25 }];
+    XLSX.utils.book_append_sheet(wb, ws1, 'ผลตัวชี้วัดรายเดือน');
+    XLSX.utils.book_append_sheet(wb, ws2, 'ติดตามกิจกรรม');
+    XLSX.writeFile(wb, `แบบเก็บข้อมูล_แผนปฏิบัติการ_${departmentName ?? departmentId}_${plan.fiscalYear}.xlsx`);
+  };
+
   const years = Array.from({ length: 6 }, (_, i) => currentFy() - 1 + i);
   const editing = edit && plan ? edit : null;
 
@@ -97,7 +119,10 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
           <p className="text-xs text-slate-500">อ้างอิงยุทธศาสตร์ กลยุทธ์ และตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มภารกิจด้านการพยาบาล{meta.updatedAt && !meta.draft ? ` · ปรับปรุงล่าสุด ${new Date(meta.updatedAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</p>
         </div>
         <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="ปีงบประมาณ" className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm">{years.map((y) => <option key={y} value={y}>ปีงบ {y}</option>)}</select>
-        {plan && <button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button>}
+        {plan && <>
+          <button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ แผนปฏิบัติการ (Excel)</button>
+          <button type="button" onClick={exportCollection} title="ผลตัวชี้วัดรายเดือน และติดตามกิจกรรมรายเดือน" className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-800">⬇ แบบเก็บข้อมูล (Excel)</button>
+        </>}
       </div>
 
       {!meta.ready && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">ยังไม่มีตารางแผนปฏิบัติการ — ผู้ดูแลระบบรันไฟล์ <code className="font-mono">supabase/unit_action_plans.sql</code> ใน Supabase SQL Editor แล้วรีเฟรชหน้านี้</p>}
@@ -184,7 +209,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
         'header' in editing
           ? <HeaderDialog s={plan.sections[editing.s]} busy={busy} onClose={() => setEdit(null)} onSave={async (v) => { const next = { ...plan, sections: plan.sections.map((x, i) => (i === editing.s ? { ...x, ...v } : x)) }; if (meta.draft) { setPlan(next); setEdit(null); } else if (await save(next)) setEdit(null); }} />
           : <KpiDialog k={editing.k === null ? null : plan.sections[editing.s].kpis[editing.k]} year={plan.fiscalYear} busy={busy} subs={subsOf(plan.sections[editing.s]).filter((u) => u.code)}
-              options={(strategy?.strategies.find((x) => x.no === plan.sections[editing.s].strategyNo)?.subs ?? []).flatMap((u) => u.kpis.filter((k) => k.code).map((k) => ({ code: k.code!, name: k.name, target: k.targets?.[Math.max(0, plan.fiscalYear - (Number((strategy!.period.match(/\d{4}/) ?? [])[0]) || plan.fiscalYear))] || k.target })))}
+              options={(strategy?.strategies.find((x) => x.no === plan.sections[editing.s].strategyNo)?.subs ?? []).flatMap((u) => u.kpis.filter((k) => k.code).map((k) => ({ code: k.code!, name: WARD_KPI[k.code!]?.name ?? k.name, target: WARD_KPI[k.code!]?.target ?? k.targets?.[Math.max(0, plan.fiscalYear - (Number((strategy!.period.match(/\d{4}/) ?? [])[0]) || plan.fiscalYear))] || k.target })))}
               onClose={() => setEdit(null)}
               onSave={async (v) => {
                 const next = { ...plan, sections: plan.sections.map((x, i) => (i !== editing.s ? x : { ...x, kpis: editing.k === null ? [...x.kpis, v] : x.kpis.map((k, j) => (j === editing.k ? v : k)) })) };

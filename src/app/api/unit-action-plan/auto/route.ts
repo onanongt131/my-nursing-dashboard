@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 // · audit     = ความสมบูรณ์ของการบันทึกทางการพยาบาล (Audit chart APIE + Audit พิเศษ) คะแนนรวม ÷ คะแนนเต็ม × 100
 // · pressure  = แผลกดทับระดับ 2–4 ÷ วันนอนเฝ้าระวัง × 1,000
 // · fall      = จำนวนอุบัติการณ์พลัดตกหกล้ม (fallSevere = เฉพาะระดับ E ขึ้นไป)
-// · readmit   = ร้อยละการลดลงของอัตรา Re-admit รายเดือนเทียบอัตราทั้งปีของปีงบก่อนหน้า
+// · readmit   = อัตรา Re-admit รายเดือน (ราย ÷ จำหน่ายเดือนก่อน × 100) · ร้อยละการลดลงเทียบปีงบก่อนอยู่ในคำอธิบาย
 // · np        = Nursing Productivity รายเดือน (สูตรเดียวกับรายงาน Productivity)
 // · phlebitis = Phlebitis ระดับ 3–4 · extravasation / infiltration = ทุกระดับ (เกณฑ์เดียวกับรายงาน IV care) ÷ วันให้สารน้ำ (device day) × 1,000
 /** note = คำอธิบายตัวเลข (แสดงเมื่อชี้) */
@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
   } catch (e) { return unexpected(e); }
 }
 
-/** ร้อยละการลดลงของอัตรา Re-admit รายเดือน เทียบอัตราทั้งปีของปีงบก่อนหน้า (นับให้หน่วยงานที่จำหน่ายครั้งก่อน) */
+/** อัตรา Re-admit รายเดือนของหน่วยงาน (นับให้หน่วยงานที่จำหน่ายครั้งก่อน เหมือนหน้า KPI dashboard) */
 async function readmitSeries(id: number, fy: number): Promise<AutoCell[]> {
   const read = async (table: string, f: (q: any) => any) => {
     const rows: Record<string, any>[] = [];
@@ -107,9 +107,11 @@ async function readmitSeries(id: number, fy: number): Promise<AutoCell[]> {
   const summaries: Summary[] = sum.map((x) => ({ department_id: x.department_id, fiscal_year: x.fiscal_year, month: x.month, status: x.status, denominator: x.prev_month_discharges }));
   const base = total(buildCells(fy - 1, [id], incidents, summaries, false), false);
   const cells = buildCells(fy, [id], incidents, summaries, false);
+  // ค่าในตาราง = อัตรา Re-admit ของเดือน (ร้อยละ) ใช้เทียบเป้าหมายเช่น < 2 · ร้อยละการลดลงเทียบปีงบก่อนแสดงในคำอธิบาย
   return cells.map((c) => {
-    if (c.rate === null || base.rate === null || base.rate <= 0) return null;
-    const value = Math.round(((base.rate - c.rate) / base.rate) * 10000) / 100;
-    return { value, n: c.approved, d: Number(c.denominator), note: `อัตราเดือนนี้ ${c.rate.toFixed(2)}% (${c.approved}/${c.denominator}) เทียบปีงบ ${fy - 1} ${base.rate.toFixed(2)}% · ลดลง ${value}%` };
+    if (c.rate === null) return null;
+    const value = Math.round(c.rate * 100) / 100;
+    const cut = base.rate !== null && base.rate > 0 ? ` · ปีงบ ${fy - 1} ${base.rate.toFixed(2)}% → ลดลง ${(((base.rate - c.rate) / base.rate) * 100).toFixed(1)}%` : '';
+    return { value, n: c.approved, d: Number(c.denominator), note: `Re-admit ${c.approved} ราย ÷ จำหน่ายเดือนก่อน ${c.denominator} × 100 = ${value}%${cut}` };
   });
 }

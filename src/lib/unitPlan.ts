@@ -19,7 +19,7 @@ const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= ma
 export type AutoKey = 'audit' | 'pressure' | 'phlebitis' | 'extravasation' | 'infiltration' | 'fall' | 'fallSevere' | 'readmit' | 'np';
 export function autoKeyOf(name: string): AutoKey | null {
   if (/พลัดตก|หกล้ม|\bFall\b/i.test(name) && !/ร้อยละ.*ประเมิน/.test(name)) return /ระดับ\s*E/i.test(name) ? 'fallSevere' : 'fall';
-  if (/Re-?admit|กลับมารักษาซ้ำ/i.test(name) && /ลดลง/.test(name)) return 'readmit';
+  if (/Re-?admit|กลับมารักษาซ้ำ/i.test(name)) return 'readmit';
   if (/Productivity|\bNP\b/i.test(name) && !/ร้อยละหน่วยงาน/.test(name)) return 'np';
   if (/Phlebitis/i.test(name)) return 'phlebitis';
   if (/Extravasation/i.test(name)) return 'extravasation';

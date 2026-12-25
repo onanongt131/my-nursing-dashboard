@@ -37,7 +37,7 @@ export default function UnitBudgetTab({ departmentId, departmentName }: { depart
   // ใช้ข้อมูลเฉพาะเมื่อเป็นของหน้าที่เปิดอยู่ (ตอนสลับหน้า ข้อมูลหน้าเดิมยังค้างจนกว่าจะโหลดเสร็จ)
   const doc = loaded && loaded.kind === page ? loaded.doc : null;
   const setDoc = (d: BudgetDoc | null, kind: BudgetKind = page) => setLoaded(d ? { kind, doc: d } : null);
-  const [meta, setMeta] = useState({ loaded: false, ready: true, canEdit: false, canSalary: false, updatedAt: null as string | null });
+  const [meta, setMeta] = useState({ loaded: false, ready: true, canEdit: false, canSalary: false, selfName: null as string | null, updatedAt: null as string | null });
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -49,7 +49,7 @@ export default function UnitBudgetTab({ departmentId, departmentName }: { depart
     const b = await r.json().catch(() => ({}));
     if (!r.ok) { setError(b.error || 'โหลดข้อมูลไม่สำเร็จ'); setMeta((m) => ({ ...m, loaded: true })); if (r.status === 403 && SALARY_KINDS.includes(kind)) setPage('expense'); return; }
     setDoc(b.content && validDoc(kind, b.content) ? b.content : emptyDoc(kind), kind);
-    setMeta({ loaded: true, ready: !!b.ready, canEdit: !!b.canEdit, canSalary: !!b.canSalary, updatedAt: b.updatedAt ?? null });
+    setMeta({ loaded: true, ready: !!b.ready, canEdit: !!b.canEdit, canSalary: !!b.canSalary, selfName: typeof b.selfName === 'string' ? b.selfName : null, updatedAt: b.updatedAt ?? null });
   }, [departmentId]);
   useEffect(() => { void load(page, year); }, [load, page, year]);
 
@@ -120,7 +120,7 @@ export default function UnitBudgetTab({ departmentId, departmentName }: { depart
 
   const years = Array.from({ length: 5 }, (_, i) => currentFy() - 2 + i);
   const edit = meta.canEdit && meta.ready;
-  const pages = PAGES.filter((p) => !SALARY_KINDS.includes(p.kind) || meta.canSalary);
+  const pages = PAGES.filter((p) => !SALARY_KINDS.includes(p.kind) || meta.canSalary || !!meta.selfName);
 
   return (
     <div className="space-y-4">
@@ -146,11 +146,11 @@ export default function UnitBudgetTab({ departmentId, departmentName }: { depart
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
       {meta.loaded && meta.ready && !meta.canEdit && <p className="text-xs text-slate-500">ดูได้อย่างเดียว · {SALARY_KINDS.includes(page) ? 'หัวหน้าหน่วยงาน' : 'บุคลากรของหน่วยงาน'}เป็นผู้กรอกข้อมูลหน้านี้</p>}
-      {SALARY_KINDS.includes(page) && <p className="text-xs text-slate-500">🔒 ข้อมูลเงินเดือนรายคน เห็นได้เฉพาะหัวหน้าหน่วยงาน ผู้ดูแลระบบ และหัวหน้าพยาบาล</p>}
+      {SALARY_KINDS.includes(page) && <p className="text-xs text-slate-500">🔒 {meta.selfName && !meta.canSalary ? `แสดงเฉพาะเงินเดือนของคุณ (${meta.selfName}) · ` : ''}ข้อมูลเงินเดือนรายคน เห็นได้เฉพาะหัวหน้าหน่วยงาน ผู้ดูแลระบบ และหัวหน้าพยาบาล</p>}
 
       {!meta.loaded || !doc ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">กำลังโหลด…</p>
         : page === 'expense' ? <Expense d={doc as ExpenseDoc} year={year} edit={edit} onChange={change} />
-        : page === 'salary' || page === 'wage' ? <People d={doc as PeopleDoc} extra={page === 'salary'} edit={edit} onChange={change} />
+        : page === 'salary' || page === 'wage' ? <People d={doc as PeopleDoc} extra={page === 'salary'} edit={edit} self={meta.canSalary ? null : meta.selfName} onChange={change} />
         : page === 'supplies' ? <Supplies d={doc as SuppliesDoc} year={year} edit={edit} onChange={change} />
         : <Repairs d={doc as RepairsDoc} edit={edit} onChange={change} />}
     </div>
@@ -223,7 +223,8 @@ function Expense({ d, year, edit, onChange }: { d: ExpenseDoc; year: number; edi
 /** หน้าเงินเดือน (extra) = พยาบาลวิชาชีพ มี พตส./ปจต · หน้าลูกจ้าง = มีคอลัมน์ตำแหน่ง PN / NA / พนักงานประจำหอ */
 const peopleCols = (extra: boolean, edit: boolean) => [11, ...(!extra ? [6.5] : []), ...FY_MONTHS.map(() => 4.5), 5.5, ...(extra ? [4, 4.5] : []), ...(edit ? [2.5] : [])];
 
-function People({ d, extra, edit, onChange }: { d: PeopleDoc; extra: boolean; edit: boolean; onChange: (d: PeopleDoc) => void }) {
+/** self = บุคลากร: เห็นและแก้ได้เฉพาะแถวของตนเอง (ชื่อล็อกตามบัญชี เพิ่มได้ 1 แถว) */
+function People({ d, extra, edit, self, onChange }: { d: PeopleDoc; extra: boolean; edit: boolean; self: string | null; onChange: (d: PeopleDoc) => void }) {
   const setP = (i: number, p: Partial<PeopleDoc['people'][number]>) => onChange({ people: d.people.map((x, j) => (j === i ? { ...x, ...p } : x)) });
   const monthTotal = (i: number) => d.people.reduce((t, p) => t + (p.months[i] ?? 0), 0);
   return (
@@ -238,7 +239,7 @@ function People({ d, extra, edit, onChange }: { d: PeopleDoc; extra: boolean; ed
           <tbody>
             {d.people.map((p, i) => (
               <tr key={i}>
-                <td className="sticky left-0 z-10 border border-slate-200 bg-white px-1">{edit ? <input value={p.name} onChange={(e) => setP(i, { name: e.target.value.slice(0, 200) })} className="w-full rounded px-1 py-0.5 text-xs focus:bg-slate-50 focus:outline-none" placeholder="ชื่อ-สกุล" /> : <span className="block truncate px-1 text-xs">{p.name}</span>}</td>
+                <td className="sticky left-0 z-10 border border-slate-200 bg-white px-1">{edit && !self ? <input value={p.name} onChange={(e) => setP(i, { name: e.target.value.slice(0, 200) })} className="w-full rounded px-1 py-0.5 text-xs focus:bg-slate-50 focus:outline-none" placeholder="ชื่อ-สกุล" /> : <span className="block truncate px-1 text-xs">{p.name}</span>}</td>
                 {!extra && <td className="border border-slate-200 px-0.5 text-xs">{edit
                   ? <select value={p.role ?? 'wk'} onChange={(e) => setP(i, { role: e.target.value as Role })} className="w-full bg-transparent py-0.5 text-xs focus:outline-none">{WAGE_ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}</select>
                   : <span className="block truncate px-1">{WAGE_ROLES.find((r) => r.key === (p.role ?? 'wk'))?.label}</span>}</td>}
@@ -248,7 +249,7 @@ function People({ d, extra, edit, onChange }: { d: PeopleDoc; extra: boolean; ed
                 {edit && <td className="border border-slate-200 px-1 text-center"><button type="button" onClick={() => onChange({ people: d.people.filter((_, j) => j !== i) })} className="text-xs text-rose-600 hover:underline">ลบ</button></td>}
               </tr>
             ))}
-            {!d.people.length && <tr><td colSpan={peopleCols(extra, edit).length} className="border border-slate-200 px-3 py-4 text-center text-slate-400">ยังไม่มีรายชื่อ{edit ? ' — กด ✚ เพิ่มรายชื่อ ด้านล่าง หรือ ⬆ นำเข้าจาก Excel ด้านบน' : ''}</td></tr>}
+            {!d.people.length && <tr><td colSpan={peopleCols(extra, edit).length} className="border border-slate-200 px-3 py-4 text-center text-slate-400">{self ? `ยังไม่มีข้อมูลของ ${self}${edit ? ' — กด ✚ เพิ่มข้อมูลของฉัน ด้านล่าง' : ''}` : `ยังไม่มีรายชื่อ${edit ? ' — กด ✚ เพิ่มรายชื่อ ด้านล่าง หรือ ⬆ นำเข้าจาก Excel ด้านบน' : ''}`}</td></tr>}
             <tr className="bg-slate-100 font-bold">
               <th scope="row" colSpan={extra ? 1 : 2} className="sticky left-0 z-10 border border-slate-200 bg-slate-100 px-2 py-1.5 text-left text-xs">รวม ({d.people.length} คน)</th>
               {FY_MONTHS.map((_, i) => <td key={i} className={`${td} px-2`}>{fmt(monthTotal(i))}</td>)}
@@ -260,7 +261,7 @@ function People({ d, extra, edit, onChange }: { d: PeopleDoc; extra: boolean; ed
         </table>
       </div>
       {edit && <div className="flex flex-wrap items-center gap-3 text-xs">
-        <button type="button" onClick={() => onChange({ people: [...d.people, { name: '', months: blank(12), ...(extra ? { pts: null, pos: null } : { role: 'wk' as const }) }] })} className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-100">✚ เพิ่มรายชื่อ</button>
+        {(!self || !d.people.length) && <button type="button" onClick={() => onChange({ people: [...d.people, { name: self ?? '', months: blank(12), ...(extra ? { pts: null, pos: null } : { role: 'wk' as const }) }] })} className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-100">{self ? '✚ เพิ่มข้อมูลของฉัน' : '✚ เพิ่มรายชื่อ'}</button>}
         <span className="text-slate-400">เคล็ดลับ: กรอกเดือน ต.ค. แล้วกด</span>
         <button type="button" onClick={() => onChange({ people: d.people.map((p) => ({ ...p, months: p.months.map((v, i) => (i === 0 ? v : v ?? p.months[0])) })) })} className="font-semibold text-sky-700 hover:underline">คัดลอกเงินเดือน ต.ค. ไปเดือนที่ว่าง</button>
       </div>}

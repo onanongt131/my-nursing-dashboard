@@ -51,6 +51,13 @@ export type Person = { name: string; months: Num[]; pts?: Num; pos?: Num; /** �
 export const ROLES = [{ key: 'rn', label: 'พยาบาลวิชาชีพ' }, { key: 'pn', label: 'ผู้ช่วยพยาบาล (PN)' }, { key: 'na', label: 'ผู้ช่วยเหลือคนไข้ (NA)' }, { key: 'wk', label: 'พนักงานประจำหอ' }] as const;
 export type Role = (typeof ROLES)[number]['key'];
 /** ตำแหน่งในหน้าเงินเดือนลูกจ้าง (หน้าเงินเดือน = พยาบาลวิชาชีพ) */
+/** ชื่อสำหรับจับคู่บัญชีผู้ใช้กับแถวในหน้าเงินเดือน: ตัดคำนำหน้าและช่องว่าง */
+const TITLES = /^(นางสาว|น\.ส\.|นาง|นาย|ว่าที่\s*ร\.?\s*[ตทอ]\.?(\s*หญิง)?|ดร\.|Miss|Mrs\.?|Ms\.?|Mr\.?)\s*/i;
+export function personKey(name: string): string {
+  let s = name.trim();
+  for (let i = 0; i < 3; i++) s = s.replace(TITLES, '');
+  return s.replace(/\s+/g, '').toLowerCase();
+}
 export const WAGE_ROLES = ROLES.filter((r) => r.key !== 'rn');
 export type PeopleDoc = { people: Person[] };
 export type SupplyItem = { name: string; days: Num[] };

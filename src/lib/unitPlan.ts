@@ -15,6 +15,15 @@ export type UnitSection = { strategyNo: number; strategyName: string; strategy: 
 export type UnitPlan = { fiscalYear: number; sections: UnitSection[] };
 
 const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
+/** ตัวชี้วัดที่ดึงผลรายเดือนจากข้อมูลในระบบได้ (ตามชื่อตัวชี้วัด) */
+export type AutoKey = 'audit' | 'pressure' | 'phlebitis';
+export function autoKeyOf(name: string): AutoKey | null {
+  if (/Phlebitis/i.test(name)) return 'phlebitis';
+  if (/แผลกดทับ|Pressure\s*Sore/i.test(name) && /อัตรา|ต่อ\s*1,?000/.test(name)) return 'pressure';
+  if (/ความสมบูรณ์.*บันทึก|Audit\s*chart/i.test(name)) return 'audit';
+  return null;
+}
+export const AUTO_LABEL: Record<AutoKey, string> = { audit: 'Audit chart', pressure: 'แผลกดทับ (สรุปรายเดือน + อุบัติการณ์)', phlebitis: 'IV care' };
 export const validMonthly = (v: unknown): v is string[] => Array.isArray(v) && v.length === 12 && v.every((x) => str(x, 50));
 
 /** เทียบผลกับเป้าหมาย เช่น "≥ 90%", "< 2", "0", "90–110%", "ผ่าน" · null = เทียบไม่ได้ */

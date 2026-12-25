@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PlanDoc } from '@/lib/planSeed';
-import { FY_MONTHS, MONTH_TH, draftUnitPlanFrom, unitKpiFromPlan, planKeyFor, groupBySub, groupsOf, meetsTarget, sectionFromPlan, subOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
+import type { AutoSeries } from '@/app/api/unit-action-plan/auto/route';
+import { FY_MONTHS, MONTH_TH, draftUnitPlanFrom, unitKpiFromPlan, planKeyFor, groupBySub, groupsOf, meetsTarget, autoKeyOf, AUTO_LABEL, sectionFromPlan, subOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
 
 // แท็บแผนปฏิบัติการของหน่วยงาน · อ้างอิงยุทธศาสตร์/กลยุทธ์/ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ (nso_documents key=plan)
 /** ลำดับปีในช่วงแผน (ใช้เลือกค่าเป้าหมายรายปี) */
@@ -20,6 +21,15 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
   const [strategy, setStrategy] = useState<PlanDoc | null>(null);
   const [edit, setEdit] = useState<Edit>(null);
   const [view, setView] = useState<'plan' | 'results'>('plan');
+  // ผลที่คำนวณจากข้อมูลในระบบ (Audit chart / แผลกดทับ / IV care)
+  const [auto, setAuto] = useState<AutoSeries | null>(null);
+  useEffect(() => {
+    let live = true; setAuto(null);
+    fetch(`/api/unit-action-plan/auto?department_id=${departmentId}&year=${year}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((b) => { if (live && b) setAuto(b); }).catch(() => {});
+    return () => { live = false; };
+  }, [departmentId, year]);
+  /** ผลเดือนที่ i: ข้อมูลในระบบมาก่อน ไม่มีจึงใช้ที่กรอกเอง */
+  const autoAt = (k: UnitKpi, i: number) => { const key = autoKeyOf(k.name); const c = key && auto?.[key][i]; return c ? String(c.value) : null; };
   const [busy, setBusy] = useState(false);
   /** แผนที่บันทึกไว้ก่อนสร้างร่างใหม่ (กดยกเลิกแล้วกลับมาใช้) */
   const [saved, setSaved] = useState<UnitPlan | null>(null);
@@ -106,7 +116,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
     const k2: (string | null)[][] = [[`แบบติดตามกิจกรรม ${departmentName ?? ''} ปีงบประมาณ ${plan.fiscalYear}`], ['ช่อง "แผน" = เดือนที่วางแผนไว้ · กรอก ✓ เมื่อดำเนินการแล้ว หรือ ✗ ถ้ายังไม่ได้ทำ'],
       ['ยุทธศาสตร์', 'กลยุทธ์', 'ตัวชี้วัด', 'กิจกรรม', 'ผู้รับผิดชอบ', ...m, 'ร้อยละที่ทำได้', 'ปัญหา/อุปสรรค']];
     for (const s of plan.sections) for (const g of groupBySub(s)) for (const { k } of g.items) {
-      k1.push([String(s.strategyNo), g.code || '—', k.planCode ?? '', k.name, k.target, ...FY_MONTHS.map((_, i) => k.monthly?.[i] ?? ''), '', '', '']);
+      k1.push([String(s.strategyNo), g.code || '—', k.planCode ?? '', k.name, k.target, ...FY_MONTHS.map((_, i) => autoAt(k, i) ?? k.monthly?.[i] ?? ''), '', '', '']);
       for (const a of k.activities) k2.push([String(s.strategyNo), g.code || '—', k.name, a.text, a.owner, ...FY_MONTHS.map((x) => (a.months.includes(x) ? 'แผน' : '')), '', '']);
     }
     const ws1 = XLSX.utils.aoa_to_sheet(k1), ws2 = XLSX.utils.aoa_to_sheet(k2);
@@ -149,7 +159,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
       </div>}
 
       {!meta.loaded ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">กำลังโหลด…</p> : plan && view === 'results' && !meta.draft && meta.updatedAt ? (
-        <MonthlyResults plan={plan} edit={meta.canRecord && meta.ready} onSaved={(next) => { setPlan(next); setMeta((m) => ({ ...m, updatedAt: new Date().toISOString() })); }}
+        <MonthlyResults plan={plan} auto={auto} edit={meta.canRecord && meta.ready} onSaved={(next) => { setPlan(next); setMeta((m) => ({ ...m, updatedAt: new Date().toISOString() })); }}
           save={async (list) => {
             const r = await fetch('/api/unit-action-plan', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ department_id: Number(departmentId), year: plan.fiscalYear, monthly: list }) });
             const b = await r.json().catch(() => ({}));
@@ -335,7 +345,7 @@ function KpiDialog({ k, year, options, subs, busy, onClose, onSave }: { k: UnitK
 type MonthlyRow = { s: number; k: number; name: string; values: string[] };
 const emptyMonths = () => Array.from({ length: 12 }, () => '');
 /** ผลตัวชี้วัดรายเดือน: กรอกผลแต่ละเดือน เทียบเป้าหมาย (เขียว = ผ่าน แดง = ไม่ผ่าน) */
-function MonthlyResults({ plan, edit, save, onSaved }: { plan: UnitPlan; edit: boolean; save: (list: MonthlyRow[]) => Promise<void>; onSaved: (p: UnitPlan) => void }) {
+function MonthlyResults({ plan, auto, edit, save, onSaved }: { plan: UnitPlan; auto: AutoSeries | null; edit: boolean; save: (list: MonthlyRow[]) => Promise<void>; onSaved: (p: UnitPlan) => void }) {
   const [vals, setVals] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -357,7 +367,7 @@ function MonthlyResults({ plan, edit, save, onSaved }: { plan: UnitPlan; edit: b
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600">
-        <span className="flex-1">กรอกผลของแต่ละเดือน เช่น 92.5, 0, ผ่าน · ช่อง<span className="mx-1 rounded bg-emerald-50 px-1.5 text-emerald-800">เขียว</span>= ผ่านเป้าหมาย ·<span className="mx-1 rounded bg-rose-50 px-1.5 text-rose-700">แดง</span>= ไม่ผ่าน{!edit && ' · ดูได้อย่างเดียว'}</span>
+        <span className="flex-1">กรอกผลของแต่ละเดือน เช่น 92.5, 0, ผ่าน · ตัวชี้วัดที่มี ⟳ ดึงผลจากข้อมูลที่ลงในระบบให้อัตโนมัติ (ชี้ที่ตัวเลขเพื่อดูตัวตั้ง/ตัวหาร) · ช่อง<span className="mx-1 rounded bg-emerald-50 px-1.5 text-emerald-800">เขียว</span>= ผ่านเป้าหมาย ·<span className="mx-1 rounded bg-rose-50 px-1.5 text-rose-700">แดง</span>= ไม่ผ่าน{!edit && ' · ดูได้อย่างเดียว'}</span>
         {msg && <span role="status" className={msg.ok ? 'text-emerald-700' : 'text-rose-700'}>{msg.text}</span>}
         {edit && <button type="button" onClick={submit} disabled={busy || !dirty} className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'กำลังบันทึก…' : dirty ? 'บันทึกผล' : 'บันทึกแล้ว'}</button>}
       </div>
@@ -379,17 +389,22 @@ function MonthlyResults({ plan, edit, save, onSaved }: { plan: UnitPlan; edit: b
                 {groupBySub(sec).map((g) => <React.Fragment key={g.code || 'none'}>
                   {g.code && <tr><td colSpan={15} className="border border-slate-200 bg-slate-50/60 px-2 py-1 font-semibold text-slate-600"><span className="mr-1.5 rounded bg-white px-1.5 font-mono ring-1 ring-slate-200">{g.code}</span>{g.name}</td></tr>}
                   {g.items.map(({ k: kp, index: k }) => {
+                    const ak = autoKeyOf(kp.name);
+                    const autoCells = ak && auto ? auto[ak] : null;
                     const v = get(s, k);
-                    const checks = v.map((x) => meetsTarget(kp.target, x)).filter((x) => x !== null) as boolean[];
+                    const shown = v.map((x, j) => (autoCells?.[j] ? String(autoCells[j]!.value) : x));
+                    const checks = shown.map((x) => meetsTarget(kp.target, x)).filter((x) => x !== null) as boolean[];
                     return <tr key={k} className="align-top">
-                      <td className="border border-slate-200 px-2 py-1.5 font-medium text-slate-800">{kp.name}{kp.planCode && <span className="ml-1.5 rounded bg-emerald-50 px-1 font-mono text-[10px] text-emerald-700">{kp.planCode}</span>}</td>
+                      <td className="border border-slate-200 px-2 py-1.5 font-medium text-slate-800">{kp.name}{kp.planCode && <span className="ml-1.5 rounded bg-emerald-50 px-1 font-mono text-[10px] text-emerald-700">{kp.planCode}</span>}
+                        {ak && <span className="mt-0.5 block text-[10px] font-normal text-sky-700">⟳ ดึงจาก {AUTO_LABEL[ak]} (รายการที่อนุมัติแล้ว)</span>}</td>
                       <td className="border border-slate-200 px-1 py-1.5 text-center font-semibold text-emerald-700">{kp.target || '—'}</td>
-                      {v.map((x, j) => <td key={j} className={`border border-slate-200 p-0 ${tone(meetsTarget(kp.target, x))}`}>
-                        {edit ? <input value={x} aria-label={`${kp.name} ${MONTH_TH[FY_MONTHS[j]]}`} maxLength={50}
+                      {v.map((x, j) => { const ac = autoCells?.[j]; return <td key={j} className={`border border-slate-200 p-0 ${tone(meetsTarget(kp.target, shown[j]))}`}>
+                        {ac ? <span title={`${ak === 'audit' ? `${ac.n} / ${ac.d} คะแนน` : ak === 'pressure' ? `${ac.n} ราย / ${ac.d} วันนอน × 1,000` : `${ac.n} ราย / ${ac.d} device day × 1,000`} · ดึงจากข้อมูลในระบบ`} className="block px-1 py-1.5 text-center underline decoration-sky-300 decoration-dotted underline-offset-2">{ac.value}</span>
+                        : edit ? <input value={x} aria-label={`${kp.name} ${MONTH_TH[FY_MONTHS[j]]}`} maxLength={50}
                             onChange={(e) => setVals((o) => ({ ...o, [key(s, k)]: v.map((y, n) => (n === j ? e.target.value : y)) }))}
                             className="w-full bg-transparent px-1 py-1.5 text-center focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400" />
                           : <span className="block px-1 py-1.5 text-center">{x}</span>}
-                      </td>)}
+                      </td>; })}
                       <td className="border border-slate-200 px-1 py-1.5 text-center text-slate-600">{checks.length ? `${checks.filter(Boolean).length}/${checks.length}` : '—'}</td>
                     </tr>;
                   })}

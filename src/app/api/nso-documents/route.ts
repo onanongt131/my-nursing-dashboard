@@ -10,6 +10,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 // เอกสาร NSO (supabase/nso_documents.sql) · อ่านได้ทุกคนที่เข้าสู่ระบบ · แก้ไขได้เฉพาะ admin / หัวหน้าพยาบาล
+const SEED_52 = PLAN_SEED.strategies.flatMap((s) => s.subs).find((u) => u.code === '5.2')?.kpis;
 const SEEDS: Record<string, unknown> = { swot: SWOT_SEED, strategy_map: STRATEGY_MAP_SEED, ...Object.fromEntries(PLAN_EDITIONS.map((e) => [e.key, e.seed])) };
 const DEFAULT_STATUS: Record<string, string> = Object.fromEntries(PLAN_EDITIONS.map((e) => [e.key, e.defaultStatus]));
 const isPlanKey = (key: string) => PLAN_EDITIONS.some((e) => e.key === key);
@@ -67,7 +68,8 @@ export async function GET(request: NextRequest) {
     // รุ่น 2 → 3: เติม KPI Dictionary ร่างให้ตัวชี้วัดที่ยังไม่มี (จับคู่ด้วยรหัส) โดยไม่แตะส่วนอื่น
     const withDict = key === 'plan' && !!saved && revision >= 2 && revision < PLAN_REVISION
       ? { ...saved, strategies: (saved.strategies ?? []).map((s) => ({ ...s, subs: s.subs.map((u) => ({ ...u,
-          kpis: u.kpis.map((k) => (k.dict || !k.code || !PLAN_KPI_DICT[k.code] ? k : { ...k, dict: PLAN_KPI_DICT[k.code] })),
+          // รุ่น 5: ตัวชี้วัดกลยุทธ์ 5.2 ชุดใหม่ (แทนทั้งกลยุทธ์ รหัสเดิมเปลี่ยนความหมาย)
+          kpis: revision < 5 && u.code === '5.2' ? (SEED_52 ?? u.kpis) : u.kpis.map((k) => (k.dict || !k.code || !PLAN_KPI_DICT[k.code] ? k : { ...k, dict: PLAN_KPI_DICT[k.code] })),
           // รุ่น 4: แยกกิจกรรมสำคัญเป็นข้อ เฉพาะข้อความที่ยังตรงกับต้นฉบับ (ไม่ทับที่ผู้ใช้แก้แล้ว)
           ...(u.projects ? { projects: u.projects.map((p) => { const seed = SEED_ACTIVITIES.get(p.code); return seed && seed.replace(/; /g, ' ') === p.activities ? { ...p, activities: seed } : p; }) } : {}),
         })) })) }

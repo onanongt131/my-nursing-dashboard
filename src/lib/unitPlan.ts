@@ -9,12 +9,29 @@ const ALL = [...FY_MONTHS];
 export type UnitActivity = { text: string; months: number[]; owner: string };
 /** results = ผลลัพธ์ย้อนหลัง 3 ปี (เก่า → ใหม่) */
 /** sub = รหัสกลยุทธ์ (เช่น 1.1) ใช้จัดกลุ่ม · ถ้าไม่ระบุใช้จาก planCode */
-export type UnitKpi = { name: string; planCode: string | null; sub?: string | null; results: [string, string, string]; target: string; activities: UnitActivity[] };
+export type UnitKpi = { name: string; planCode: string | null; sub?: string | null; results: [string, string, string]; target: string; activities: UnitActivity[]; /** ผลรายเดือนของปีงบนี้ ต.ค.→ก.ย. (12 ช่อง) */ monthly?: string[] };
 /** groups = กลุ่มตัวชี้วัด (เช่น กลุ่มโรคของแผน 2569) เมื่อกลยุทธ์ไม่ได้แยกเป็นรายข้อ · ไม่มี = จัดกลุ่มตามรายการกลยุทธ์ */
 export type UnitSection = { strategyNo: number; strategyName: string; strategy: string; goal: string; kpis: UnitKpi[]; groups?: { code: string; name: string }[] };
 export type UnitPlan = { fiscalYear: number; sections: UnitSection[] };
 
 const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
+export const validMonthly = (v: unknown): v is string[] => Array.isArray(v) && v.length === 12 && v.every((x) => str(x, 50));
+
+/** เทียบผลกับเป้าหมาย เช่น "≥ 90%", "< 2", "0", "90–110%", "ผ่าน" · null = เทียบไม่ได้ */
+export function meetsTarget(target: string, value: string): boolean | null {
+  const v = value.trim(); if (!v) return null;
+  const n = Number(v.replace(/[%,\s]/g, ''));
+  const t = target.replace(/,/g, '');
+  if (/^\s*(ผ่าน|มี|ทุกเดือน)\s*$/.test(t)) return /^(ผ่าน|มี|✓|ใช่)/.test(v) ? true : /^(ไม่|✗)/.test(v) ? false : null;
+  if (!Number.isFinite(n)) return /^(ผ่าน|✓)/.test(v) ? true : /^(ไม่ผ่าน|✗)/.test(v) ? false : null;
+  const range = t.match(/(\d+(?:\.\d+)?)\s*[–-]\s*(\d+(?:\.\d+)?)/);
+  if (range) return n >= Number(range[1]) && n <= Number(range[2]);
+  const m = t.match(/(≥|>=|≤|<=|>|<|=)?\s*(\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const x = Number(m[2]);
+  const op = m[1] ?? (/ขึ้นไป|อย่างน้อย/.test(t) ? '≥' : /ไม่เกิน/.test(t) ? '≤' : undefined);
+  switch (op) { case '≥': case '>=': return n >= x; case '≤': case '<=': return n <= x; case '>': return n > x; case '<': return n < x; default: return n === x; }
+}
 /** ตรวจรูปแบบข้อมูลก่อนบันทึก */
 export function validUnitPlan(v: unknown): v is UnitPlan {
   if (!v || typeof v !== 'object') return false;
@@ -23,7 +40,7 @@ export function validUnitPlan(v: unknown): v is UnitPlan {
   return p.sections.every((s) => s && Number.isInteger(s.strategyNo) && str(s.strategyName, 300) && str(s.strategy, 2000) && str(s.goal, 2000)
     && (s.groups === undefined || (Array.isArray(s.groups) && s.groups.length <= 40 && s.groups.every((g) => g && str(g.code, 20) && str(g.name, 500))))
     && Array.isArray(s.kpis) && s.kpis.length <= 60 && s.kpis.every((k) => k && str(k.name, 500) && (k.planCode === null || str(k.planCode, 20)) && (k.sub === undefined || k.sub === null || str(k.sub, 20)) && str(k.target, 100)
-      && Array.isArray(k.results) && k.results.length === 3 && k.results.every((r) => str(r, 50))
+      && Array.isArray(k.results) && k.results.length === 3 && k.results.every((r) => str(r, 50)) && (k.monthly === undefined || validMonthly(k.monthly))
       && Array.isArray(k.activities) && k.activities.length <= 30 && k.activities.every((a) => a && str(a.text, 1000) && str(a.owner, 200)
         && Array.isArray(a.months) && a.months.every((m) => Number.isInteger(m) && m >= 1 && m <= 12))));
 }

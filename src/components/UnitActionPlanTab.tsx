@@ -399,7 +399,7 @@ function MonthlyResults({ plan, auto, edit, save, onSaved }: { plan: UnitPlan; a
                         {ak && <span className="mt-0.5 block text-[10px] font-normal text-sky-700">⟳ ดึงจาก {AUTO_LABEL[ak]} (รายการที่อนุมัติแล้ว)</span>}</td>
                       <td className="border border-slate-200 px-1 py-1.5 text-center font-semibold text-emerald-700">{kp.target || '—'}</td>
                       {v.map((x, j) => { const ac = autoCells?.[j]; return <td key={j} className={`border border-slate-200 p-0 ${tone(meetsTarget(kp.target, shown[j]))}`}>
-                        {ac ? <span title={`${ak === 'audit' ? `${ac.n} / ${ac.d} คะแนน` : ak === 'pressure' ? `${ac.n} ราย / ${ac.d} วันนอน × 1,000` : `${ac.n} ราย / ${ac.d} device day × 1,000`} · ดึงจากข้อมูลในระบบ`} className="block px-1 py-1.5 text-center underline decoration-sky-300 decoration-dotted underline-offset-2">{ac.value}</span>
+                        {ac ? <span title={ac.note ? `${ac.note} · ดึงจากข้อมูลในระบบ` : `${ak === 'audit' ? `${ac.n} / ${ac.d} คะแนน` : ak === 'pressure' ? `${ac.n} ราย / ${ac.d} วันนอน × 1,000` : `${ac.n} ราย / ${ac.d} device day × 1,000`} · ดึงจากข้อมูลในระบบ`} className="block px-1 py-1.5 text-center underline decoration-sky-300 decoration-dotted underline-offset-2">{ac.value}</span>
                         : edit ? <input value={x} aria-label={`${kp.name} ${MONTH_TH[FY_MONTHS[j]]}`} maxLength={50}
                             onChange={(e) => setVals((o) => ({ ...o, [key(s, k)]: v.map((y, n) => (n === j ? e.target.value : y)) }))}
                             className="w-full bg-transparent px-1 py-1.5 text-center focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400" />

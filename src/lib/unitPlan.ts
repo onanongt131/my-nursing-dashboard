@@ -16,8 +16,11 @@ export type UnitPlan = { fiscalYear: number; sections: UnitSection[] };
 
 const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
 /** ตัวชี้วัดที่ดึงผลรายเดือนจากข้อมูลในระบบได้ (ตามชื่อตัวชี้วัด) */
-export type AutoKey = 'audit' | 'pressure' | 'phlebitis' | 'extravasation' | 'infiltration';
+export type AutoKey = 'audit' | 'pressure' | 'phlebitis' | 'extravasation' | 'infiltration' | 'fall' | 'fallSevere' | 'readmit' | 'np';
 export function autoKeyOf(name: string): AutoKey | null {
+  if (/พลัดตก|หกล้ม|\bFall\b/i.test(name) && !/ร้อยละ.*ประเมิน/.test(name)) return /ระดับ\s*E/i.test(name) ? 'fallSevere' : 'fall';
+  if (/Re-?admit|กลับมารักษาซ้ำ/i.test(name) && /ลดลง/.test(name)) return 'readmit';
+  if (/Productivity|\bNP\b/i.test(name) && !/ร้อยละหน่วยงาน/.test(name)) return 'np';
   if (/Phlebitis/i.test(name)) return 'phlebitis';
   if (/Extravasation/i.test(name)) return 'extravasation';
   if (/Infiltration/i.test(name)) return 'infiltration';
@@ -25,7 +28,7 @@ export function autoKeyOf(name: string): AutoKey | null {
   if (/ความสมบูรณ์.*บันทึก|Audit\s*chart/i.test(name)) return 'audit';
   return null;
 }
-export const AUTO_LABEL: Record<AutoKey, string> = { audit: 'Audit chart', pressure: 'แผลกดทับ (สรุปรายเดือน + อุบัติการณ์)', phlebitis: 'IV care', extravasation: 'IV care', infiltration: 'IV care' };
+export const AUTO_LABEL: Record<AutoKey, string> = { audit: 'Audit chart', pressure: 'แผลกดทับ (สรุปรายเดือน + อุบัติการณ์)', phlebitis: 'IV care', extravasation: 'IV care', infiltration: 'IV care', fall: 'พลัดตกหกล้ม', fallSevere: 'พลัดตกหกล้ม', readmit: 'Re-admit', np: 'สถิติหอผู้ป่วยรายวัน (NP)' };
 export const validMonthly = (v: unknown): v is string[] => Array.isArray(v) && v.length === 12 && v.every((x) => str(x, 50));
 
 /** เทียบผลกับเป้าหมาย เช่น "≥ 90%", "< 2", "0", "90–110%", "ผ่าน" · null = เทียบไม่ได้ */

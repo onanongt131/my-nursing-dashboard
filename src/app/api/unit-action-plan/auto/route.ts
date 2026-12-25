@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { canRead, currentUser, db, fail, unexpected } from '@/lib/audits/chartServer';
 import { aggregateNursingAudits } from '@/lib/audits/report';
 import { reviewMonth } from '@/lib/review/period';
+import { monthlyProductivity, type DailyProductivity } from '@/lib/productivityReport';
+import { buildCells, total, type Incident, type Summary } from '@/lib/readmitAmaReport';
+import { readmitAttributor } from '@/lib/readmitAttribution';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -9,9 +12,13 @@ export const dynamic = 'force-dynamic';
 // ผลตัวชี้วัดรายเดือนที่คำนวณจากข้อมูลที่หน่วยงานลงในระบบ (เฉพาะรายการที่อนุมัติแล้ว) สำหรับแผนปฏิบัติการ
 // · audit     = ความสมบูรณ์ของการบันทึกทางการพยาบาล (Audit chart APIE + Audit พิเศษ) คะแนนรวม ÷ คะแนนเต็ม × 100
 // · pressure  = แผลกดทับระดับ 2–4 ÷ วันนอนเฝ้าระวัง × 1,000
+// · fall      = จำนวนอุบัติการณ์พลัดตกหกล้ม (fallSevere = เฉพาะระดับ E ขึ้นไป)
+// · readmit   = ร้อยละการลดลงของอัตรา Re-admit รายเดือนเทียบอัตราทั้งปีของปีงบก่อนหน้า
+// · np        = Nursing Productivity รายเดือน (สูตรเดียวกับรายงาน Productivity)
 // · phlebitis = Phlebitis ระดับ 3–4 · extravasation / infiltration = ทุกระดับ (เกณฑ์เดียวกับรายงาน IV care) ÷ วันให้สารน้ำ (device day) × 1,000
-export type AutoCell = { value: number; n: number; d: number } | null;
-export type AutoSeries = Record<'audit' | 'pressure' | 'phlebitis' | 'extravasation' | 'infiltration', AutoCell[]>;
+/** note = คำอธิบายตัวเลข (แสดงเมื่อชี้) */
+export type AutoCell = { value: number; n: number; d: number; note?: string } | null;
+export type AutoSeries = Record<'audit' | 'pressure' | 'phlebitis' | 'extravasation' | 'infiltration' | 'fall' | 'fallSevere' | 'readmit' | 'np', AutoCell[]>;
 const FY_MONTHS = [10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 export async function GET(request: NextRequest) {
@@ -42,9 +49,16 @@ export async function GET(request: NextRequest) {
       readAll('iv_care_monthly_summaries', 'id,audit_month,total_infusion_days', (x) => x.gte('audit_month', startM).lt('audit_month', endM)),
       readAll('iv_care_complications', 'id,record_date,complication,grade', (x) => x.gte('record_date', start).lt('record_date', end)),
     ]);
+    const [fallSum, fallInc, np, readmit] = await Promise.all([
+      readAll('fall_monthly_summary', 'id,fiscal_year,month', (x) => x.eq('fiscal_year', fy)),
+      readAll('fall_incident_records', 'id,incident_date,severity', (x) => x.gte('incident_date', start).lt('incident_date', end)),
+      (async () => { const { data, error } = await db().from('daily_staffing').select('id,department_id,date,np').eq('department_id', String(id)).gte('date', start).lt('date', end).limit(5000); if (error) return []; return (data ?? []) as Record<string, any>[]; })(),
+      readmitSeries(id, fy),
+    ]);
+    const npByMonth = new Map(monthlyProductivity(np as DailyProductivity[]).map((m) => [m.month, m.np_value]));
     const liveAudit = aggregateNursingAudits(audits.map((r) => ({ ...r, status: 'approved' }))).items as Record<string, any>[];
     const cell = (n: number, d: number, k: number): AutoCell => (d > 0 ? { value: Math.round((n / d) * k * 100) / 100, n, d } : null);
-    const out: AutoSeries = { audit: [], pressure: [], phlebitis: [], extravasation: [], infiltration: [] };
+    const out: AutoSeries = { audit: [], pressure: [], phlebitis: [], extravasation: [], infiltration: [], fall: [], fallSevere: [], readmit, np: [] };
     for (const p of periods) {
       let score = 0, max = 0;
       for (const r of liveAudit.filter((r) => r.audit_month === p)) { score += r.a + r.p + r.i + r.e; max += r.total_apie; }
@@ -59,7 +73,43 @@ export async function GET(request: NextRequest) {
       out.phlebitis.push(hasIv ? cell(iv('Phlebitis', [3, 4]), ivDays, 1000) : null);
       out.extravasation.push(hasIv ? cell(iv('Extravasation', [1, 2, 3, 4]), ivDays, 1000) : null);
       out.infiltration.push(hasIv ? cell(iv('Infiltration', [1, 2, 3, 4]), ivDays, 1000) : null);
+      const m = Number(p.slice(5, 7));
+      const falls = fallInc.filter((r) => String(r.incident_date).startsWith(p));
+      const hasFall = falls.length > 0 || fallSum.some((r) => Number(r.month) === m);
+      const severe = falls.filter((r) => ['E', 'F', 'G', 'H', 'I'].includes(String(r.severity || '').toUpperCase())).length;
+      out.fall.push(hasFall ? { value: falls.length, n: falls.length, d: 0, note: `${falls.length} ครั้ง (ระดับ E ขึ้นไป ${severe})` } : null);
+      out.fallSevere.push(hasFall ? { value: severe, n: severe, d: 0, note: `ระดับ E ขึ้นไป ${severe} ครั้ง จากทั้งหมด ${falls.length}` } : null);
+      const npv = npByMonth.get(m);
+      out.np.push(npv != null && Number.isFinite(npv) ? { value: Math.round(npv * 100) / 100, n: 0, d: 0, note: 'NP เฉลี่ยรายเดือนจากสถิติรายวัน' } : null);
     }
     return NextResponse.json(out, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }
+}
+
+/** ร้อยละการลดลงของอัตรา Re-admit รายเดือน เทียบอัตราทั้งปีของปีงบก่อนหน้า (นับให้หน่วยงานที่จำหน่ายครั้งก่อน) */
+async function readmitSeries(id: number, fy: number): Promise<AutoCell[]> {
+  const read = async (table: string, f: (q: any) => any) => {
+    const rows: Record<string, any>[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await f(db().from(table).select(table === 'readmit_incident_records' ? 'id,department_id,status,admit_date,discharge_ward' : '*')).eq('status', 'approved').order('id').range(offset, offset + 999);
+      if (error) return rows;
+      rows.push(...(data ?? []));
+      if ((data ?? []).length < 1000) return rows;
+    }
+  };
+  const [inc, sum, deptRes] = await Promise.all([
+    read('readmit_incident_records', (q) => q.gte('admit_date', `${fy - 545}-10-01`).lt('admit_date', `${fy - 543}-10-01`)),
+    read('readmit_monthly_summary', (q) => q.eq('department_id', id).in('fiscal_year', [fy - 2, fy - 1, fy])),
+    db().from('departments').select('id,Department'),
+  ]);
+  const attribute = readmitAttributor(deptRes.data ?? []);
+  const incidents: Incident[] = inc.map((x) => ({ id: x.id, department_id: attribute(x as any).department_id, status: x.status, date: x.admit_date })).filter((x) => Number(x.department_id) === id);
+  const summaries: Summary[] = sum.map((x) => ({ department_id: x.department_id, fiscal_year: x.fiscal_year, month: x.month, status: x.status, denominator: x.prev_month_discharges }));
+  const base = total(buildCells(fy - 1, [id], incidents, summaries, false), false);
+  const cells = buildCells(fy, [id], incidents, summaries, false);
+  return cells.map((c) => {
+    if (c.rate === null || base.rate === null || base.rate <= 0) return null;
+    const value = Math.round(((base.rate - c.rate) / base.rate) * 10000) / 100;
+    return { value, n: c.approved, d: Number(c.denominator), note: `อัตราเดือนนี้ ${c.rate.toFixed(2)}% (${c.approved}/${c.denominator}) เทียบปีงบ ${fy - 1} ${base.rate.toFixed(2)}% · ลดลง ${value}%` };
+  });
 }

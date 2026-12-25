@@ -9,9 +9,9 @@ export const dynamic = 'force-dynamic';
 // ผลตัวชี้วัดรายเดือนที่คำนวณจากข้อมูลที่หน่วยงานลงในระบบ (เฉพาะรายการที่อนุมัติแล้ว) สำหรับแผนปฏิบัติการ
 // · audit     = ความสมบูรณ์ของการบันทึกทางการพยาบาล (Audit chart APIE + Audit พิเศษ) คะแนนรวม ÷ คะแนนเต็ม × 100
 // · pressure  = แผลกดทับระดับ 2–4 ÷ วันนอนเฝ้าระวัง × 1,000
-// · phlebitis = Phlebitis ระดับ 3–4 (เกณฑ์เดียวกับรายงาน IV care) ÷ วันคาสายสวน (device day) × 1,000
+// · phlebitis = Phlebitis ระดับ 3–4 · extravasation / infiltration = ทุกระดับ (เกณฑ์เดียวกับรายงาน IV care) ÷ วันให้สารน้ำ (device day) × 1,000
 export type AutoCell = { value: number; n: number; d: number } | null;
-export type AutoSeries = Record<'audit' | 'pressure' | 'phlebitis', AutoCell[]>;
+export type AutoSeries = Record<'audit' | 'pressure' | 'phlebitis' | 'extravasation' | 'infiltration', AutoCell[]>;
 const FY_MONTHS = [10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 export async function GET(request: NextRequest) {
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
     ]);
     const liveAudit = aggregateNursingAudits(audits.map((r) => ({ ...r, status: 'approved' }))).items as Record<string, any>[];
     const cell = (n: number, d: number, k: number): AutoCell => (d > 0 ? { value: Math.round((n / d) * k * 100) / 100, n, d } : null);
-    const out: AutoSeries = { audit: [], pressure: [], phlebitis: [] };
+    const out: AutoSeries = { audit: [], pressure: [], phlebitis: [], extravasation: [], infiltration: [] };
     for (const p of periods) {
       let score = 0, max = 0;
       for (const r of liveAudit.filter((r) => r.audit_month === p)) { score += r.a + r.p + r.i + r.e; max += r.total_apie; }
@@ -54,8 +54,11 @@ export async function GET(request: NextRequest) {
       const ps = psInc.filter((r) => String(r.wound_found_date).startsWith(p) && ['2', '3', '4'].includes(String(r.wound_level))).length;
       out.pressure.push(psSum.some((r) => r.month === p) ? cell(ps, days, 1000) : null);
       const ivDays = ivSum.filter((r) => r.audit_month === p).reduce((t, r) => t + (Number(r.total_infusion_days) || 0), 0);
-      const ph = ivInc.filter((r) => String(r.record_date).startsWith(p) && r.complication === 'Phlebitis' && [3, 4].includes(Number(r.grade))).length;
-      out.phlebitis.push(ivSum.some((r) => r.audit_month === p) ? cell(ph, ivDays, 1000) : null);
+      const hasIv = ivSum.some((r) => r.audit_month === p);
+      const iv = (type: string, grades: number[]) => ivInc.filter((r) => String(r.record_date).startsWith(p) && r.complication === type && grades.includes(Number(r.grade))).length;
+      out.phlebitis.push(hasIv ? cell(iv('Phlebitis', [3, 4]), ivDays, 1000) : null);
+      out.extravasation.push(hasIv ? cell(iv('Extravasation', [1, 2, 3, 4]), ivDays, 1000) : null);
+      out.infiltration.push(hasIv ? cell(iv('Infiltration', [1, 2, 3, 4]), ivDays, 1000) : null);
     }
     return NextResponse.json(out, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PlanDoc } from '@/lib/planSeed';
 import type { AutoSeries } from '@/app/api/unit-action-plan/auto/route';
-import { FY_MONTHS, MONTH_TH, draftUnitPlanFrom, unitKpiFromPlan, planKeyFor, groupBySub, groupsOf, meetsTarget, autoKeyOf, AUTO_LABEL, sectionFromPlan, subOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
+import { FY_MONTHS, MONTH_TH, draftUnitPlanFrom, unitKpiFromPlan, unitKpisFromPlan, planKeyFor, groupBySub, groupsOf, meetsTarget, autoKeyOf, AUTO_LABEL, sectionFromPlan, subOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
 
 // แท็บแผนปฏิบัติการของหน่วยงาน · อ้างอิงยุทธศาสตร์/กลยุทธ์/ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ (nso_documents key=plan)
 /** ลำดับปีในช่วงแผน (ใช้เลือกค่าเป้าหมายรายปี) */
@@ -234,7 +234,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
               const subsLeft = (strategy?.strategies.find((x) => x.no === s.strategyNo)?.subs ?? []).filter((u) => u.kpis.some((k) => k.code && !s.kpis.some((x) => x.planCode === k.code)));
               return subsLeft.length > 0 && <select value="" aria-label="เพิ่มทั้งกลุ่ม" onChange={(e) => {
                 const u = subsLeft.find((x) => x.code === e.target.value); if (!u || !strategy) return;
-                const add = u.kpis.filter((k) => k.code && !s.kpis.some((x) => x.planCode === k.code)).map((k) => unitKpiFromPlan(k, strategy.period, fyIndex(strategy, plan.fiscalYear)));
+                const add = u.kpis.filter((k) => k.code && !s.kpis.some((x) => x.planCode === k.code)).flatMap((k) => unitKpisFromPlan(k, strategy.period, fyIndex(strategy, plan.fiscalYear)));
                 const next = { ...plan, sections: plan.sections.map((x, i) => (i === si ? { ...x, kpis: [...x.kpis, ...add] } : x)) };
                 if (meta.draft) setPlan(next); else void save(next);
               }} className="rounded border border-emerald-200 px-1.5 py-0.5 text-xs text-emerald-700">

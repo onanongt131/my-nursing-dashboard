@@ -16,14 +16,16 @@ export type UnitPlan = { fiscalYear: number; sections: UnitSection[] };
 
 const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
 /** ตัวชี้วัดที่ดึงผลรายเดือนจากข้อมูลในระบบได้ (ตามชื่อตัวชี้วัด) */
-export type AutoKey = 'audit' | 'pressure' | 'phlebitis';
+export type AutoKey = 'audit' | 'pressure' | 'phlebitis' | 'extravasation' | 'infiltration';
 export function autoKeyOf(name: string): AutoKey | null {
   if (/Phlebitis/i.test(name)) return 'phlebitis';
+  if (/Extravasation/i.test(name)) return 'extravasation';
+  if (/Infiltration/i.test(name)) return 'infiltration';
   if (/แผลกดทับ|Pressure\s*Sore/i.test(name) && /อัตรา|ต่อ\s*1,?000/.test(name)) return 'pressure';
   if (/ความสมบูรณ์.*บันทึก|Audit\s*chart/i.test(name)) return 'audit';
   return null;
 }
-export const AUTO_LABEL: Record<AutoKey, string> = { audit: 'Audit chart', pressure: 'แผลกดทับ (สรุปรายเดือน + อุบัติการณ์)', phlebitis: 'IV care' };
+export const AUTO_LABEL: Record<AutoKey, string> = { audit: 'Audit chart', pressure: 'แผลกดทับ (สรุปรายเดือน + อุบัติการณ์)', phlebitis: 'IV care', extravasation: 'IV care', infiltration: 'IV care' };
 export const validMonthly = (v: unknown): v is string[] => Array.isArray(v) && v.length === 12 && v.every((x) => str(x, 50));
 
 /** เทียบผลกับเป้าหมาย เช่น "≥ 90%", "< 2", "0", "90–110%", "ผ่าน" · null = เทียบไม่ได้ */
@@ -94,6 +96,25 @@ export const WARD_KPI: Record<string, { name: string; target?: string }> = {
   '5.2-K03': { name: 'จำนวนรายการเวชภัณฑ์/วัสดุที่พบ Dead stock หรือหมดอายุในหน่วยงาน', target: '0' },
 };
 
+/** ตัวชี้วัดกลุ่มการที่หอผู้ป่วยแยกเป็นรายข้อ (ฉบับ 2570–2574) */
+/** target ไม่ระบุ = ใช้เป้าหมายรายปีของแผนกลุ่มการ */
+const WARD_SPLIT: Record<string, { name: string; target?: string; acts: UnitActivity[] }[]> = {
+  '4.1-K01': [
+    { name: 'ร้อยละบุคลากรในหน่วยงานที่ผ่านเกณฑ์สมรรถนะหลัก (Core Competency)', acts: [act('ประเมิน Core competency ปีละ 2 ครั้ง', 'หัวหน้าหน่วยงาน', [3, 9]), act('จัดทำแผนพัฒนารายบุคคล (IDP) สำหรับผู้ที่ไม่ผ่านเกณฑ์', 'หัวหน้าหน่วยงาน', [4, 10])] },
+    { name: 'ร้อยละบุคลากรในหน่วยงานที่ผ่านเกณฑ์สมรรถนะตามบทบาทหน้าที่ (Functional Competency)', acts: [act('ประเมิน Functional competency ตามบทบาทหน้าที่ปีละ 2 ครั้ง', 'หัวหน้าหน่วยงาน', [3, 9]), act('พัฒนาสมรรถนะตามผลการประเมินและ IDP', 'หัวหน้าหน่วยงาน')] },
+  ],
+  '5.2-K02': [
+    { name: 'จำนวนข้อร้องเรียนที่ยืนยันแล้วว่าละเมิดสิทธิผู้ป่วย', target: '0', acts: [act('ให้ข้อมูลและเคารพสิทธิผู้ป่วยตามคำประกาศสิทธิผู้ป่วย'), act('ทบทวนข้อร้องเรียนด้านสิทธิผู้ป่วยทุกเรื่อง', 'หัวหน้าหน่วยงาน')] },
+    { name: 'จำนวนข้อร้องเรียนที่ยืนยันแล้วว่าละเมิดข้อมูลส่วนบุคคล', target: '0', acts: [act('ปฏิบัติตามแนวทางคุ้มครองข้อมูลส่วนบุคคล (PDPA) ในการใช้และเปิดเผยข้อมูลผู้ป่วย'), act('ทบทวนข้อร้องเรียนด้านข้อมูลส่วนบุคคลทุกเรื่อง', 'หัวหน้าหน่วยงาน')] },
+    { name: 'จำนวนข้อร้องเรียนที่ยืนยันแล้วว่ามีพฤติกรรมบริการไม่เหมาะสม', target: '0', acts: [act('ควบคุมกำกับให้ปฏิบัติตามจรรยาบรรณวิชาชีพและพฤติกรรมบริการที่ดี'), act('ทบทวนข้อร้องเรียนพฤติกรรมบริการทุกเรื่อง', 'หัวหน้าหน่วยงาน')] },
+  ],
+};
+/** ตัวชี้วัดของหน่วยงานจากตัวชี้วัดกลุ่มการ 1 ข้อ (บางข้อแยกเป็นหลายข้อ) */
+export function unitKpisFromPlan(k: PlanKpi, period: string, fyIndex = 0): UnitKpi[] {
+  const split = period !== '2569' && k.code ? WARD_SPLIT[k.code] : undefined;
+  return split ? split.map((x) => ({ name: x.name, planCode: k.code!, results: ['', '', ''], target: x.target ?? (k.targets?.[fyIndex] || k.target), activities: clone(x.acts) })) : [unitKpiFromPlan(k, period, fyIndex)];
+}
+
 /** ตัวชี้วัดเฉพาะหอผู้ป่วยที่ไม่มีในแผนกลุ่มการ (อยู่ภายใต้ยุทธศาสตร์ 1) */
 const WARD_EXTRA: UnitKpi[] = [
   { name: 'อัตราการเกิดแผลกดทับระดับ 2–4 (ต่อ 1,000 วันนอน)', planCode: null, sub: '1.1', results: ['', '', ''], target: '< 2', activities: [act('ประเมิน Braden scale เพื่อค้นหากลุ่มเสี่ยงทุกราย'), act('Quick round เฝ้าระวังกลุ่มเสี่ยง และพลิกตะแคงตัวทุก 2 ชม.'), act('ทบทวนทันทีเมื่อพบแผลกดทับ')] },
@@ -102,6 +123,9 @@ const WARD_EXTRA: UnitKpi[] = [
   { name: 'อัตราการเกิด VAP (ต่อ 1,000 ventilator day)', planCode: null, sub: '1.1', results: ['', '', ''], target: '< 4', activities: [act('ดูแลความสะอาดช่องปากผู้ป่วยใส่ท่อช่วยหายใจอย่างถูกวิธี', 'แกน IC'), act('ตรวจสอบ circuit ไม่ให้มีน้ำขังโดยใช้ Quick round')] },
   { name: 'อัตราการเกิด CAUTI (ต่อ 1,000 catheter day)', planCode: null, sub: '1.1', results: ['', '', ''], target: '< 1.5', activities: [act('Quick round ทบทวนความจำเป็นในการคาสายสวนปัสสาวะทุกวัน'), act('ทำความสะอาดอวัยวะสืบพันธุ์อย่างน้อยวันละ 2 ครั้ง', 'ผู้ช่วยเหลือคนไข้')] },
   { name: 'อัตราการติดเชื้อจากสายสวนหลอดเลือดส่วนกลาง CLABSI (ต่อ 1,000 catheter day)', planCode: null, sub: '1.1', results: ['', '', ''], target: '< 4', activities: [act('ใช้ Tegaderm with CHG ในผู้ป่วยใส่ C-line'), act('ใช้ Full PPE ทุกครั้งในการใส่ C-line', 'แพทย์และพยาบาล')] },
+  // ภาวะแทรกซ้อน IV care (ต่อท้าย: ลำดับ 0–5 ด้านบนใช้อ้างอิงกิจกรรมในแผนฉบับเก่า)
+  { name: 'อัตราการเกิด Extravasation (ต่อ 1,000 device day)', planCode: null, sub: '1.1', results: ['', '', ''], target: '0', activities: [act('ระบุยากลุ่มเสี่ยง (High alert / Vesicant) และเฝ้าระวังตำแหน่งให้ยาอย่างใกล้ชิด'), act('บันทึกการเฝ้าระวังลงระบบ IV care ทุกเวร'), act('ทบทวนทันทีเมื่อเกิด Extravasation', 'แกน RM')] },
+  { name: 'อัตราการเกิด Infiltration (ต่อ 1,000 device day)', planCode: null, sub: '1.1', results: ['', '', ''], target: '< 2', activities: [act('ประเมินตำแหน่งให้สารน้ำด้วย Infiltration scale เวรละ 2 ครั้ง'), act('ยึดตรึงสายให้สารน้ำและเปลี่ยนตำแหน่งตามแนวทาง'), act('ทบทวนเมื่อเกิด Infiltration ระดับ 3 ขึ้นไป')] },
 ];
 
 /** สร้างร่างแผนปฏิบัติการของหอผู้ป่วยจากแผนยุทธศาสตร์กลุ่มการ (เฉพาะตัวชี้วัดที่หอผู้ป่วยมีส่วนร่วม) */
@@ -109,10 +133,10 @@ export function draftUnitPlan(plan: PlanDoc, fiscalYear: number): UnitPlan {
   const start = Number((plan.period.match(/\d{4}/) ?? [])[0]) || fiscalYear;
   const idx = Math.max(0, fiscalYear - start);
   const sections: UnitSection[] = plan.strategies.map((s) => {
-    const kpis: UnitKpi[] = s.subs.flatMap((u) => u.kpis.filter((k) => k.code && WARD_ACTIVITIES[k.code]).map((k) => ({
+    const kpis: UnitKpi[] = s.subs.flatMap((u) => u.kpis.filter((k) => k.code && WARD_ACTIVITIES[k.code]).flatMap((k) => WARD_SPLIT[k.code!] ? unitKpisFromPlan(k, plan.period, idx) : [{
       name: WARD_KPI[k.code!]?.name ?? k.name, planCode: k.code!, results: ['', '', ''] as [string, string, string],
       target: WARD_KPI[k.code!]?.target ?? (k.targets?.[idx] || k.target), activities: WARD_ACTIVITIES[k.code!].map((a) => ({ ...a, months: [...a.months] })),
-    })));
+    }]));
     if (s.no === 1) kpis.push(...WARD_EXTRA.map((k) => ({ ...k, activities: k.activities.map((a) => ({ ...a, months: [...a.months] })) })));
     return sectionFromPlan(s, kpis, plan.period);
   }).filter((s) => s.kpis.length);

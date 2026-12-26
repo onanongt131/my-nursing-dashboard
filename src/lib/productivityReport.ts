@@ -1,14 +1,21 @@
 export type DailyProductivity = { department_id: number | string; date: string; np: number | string | null };
 
-/** NP ที่ใช้คำนวณได้: เป็นตัวเลขและมากกว่า 0 (NP ว่าง/0 = ข้อมูลผิด ไม่นำมาเฉลี่ย • ตรงกับรายงานใน Google Sheet) */
-export function usableNp(value: unknown): number | null {
+/** หน่วยงานที่ NP = 0 เป็นค่าจริง (ไม่มีผู้ป่วยในเวรนั้น) จึงนำมาเฉลี่ยได้: ห้องคลอด */
+export const isZeroNpUnit = (name: unknown) => /ห้องคลอด|labou?r\s*room|\bLR\b/i.test(String(name ?? ''));
+/** รหัสหน่วยงานที่ NP = 0 นำมาเฉลี่ยได้ จากรายชื่อหน่วยงาน */
+export const zeroNpIds = (depts: Record<string, unknown>[]) =>
+  new Set(depts.filter((d) => isZeroNpUnit(d.Department ?? d.name)).map((d) => String(d.id)));
+
+/** NP ที่ใช้คำนวณได้: เป็นตัวเลขและมากกว่า 0 (NP ว่าง/0 = ข้อมูลผิด ไม่นำมาเฉลี่ย • ตรงกับรายงานใน Google Sheet)
+ *  allowZero = หน่วยงานที่ NP = 0 เป็นค่าจริง (ห้องคลอด) */
+export function usableNp(value: unknown, allowZero = false): number | null {
   if (value == null || String(value).trim() === '') return null;
   const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? n : null;
+  return Number.isFinite(n) && (n > 0 || (allowZero && n === 0)) ? n : null;
 }
 
 /** Same calculation as DepartmentDailyStatsTab: mean of usable shift NP per day, then mean of days per month. */
-export function monthlyProductivity(rows: DailyProductivity[]) {
+export function monthlyProductivity(rows: DailyProductivity[], zeroOk: Set<string> = new Set()) {
   const groups = new Map<string, { department_id: number | string; month: number; days: Map<string, {sum: number; count: number}> }>();
   for (const row of rows) {
     const key = `${row.department_id}:${row.date.slice(0, 7)}`;
@@ -17,7 +24,7 @@ export function monthlyProductivity(rows: DailyProductivity[]) {
       month = { department_id: row.department_id, month: Number(row.date.slice(5, 7)), days: new Map() };
       groups.set(key, month);
     }
-    const np = usableNp(row.np);
+    const np = usableNp(row.np, zeroOk.has(String(row.department_id)));
     if (np === null) continue; // เวรที่ NP ว่างหรือ 0 แสดงในรายการข้อมูลไม่ครบแทน
     const day = month.days.get(row.date) || {sum: 0, count: 0};
     day.sum += np;
@@ -51,6 +58,7 @@ export function productivityCompleteness(
   rows: (DailyProductivity & {shift?: string})[],
   items: {department_id: number | string; month: number; np_value: number | null; fiscal_year?: number}[],
   now = new Date(),
+  zeroOk: Set<string> = new Set(),
 ) {
   const today = new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
   const index = new Map<string, typeof rows>();
@@ -80,7 +88,7 @@ export function productivityCompleteness(
         const label = `${date} ${shift}`;
         if (!found.length) completeness.missing.push(label);
         else if (found.length > 1) completeness.duplicate.push(label);
-        else if (usableNp(found[0].np) === null) {
+        else if (usableNp(found[0].np, zeroOk.has(String(item.department_id))) === null) {
           const zero = found[0].np != null && String(found[0].np).trim() !== '' && Number(found[0].np) === 0;
           if (zero) completeness.zero = (completeness.zero || 0) + 1;
           completeness.invalid.push(label + (zero ? ' (NP = 0)' : ' (NP ว่าง)'));

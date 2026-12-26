@@ -1,7 +1,7 @@
 import { readmitAttributor } from '@/lib/readmitAttribution';
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser, db, fail, unexpected } from '@/lib/audits/chartServer';
-import { monthlyProductivity, type DailyProductivity } from '@/lib/productivityReport';
+import { monthlyProductivity, zeroNpIds, type DailyProductivity } from '@/lib/productivityReport';
 import { aggregateNursingAudits, reportPercent } from '@/lib/audits/report';
 import { aggregateIvCare, ivPercent } from '@/lib/ivCareReport';
 import { isRevisitReportUnit } from '@/lib/revisitUnits';
@@ -51,7 +51,7 @@ async function autoValues(): Promise<Record<number, { value: number; note: strin
   // Productivity: NP รายเดือนต่อหน่วยงาน (สูตรเดียวกับรายงาน) → ค่าเฉลี่ยทั้งปีต่อหน่วยงาน
   if (np?.length) {
     const byDept = new Map<string, number[]>();
-    for (const m of monthlyProductivity(np as DailyProductivity[])) byDept.set(String(m.department_id), [...(byDept.get(String(m.department_id)) ?? []), m.np_value]);
+    for (const m of monthlyProductivity(np as DailyProductivity[], zeroNpIds(depts ?? []))) byDept.set(String(m.department_id), [...(byDept.get(String(m.department_id)) ?? []), m.np_value]);
     const unitAvg = [...byDept.values()].map((v) => mean(v)!).filter((v) => Number.isFinite(v));
     if (unitAvg.length) {
       put(144, (unitAvg.filter((v) => v >= 90 && v <= 110).length / unitAvg.length) * 100, `หน่วยงาน NP 90–110 ${unitAvg.filter((v) => v >= 90 && v <= 110).length}/${unitAvg.length}`);

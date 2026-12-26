@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { usableNp } from '@/lib/productivityReport';
+import { isZeroNpUnit, usableNp } from '@/lib/productivityReport';
 import { PrinterIcon, XMarkIcon } from '@heroicons/react/24/solid';
 
 export default function DepartmentDailyStatsTab({ departmentId }: { departmentId: string | number }) {
@@ -58,7 +58,7 @@ export default function DepartmentDailyStatsTab({ departmentId }: { departmentId
       acc[d] = { shifts: [], npSum: 0, count: 0 };
     }
     acc[d].shifts.push(row);
-    const np = usableNp(row.np); // NP ว่าง/0 ไม่นำมาเฉลี่ย (ตรงกับหน้า Nursing Productivity)
+    const np = usableNp(row.np, isZeroNpUnit(departmentName)); // NP ว่าง/0 ไม่นำมาเฉลี่ย ยกเว้นห้องคลอดที่ NP = 0 คือไม่มีผู้ป่วยจริง
     if (np !== null) { acc[d].npSum += np; acc[d].count += 1; }
     return acc;
   }, {});

@@ -1,4 +1,5 @@
 import {isWpApplicable} from '@/lib/wpIpdCriteria';
+import {isZeroNpUnit,usableNp} from '@/lib/productivityReport';
 import pressureSoreHistory from '@/lib/pressureSoreHistory.json';
 import {normalizeWard} from '@/lib/inspectionWards';
 import {departmentWpGraph} from '@/lib/departmentWpGraph';
@@ -38,6 +39,8 @@ async function computeDashboard(id:number,includeWp:boolean){
  const [wpOld,wpNew,ivOld,ivSummary,ivCases,auditOld,auditNew,auditSpecial,npOld,staff]=await Promise.all([
  includeWp?read('wp_qa_results','id,fiscal_year,month,name,wp','old'):Promise.resolve([]),includeWp?read('wp_qa_records','id,audit_month,wp_id,wp_name,total_evaluated,total_practiced,status','new'):Promise.resolve([]),read('iv_care_data','*','old'),read('iv_care_monthly_summaries','id,department_id,audit_month,status,total_sites,total_punctures,first_attempt_punctures,total_infusion_days','new'),read('iv_care_complications','id,department_id,record_date,status,complication,grade','new'),read('audit_chart_data','*','old'),read('nursing_chart_audits','*','new'),read('nso_special_audits','id,audit_month,audit_date,total_score,max_score','new'),read('nursing_kpi_data','id,fiscal_year,month,np_value','old'),read('daily_staffing','id,date,np','staff')]);
  const {data:department,error:departmentError}=await db().from('departments').select('Department').eq('id',id).maybeSingle();
+ // NP ว่าง/0 ไม่นำมาเฉลี่ย (สูตรเดียวกับหน้า Productivity) ยกเว้นห้องคลอดที่ NP = 0 คือไม่มีผู้ป่วยจริง
+ const zeroNp=isZeroNpUnit(department?.Department);
  if(departmentError)throw departmentError;
  const wpSeries=departmentWpGraph(
   wpOld.filter(row=>isWpApplicable(department?.Department,row.name)),
@@ -76,7 +79,7 @@ async function computeDashboard(id:number,includeWp:boolean){
  }
  else {
  const ar=liveAudit.filter(r=>r.audit_month===period);let score=0,max=0;for(const r of ar){score+=r.a+r.p+r.i+r.e;max+=r.total_apie;}for(const r of auditSpecial.filter(r=>reviewMonth(r)===period)){if(num(r.max_score)!==null&&Number(r.max_score)>0&&num(r.total_score)!==null){score+=Number(r.total_score);max+=Number(r.max_score);}}audit=max?score/max*100:null;auditDetail=max?{n:score,d:max}:null;
- const days=new Map<string,number[]>();for(const r of staff.filter(r=>String(r.date).startsWith(period))){const v=num(r.np);if(v===null)continue;const a=days.get(r.date)||[];a.push(v);days.set(r.date,a);}const values=[...days.values()].map(v=>mean(v)!);product=mean(values);productDetail=averageDetail(values,'ผลรวมค่า NP เฉลี่ยรายวัน ÷ จำนวนวันที่มีข้อมูล');}
+ const days=new Map<string,number[]>();for(const r of staff.filter(r=>String(r.date).startsWith(period))){const v=usableNp(r.np,zeroNp);if(v===null)continue;const a=days.get(r.date)||[];a.push(v);days.set(r.date,a);}const values=[...days.values()].map(v=>mean(v)!);product=mean(values);productDetail=averageDetail(values,'ผลรวมค่า NP เฉลี่ยรายวัน ÷ จำนวนวันที่มีข้อมูล');}
  wp=wpSeries.items.find(row=>row.year===year&&row.month===month)?.wp??null;
  const ivRows=year===2570?liveIv.filter(r=>r.audit_month===period):old(ivOld);result.push({year,month,wp,audit,product,details:{...ivDetails(ivRows as IvReportRow[]),audit:auditDetail,product:productDetail,wp:wpSeries.items.find(r=>r.year===year&&r.month===month)?.details.wp},iv:ivPercent(ivRows as any,'success'),phlebitis:ivPercent(ivRows as any,'phlebitis'),extravasation:ivPercent(ivRows as any,'extravasation'),infiltration:ivPercent(ivRows as any,'infiltration')});}
  const annual=[2567,2568,2569,2570].map(year=>{const monthly=result.filter(r=>r.year===year);const row:Record<string,any>={year};for(const key of ['wp','audit','product'])row[key]=mean(monthly.map(r=>r[key as 'wp'|'audit'|'product']).filter((v):v is number=>v!==null));const ivRows=year===2570?liveIv:ivOld.filter(r=>Number(r.fiscal_year)===year);for(const [key,metric] of ivMetrics)row[key]=ivPercent(ivRows as any,metric);
@@ -90,7 +93,7 @@ async function computeDashboard(id:number,includeWp:boolean){
   : null;
  return {items:result,annual,pressureSore,fall:await fallReport};
 }
-const cachedDashboard=unstable_cache(computeDashboard,['department-kpi-dashboard-v1'],{revalidate:KPI_CACHE_SECONDS,tags:['department-kpi']});
+const cachedDashboard=unstable_cache(computeDashboard,['department-kpi-dashboard-v2'],{revalidate:KPI_CACHE_SECONDS,tags:['department-kpi']});
 export async function GET(request:NextRequest){try{
  const user=await currentUser();if(!user)return fail('กรุณาเข้าสู่ระบบ',401);
  const id=Number(request.nextUrl.searchParams.get('department_id'));if(!Number.isSafeInteger(id)||id<=0)return fail('หน่วยงานไม่ถูกต้อง');if(!await canRead(user,id))return fail('ไม่มีสิทธิ์ดูหน่วยงานนี้',403);

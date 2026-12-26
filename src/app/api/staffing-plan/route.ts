@@ -2,7 +2,7 @@ import {NextRequest, NextResponse} from 'next/server';
 import {currentUser, db, fail, type AuditUser} from '@/lib/audits/chartServer';
 import {WISN_DEFAULT, parseWisnConfig, wisnRequired} from '@/lib/wisn';
 import {isIcuUnit} from '@/lib/workforceUnits';
-import {usableNp} from '@/lib/productivityReport';
+import {isZeroNpUnit, usableNp} from '@/lib/productivityReport';
 import {EMPTY_INPUT, computePlanRow, type ActualFallback, isPlanMethod, parsePlanInput, type PlanInput} from '@/lib/staffingPlan';
 
 export const runtime = 'nodejs';
@@ -77,9 +77,10 @@ export async function GET(request: NextRequest) {
       byDay.set(r.date, d); days.set(Number(r.department_id), byDay);
     }
     // Productivity ทั้งปีงบประมาณ: เฉลี่ย NP ที่ใช้ได้ของทุกเวรในวันก่อน แล้วเฉลี่ยทุกวัน (สูตรเดียวกับรายงาน Productivity)
+    const zeroOk = new Set(units.filter(u => isZeroNpUnit(u.name)).map(u => u.id));
     const npDays = new Map<number, Map<string, {sum: number; n: number}>>();
     for (const r of staffing) {
-      const v = usableNp(r.np); if (v === null) continue;
+      const v = usableNp(r.np, zeroOk.has(Number(r.department_id))); if (v === null) continue;
       const byDay = npDays.get(Number(r.department_id)) ?? new Map();
       const d = byDay.get(r.date) ?? {sum: 0, n: 0}; d.sum += v; d.n++;
       byDay.set(r.date, d); npDays.set(Number(r.department_id), byDay);

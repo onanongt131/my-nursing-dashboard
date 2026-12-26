@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser, db, fail } from '@/lib/audits/chartServer';
-import { monthlyProductivity, usableNp, type DailyProductivity } from '@/lib/productivityReport';
+import { isZeroNpUnit, monthlyProductivity, usableNp, type DailyProductivity } from '@/lib/productivityReport';
 import { isIcuUnit, workforceUnits } from '@/lib/workforceUnits';
 import { isDialysis, isEr } from '@/lib/dialysisStats';
 import { dialysisMonthlyNp, erMonthlyNp } from '@/lib/manualProductivity';
@@ -49,7 +49,8 @@ export async function GET(request: NextRequest) {
       if ((data?.length ?? 0) < 1000) break;
     }
 
-    const monthly = new Map(monthlyProductivity(rows as DailyProductivity[]).map((r) => [Number(r.department_id), r.np_value]));
+    const zeroOk = new Set(units.filter((u) => isZeroNpUnit(u.name)).map((u) => String(u.id)));
+    const monthly = new Map(monthlyProductivity(rows as DailyProductivity[], zeroOk).map((r) => [Number(r.department_id), r.np_value]));
     const dialysisIds = units.filter((u) => isDialysis(u.name)).map((u) => u.id);
     for (const r of dialysisIds.length ? await dialysisMonthlyNp(client, dialysisIds, start, end) : []) monthly.set(r.department_id, r.np_value);
     const erUnit = units.find((u) => isEr(u.name));
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
       // WISN ratio: RN ขึ้นเวรจริง ÷ อัตรากำลังที่ต้องมี (required_staff) เฉพาะเวรที่บันทึกทั้งสองค่า
       let rnSum = 0, reqSum = 0, wisnShifts = 0, mixRn = 0, mixAll = 0;
       for (const r of own) {
-        const np = usableNp(r.np), sh = shiftOf(r.shift);
+        const np = usableNp(r.np, isZeroNpUnit(u.name)), sh = shiftOf(r.shift);
         if (np === null) missingNp++; else if (sh) { shifts[sh].sum += np; shifts[sh].count++; }
         const c = [r.score_1, r.score_2, r.score_3, r.score_4, r.score_5, r.score_gt_5].map((v) => Number(v) || 0);
         scoreSum += c.reduce((t, v, i) => t + v * (i + 1), 0);

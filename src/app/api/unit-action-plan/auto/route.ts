@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { canRead, currentUser, db, fail, unexpected } from '@/lib/audits/chartServer';
 import { aggregateNursingAudits } from '@/lib/audits/report';
 import { reviewMonth } from '@/lib/review/period';
-import { monthlyProductivity, type DailyProductivity } from '@/lib/productivityReport';
+import { monthlyProductivity, zeroNpIds, type DailyProductivity } from '@/lib/productivityReport';
 import { buildCells, total, type Incident, type Summary } from '@/lib/readmitAmaReport';
 import { readmitAttributor } from '@/lib/readmitAttribution';
 
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
       (async () => { const { data, error } = await db().from('daily_staffing').select('id,department_id,date,np').eq('department_id', String(id)).gte('date', start).lt('date', end).limit(5000); if (error) return []; return (data ?? []) as Record<string, any>[]; })(),
       readmitSeries(id, fy),
     ]);
-    const npByMonth = new Map(monthlyProductivity(np as DailyProductivity[]).map((m) => [m.month, m.np_value]));
+    const npByMonth = new Map(monthlyProductivity(np as DailyProductivity[], zeroNpIds((await db().from('departments').select('id,Department').eq('id', id)).data ?? [])).map((m) => [m.month, m.np_value]));
     const liveAudit = aggregateNursingAudits(audits.map((r) => ({ ...r, status: 'approved' }))).items as Record<string, any>[];
     const cell = (n: number, d: number, k: number): AutoCell => (d > 0 ? { value: Math.round((n / d) * k * 100) / 100, n, d } : null);
     const out: AutoSeries = { audit: [], pressure: [], phlebitis: [], extravasation: [], infiltration: [], fall: [], fallSevere: [], readmit, np: [] };

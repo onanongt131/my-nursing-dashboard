@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser, db, fail } from '@/lib/audits/chartServer';
-import { monthlyProductivity, productivityCompleteness, type DailyProductivity } from '@/lib/productivityReport';
+import { isZeroNpUnit, monthlyProductivity, productivityCompleteness, type DailyProductivity } from '@/lib/productivityReport';
 
 import {NP_REPORT_START, NP_REPORT_END} from '@/lib/monthlyNpRoster';
 import { isDialysis, isEr } from '@/lib/dialysisStats';
@@ -35,7 +35,8 @@ export async function GET(request: NextRequest) {
       for (const department of data || []) departments[String(department.id)] = department.Department;
       if ((data || []).length < 1000) break;
     }
-    const values: Record<string, any>[] = year === 2570 ? productivityCompleteness(rows as DailyProductivity[], monthlyProductivity(rows as DailyProductivity[])) : rows;
+    const zeroOk = new Set(Object.entries(departments).filter(([, name]) => isZeroNpUnit(name)).map(([id]) => id));
+    const values: Record<string, any>[] = year === 2570 ? productivityCompleteness(rows as DailyProductivity[], monthlyProductivity(rows as DailyProductivity[], zeroOk), new Date(), zeroOk) : rows;
     // ไตเทียม: ไม่มีสถิติรายเวร ใช้ยอดรายวัน (dialysis_daily_stats) เหมือนหน้าหน่วยงาน
     if (year === 2570) {
       const dialysisIds = Object.entries(departments).filter(([, name]) => isDialysis(name)).map(([id]) => Number(id));

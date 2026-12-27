@@ -527,9 +527,9 @@ export default function SingleDepartmentPage() {
       </div>
 
       {/* 2. ส่วนเนื้อหาหลัก แยกตาม Tab ที่เลือก */}
-      {inDb && <div role="tablist" aria-label="ฐานข้อมูลของหน่วยงาน" className="flex flex-wrap gap-1.5 print:hidden">
+      {inDb && <div role="tablist" aria-label="ฐานข้อมูลของหน่วยงาน" className="-mt-2 grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1 ring-1 ring-slate-200/70 sm:grid-cols-3 lg:grid-cols-5 print:hidden">
         {DB_DEFS.map((d) => <button key={d.kind} type="button" role="tab" aria-selected={shownDbKind === d.kind} onClick={() => openDb(d.kind)}
-          className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${shownDbKind === d.kind ? 'bg-emerald-700 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'}`}>{d.icon} {d.label}</button>)}
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${shownDbKind === d.kind ? 'bg-white text-emerald-700 shadow-sm ring-1 ring-emerald-200' : 'text-slate-500 hover:bg-white/60 hover:text-slate-700'}`}><span aria-hidden>{d.icon}</span><span className="truncate">{d.label}</span></button>)}
       </div>}
       {activeTab === 'dashboard' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"><aside className="lg:col-span-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><DepartmentEditor departmentId={deptId}/></aside><div className="lg:col-span-9 min-w-0"><DepartmentKpiDashboard departmentId={deptId}/></div></div>

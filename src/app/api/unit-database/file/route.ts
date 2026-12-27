@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
     const entry: DbFile = { id, title, name, path, size: file.size, type: type.mime, uploadedAt: new Date().toISOString() };
     try { await writeContent(c.id, c.kind, { ...content, files: [entry, ...content.files] }, c.user.id); }
     catch (e) { await db().storage.from(BUCKET).remove([path]); throw e; }
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, id });
   } catch (e) { return unexpected(e); }
 }
 

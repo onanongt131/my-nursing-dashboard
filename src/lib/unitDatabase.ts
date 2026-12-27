@@ -1,18 +1,18 @@
 // ฐานข้อมูลของหน่วยงาน: 5 ฐาน แต่ละฐาน = ตารางกรอกข้อมูล + ไฟล์แนบ
-export type DbColumn = { key: string; label: string; type?: 'text' | 'number' | 'date' | 'select'; options?: string[]; width?: number };
+export type DbColumn = { key: string; label: string; type?: 'text' | 'number' | 'date' | 'select' | 'photo'; options?: string[]; width?: number };
 export type DbKindDef = { kind: DbKind; label: string; icon: string; hint: string; columns: DbColumn[]; link?: { tab: string; label: string } };
 export const DB_KINDS = ['budget', 'quality', 'equipment', 'personnel', 'stats'] as const;
 export type DbKind = (typeof DB_KINDS)[number];
 
 export const DB_DEFS: DbKindDef[] = [
-  { kind: 'budget', label: 'งบประมาณ', icon: '💰', hint: 'งบประมาณที่ได้รับและใช้จ่ายรายโครงการ/รายการ · รายจ่ายรายเดือนอยู่ในแท็บแผนงบประมาณ', link: { tab: 'budget', label: 'เปิดแผนงบประมาณ' },
+  { kind: 'budget', label: 'งบประมาณ', icon: '💰', hint: 'งบประมาณที่ได้รับและรายจ่ายรายปี/รายโครงการ (ย้อนหลังได้) · รายจ่ายรายเดือนอยู่ในแท็บแผนงบประมาณ', link: { tab: 'budget', label: 'เปิดแผนงบประมาณ' },
     columns: [{ key: 'item', label: 'รายการ / โครงการ', width: 16 }, { key: 'year', label: 'ปีงบ', type: 'number', width: 4.5 }, { key: 'source', label: 'แหล่งงบประมาณ', type: 'select', options: ['เงินบำรุง', 'งบประมาณแผ่นดิน', 'เงินบริจาค', 'อื่น ๆ'], width: 8 },
       { key: 'budget', label: 'งบที่ได้รับ (บาท)', type: 'number', width: 7 }, { key: 'spent', label: 'ใช้ไป (บาท)', type: 'number', width: 7 }, { key: 'note', label: 'หมายเหตุ', width: 12 }] },
-  { kind: 'quality', label: 'ฐานคุณภาพบริการ', icon: '🏅', hint: 'ผลงานคุณภาพของหน่วยงาน เช่น CQI, R2R, นวัตกรรม, มาตรฐาน, การรับรอง',
-    columns: [{ key: 'title', label: 'เรื่อง / ผลงาน', width: 18 }, { key: 'type', label: 'ประเภท', type: 'select', options: ['CQI', 'R2R', 'นวัตกรรม', 'แนวปฏิบัติ / CNPG', 'มาตรฐาน / การรับรอง', 'อื่น ๆ'], width: 9 },
+  { kind: 'quality', label: 'ฐานคุณภาพบริการ', icon: '🏅', hint: 'ผลงานคุณภาพของหน่วยงาน เช่น CQI, งาน QA, R2R, นวัตกรรม, มาตรฐาน, การรับรอง',
+    columns: [{ key: 'title', label: 'เรื่อง / ผลงาน', width: 18 }, { key: 'type', label: 'ประเภท', type: 'select', options: ['CQI', 'QA', 'R2R', 'นวัตกรรม', 'แนวปฏิบัติ / CNPG', 'มาตรฐาน / การรับรอง', 'อื่น ๆ'], width: 9 },
       { key: 'year', label: 'ปีงบ', type: 'number', width: 4.5 }, { key: 'owner', label: 'ผู้รับผิดชอบ', width: 10 }, { key: 'status', label: 'สถานะ', type: 'select', options: ['วางแผน', 'กำลังดำเนินการ', 'เสร็จสิ้น', 'นำไปใช้จริง', 'เผยแพร่ / ได้รางวัล'], width: 9 }, { key: 'note', label: 'ผลลัพธ์ / หมายเหตุ', width: 14 }] },
-  { kind: 'equipment', label: 'ฐานเครื่องมือแพทย์', icon: '🩺', hint: 'ทะเบียนเครื่องมือแพทย์ของหน่วยงาน · วันครบกำหนดสอบเทียบที่เลยแล้วเป็นสีแดง ภายใน 30 วันเป็นสีเหลือง',
-    columns: [{ key: 'name', label: 'ชื่อเครื่องมือ', width: 13 }, { key: 'asset', label: 'เลขครุภัณฑ์', width: 9 }, { key: 'model', label: 'ยี่ห้อ / รุ่น', width: 9 }, { key: 'qty', label: 'จำนวน', type: 'number', width: 4.5 },
+  { kind: 'equipment', label: 'ฐานเครื่องมือแพทย์', icon: '🩺', hint: 'ทะเบียนเครื่องมือแพทย์ของหน่วยงาน พร้อมรูปประกอบ · วันครบกำหนดสอบเทียบที่เลยแล้วเป็นสีแดง ภายใน 30 วันเป็นสีเหลือง',
+    columns: [{ key: 'photo', label: 'รูป', type: 'photo', width: 4.5 }, { key: 'name', label: 'ชื่อเครื่องมือ', width: 13 }, { key: 'asset', label: 'เลขครุภัณฑ์', width: 9 }, { key: 'model', label: 'ยี่ห้อ / รุ่น', width: 9 }, { key: 'qty', label: 'จำนวน', type: 'number', width: 4.5 },
       { key: 'calibrated', label: 'สอบเทียบล่าสุด', type: 'date', width: 8 }, { key: 'due', label: 'ครบกำหนดสอบเทียบ', type: 'date', width: 8 }, { key: 'status', label: 'สถานะ', type: 'select', options: ['ใช้งานได้', 'ส่งซ่อม', 'ชำรุด', 'รอจำหน่าย'], width: 7 }, { key: 'note', label: 'หมายเหตุ', width: 10 }] },
   { kind: 'personnel', label: 'ฐานบุคลากร', icon: '👥', hint: 'ข้อมูลบุคลากรของหน่วยงาน · เห็นเฉพาะบุคลากรของหน่วยงาน หัวหน้าพยาบาล และผู้ดูแลระบบ · ใบประกอบวิชาชีพที่หมดอายุแล้วเป็นสีแดง ภายใน 90 วันเป็นสีเหลือง',
     columns: [{ key: 'name', label: 'ชื่อ-สกุล', width: 12 }, { key: 'position', label: 'ตำแหน่ง', type: 'select', options: ['พยาบาลวิชาชีพ', 'ผู้ช่วยพยาบาล (PN)', 'ผู้ช่วยเหลือคนไข้ (NA)', 'พนักงานประจำหอ', 'อื่น ๆ'], width: 9 },

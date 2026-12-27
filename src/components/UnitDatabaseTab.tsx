@@ -20,6 +20,8 @@ export default function UnitDatabaseTab({ departmentId, departmentName, onOpenTa
   const [notice, setNotice] = useState('');
   const [title, setTitle] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const [photoRow, setPhotoRow] = useState<number | null>(null);
   const def = DB_DEF[kind];
 
   const load = useCallback(async (k: DbKind) => {
@@ -45,17 +47,19 @@ export default function UnitDatabaseTab({ departmentId, departmentName, onOpenTa
       setNotice('บันทึกแล้ว'); await load(kind);
     } catch (e) { setError(e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ'); } finally { setBusy(false); }
   };
-  const upload = async (f: File) => {
+  const upload = async (f: File, photoRow?: number) => {
     if (f.size > MAX_FILE_BYTES) { setError('ไฟล์ต้องไม่เกิน 4 MB'); return; }
     setBusy(true); setError(''); setNotice('');
     try {
       const form = new FormData();
-      form.set('department_id', departmentId); form.set('kind', kind); form.set('title', title); form.set('file', f);
+      form.set('department_id', departmentId); form.set('kind', kind); form.set('title', photoRow !== undefined ? `รูป ${rows[photoRow]?.name || `แถว ${photoRow + 1}`}` : title); form.set('file', f);
       const r = await fetch('/api/unit-database/file', { method: 'POST', body: form });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(b.error || 'อัปโหลดไม่สำเร็จ');
-      setTitle(''); setNotice(`แนบไฟล์ ${f.name} แล้ว`);
-      const keep = rows, wasDirty = dirty; await load(kind); if (wasDirty) { setRows(keep); setDirty(true); }
+      if (photoRow === undefined) setTitle('');
+      setNotice(photoRow !== undefined ? 'เพิ่มรูปแล้ว — กดบันทึกตาราง' : `แนบไฟล์ ${f.name} แล้ว`);
+      const keep = photoRow !== undefined ? rows.map((r, j) => (j === photoRow ? { ...r, photo: String(b.id ?? '') } : r)) : rows;
+      const wasDirty = dirty || photoRow !== undefined; await load(kind); if (wasDirty) { setRows(keep); setDirty(true); }
     } catch (e) { setError(e instanceof Error ? e.message : 'อัปโหลดไม่สำเร็จ'); } finally { setBusy(false); }
   };
   const remove = async (f: FileItem) => {
@@ -70,9 +74,10 @@ export default function UnitDatabaseTab({ departmentId, departmentName, onOpenTa
   };
   const exportExcel = async () => {
     const XLSX = await import('xlsx');
-    const aoa = [[`${def.label} ${departmentName ?? ''}`], def.columns.map((c) => c.label), ...rows.map((r) => def.columns.map((c) => (c.type === 'number' && r[c.key] && Number.isFinite(Number(r[c.key])) ? Number(r[c.key]) : r[c.key] ?? '')))];
+    const cols = def.columns.filter((c) => c.type !== 'photo');
+    const aoa = [[`${def.label} ${departmentName ?? ''}`], cols.map((c) => c.label), ...rows.map((r) => cols.map((c) => (c.type === 'number' && r[c.key] && Number.isFinite(Number(r[c.key])) ? Number(r[c.key]) : r[c.key] ?? '')))];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = def.columns.map((c) => ({ wch: Math.round((c.width ?? 8) * 2) }));
+    ws['!cols'] = cols.map((c) => ({ wch: Math.round((c.width ?? 8) * 2) }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, def.label.slice(0, 31));
     XLSX.writeFile(wb, `${def.label}_${departmentName ?? departmentId}.xlsx`);
   };
@@ -118,6 +123,14 @@ export default function UnitDatabaseTab({ departmentId, departmentName, onOpenTa
                     const tone = due?.key === c.key ? dueTone(v, due.soon) : null;
                     const bg = tone === 'overdue' ? 'bg-rose-50 text-rose-700' : tone === 'soon' ? 'bg-amber-50 text-amber-800' : '';
                     const cls = `w-full bg-transparent px-1.5 py-1 text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400 ${c.type === 'number' ? 'text-right' : ''}`;
+                    if (c.type === 'photo') {
+                      const pf = files.find((x) => x.id === v);
+                      return <td key={c.key} className="border border-slate-200 p-0.5 text-center">
+                        {pf?.url ? <a href={pf.url} target="_blank" rel="noreferrer" title={pf.title}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={pf.url} alt={pf.title} className="mx-auto h-9 w-12 rounded object-cover" /></a>
+                          : edit ? <button type="button" disabled={busy} onClick={() => { setPhotoRow(i); photoRef.current?.click(); }} className="text-[11px] font-semibold text-sky-700 hover:underline">＋ รูป</button> : <span className="text-slate-300">—</span>}
+                        {pf && edit && <button type="button" onClick={() => setRow(i, c.key, '')} className="block w-full text-[10px] text-slate-400 hover:text-rose-600">เอาออก</button>}
+                      </td>;
+                    }
                     return <td key={c.key} className={`border border-slate-200 p-0 ${bg}`}>{!edit
                       ? <span className={`block truncate px-1.5 py-1 ${c.type === 'number' ? 'text-right' : ''}`} title={v}>{c.type === 'number' && v && Number.isFinite(Number(v)) ? Number(v).toLocaleString('th-TH') : c.type === 'date' && v ? new Date(v + 'T00:00:00').toLocaleDateString('th-TH', { dateStyle: 'medium' }) : v}</span>
                       : c.type === 'select' ? <select value={v} onChange={(e) => setRow(i, c.key, e.target.value)} className={cls}><option value="">—</option>{[...new Set([...(c.options ?? []), ...(v ? [v] : [])])].map((o) => <option key={o}>{o}</option>)}</select>
@@ -144,6 +157,7 @@ export default function UnitDatabaseTab({ departmentId, departmentName, onOpenTa
           {edit && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-3">
             <input value={title} onChange={(e) => setTitle(e.target.value.slice(0, 200))} placeholder="ชื่อเอกสาร (ไม่ใส่ = ใช้ชื่อไฟล์)" className="min-w-[14rem] flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm" />
             <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="rounded-lg bg-sky-700 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">⬆ เลือกไฟล์แนบ</button>
+            <input ref={photoRef} type="file" className="hidden" accept=".png,.jpg,.jpeg" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && photoRow !== null) void upload(f, photoRow); }} />
             <input ref={fileRef} type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg,.xlsx,.docx,.pptx,.csv" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void upload(f); }} />
             <span className="text-[11px] text-slate-400">PDF, รูป, Excel, Word, PowerPoint, CSV · ไม่เกิน 4 MB</span>
           </div>}

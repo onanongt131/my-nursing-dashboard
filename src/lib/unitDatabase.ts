@@ -15,13 +15,13 @@ export const DB_DEFS: DbKindDef[] = [
   { kind: 'equipment', label: 'ฐานเครื่องมือแพทย์', icon: '🩺', hint: 'ทะเบียนเครื่องมือแพทย์ของหน่วยงาน พร้อมรูปประกอบ · วันครบกำหนดสอบเทียบที่เลยแล้วเป็นสีแดง ภายใน 30 วันเป็นสีเหลือง',
     columns: [{ key: 'photo', label: 'รูป', type: 'photo', width: 4.5 }, { key: 'name', label: 'ชื่อเครื่องมือ', width: 13 }, { key: 'asset', label: 'เลขครุภัณฑ์', width: 9 }, { key: 'model', label: 'ยี่ห้อ / รุ่น', width: 9 }, { key: 'qty', label: 'จำนวน', type: 'number', width: 4.5 },
       { key: 'calibrated', label: 'สอบเทียบล่าสุด', type: 'date', width: 8 }, { key: 'due', label: 'ครบกำหนดสอบเทียบ', type: 'date', width: 8 }, { key: 'status', label: 'สถานะ', type: 'select', options: ['ใช้งานได้', 'ส่งซ่อม', 'ชำรุด', 'รอจำหน่าย'], width: 7 }, { key: 'note', label: 'หมายเหตุ', width: 10 }] },
-  { kind: 'personnel', label: 'ฐานบุคลากร', icon: '👥', hint: 'ข้อมูลบุคลากรของหน่วยงาน · หัวหน้าหน่วยงาน หัวหน้าพยาบาล และผู้ดูแลระบบเห็นทั้งหมด บุคลากรเห็นและแก้ได้เฉพาะข้อมูลของตนเอง · ช่องสีเทาคำนวณอัตโนมัติ · ช่องเฉพาะพยาบาลจะเว้นว่างสำหรับตำแหน่งอื่น · ใบประกอบที่หมดอายุแล้วเป็นสีแดง ภายใน 90 วันเป็นสีเหลือง',
+  { kind: 'personnel', label: 'ฐานบุคลากร', icon: '👥', hint: 'ข้อมูลบุคลากรของหน่วยงาน · หัวหน้าหน่วยงาน หัวหน้าพยาบาล และผู้ดูแลระบบเห็นทั้งหมด บุคลากรเห็นและแก้ได้เฉพาะข้อมูลของตนเอง · ช่องสีเทาคำนวณอัตโนมัติ (อายุตัว, Generation, อายุงาน, Benner ตามอายุงาน) · ช่องเฉพาะพยาบาลจะเว้นว่างสำหรับตำแหน่งอื่น · ใบประกอบที่หมดอายุแล้วเป็นสีแดง ภายใน 90 วันเป็นสีเหลือง',
     columns: [{ key: 'name', label: 'ชื่อ-สกุล (ไทย)', width: 11, sticky: true }, { key: 'nameEn', label: 'ชื่อ-สกุล (อังกฤษ)', width: 11 },
       { key: 'birth', label: 'วันเดือนปีเกิด', type: 'date', width: 8 }, { key: 'age', label: 'อายุตัว', type: 'computed', width: 4.5 }, { key: 'gen', label: 'Generation', type: 'computed', width: 6 },
       { key: 'position', label: 'ตำแหน่ง', type: 'select', options: ['พยาบาลวิชาชีพชำนาญการพิเศษ', 'พยาบาลวิชาชีพชำนาญการ', 'พยาบาลวิชาชีพปฏิบัติการ', NURSE, 'ผู้ช่วยพยาบาล', 'พนักงานช่วยเหลือคนไข้', 'พนักงานประจำตึก', 'พนักงานบริการ', 'อื่น ๆ'], width: 13 },
       { key: 'license', label: 'เลขที่ใบประกอบวิชาชีพ', width: 8, nurseOnly: true }, { key: 'council', label: 'เลขที่สมาชิกสภา', width: 7, nurseOnly: true }, { key: 'licenseExp', label: 'วันหมดอายุ', type: 'date', width: 8, nurseOnly: true },
       { key: 'start', label: 'วันที่เริ่มงาน', type: 'date', width: 8 }, { key: 'appointed', label: 'วันบรรจุรับราชการ', type: 'date', width: 8 }, { key: 'tenure', label: 'อายุงาน', type: 'computed', width: 6.5 },
-      { key: 'benner', label: 'Benner', type: 'select', options: ['Novice', 'Advanced beginner', 'Competent', 'Proficient', 'Expert'], width: 8, nurseOnly: true },
+      { key: 'benner', label: 'Benner', type: 'computed', width: 8, nurseOnly: true },
       { key: 'education', label: 'วุฒิการศึกษา', type: 'select', options: ['ประกาศนียบัตร', 'ปริญญาตรี', 'ปริญญาโท', 'ปริญญาเอก', 'อื่น ๆ'], width: 7.5 },
       { key: 'gradYear', label: 'ปีที่จบการศึกษา', type: 'number', width: 5.5 }, { key: 'institute', label: 'สถาบันที่จบการศึกษา', width: 11 },
       { key: 'specialty', label: 'การพยาบาลเฉพาะทาง', width: 11, nurseOnly: true }, { key: 'specialtyYear', label: 'ปีที่จบเฉพาะทาง', type: 'number', width: 5.5, nurseOnly: true },
@@ -105,6 +105,12 @@ export function generation(year: number) {
 export function computedValue(key: string, row: DbRow, today = new Date()): string {
   if (key === 'age') { const b = ymd(row.birth); return b && b <= today ? String(span(b, today).y) : ''; }
   if (key === 'gen') { const b = ymd(row.birth); return b ? generation(b.getFullYear()) : ''; }
+  if (key === 'benner') { // ตามอายุงาน (ปีเต็ม): <1 novice, <3 advanced beginner, <5 competent, <10 proficient, ≥10 expert
+    const s = ymd(row.start) ?? ymd(row.appointed);
+    if (!s || s > today) return '';
+    const y = span(s, today).y;
+    return y < 1 ? 'novice' : y < 3 ? 'advanced beginner' : y < 5 ? 'competent' : y < 10 ? 'proficient' : 'expert';
+  }
   if (key === 'tenure') {
     const s = ymd(row.start) ?? ymd(row.appointed);
     if (!s || s > today) return '';

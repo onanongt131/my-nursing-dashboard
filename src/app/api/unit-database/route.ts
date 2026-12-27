@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { canCreate, db, fail, unexpected } from '@/lib/audits/chartServer';
-import { emptyDb, validRows, type DbContent } from '@/lib/unitDatabase';
+import { applyNurseRule, emptyDb, validRows, type DbContent } from '@/lib/unitDatabase';
 import { BUCKET, MISSING, dbContext, missingTable, readContent, writeContent } from '@/lib/unitDatabaseServer';
 
 export const runtime = 'nodejs';
@@ -38,7 +38,7 @@ export async function PUT(request: NextRequest) {
     if (c.error) return c.error;
     if (!validRows(c.kind, body.rows)) return fail('รูปแบบข้อมูลไม่ถูกต้อง');
     const rows = body.rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)))
-      .filter((r) => Object.keys(r).length);
+      .map((r) => applyNurseRule(c.kind, r)).filter((r) => Object.keys(r).length);
     try { const old = await readContent(c.id, c.kind); await writeContent(c.id, c.kind, { rows, files: old.files }, c.user.id); }
     catch (e) { if (missingTable(e)) return fail(MISSING); throw e; }
     return NextResponse.json({ ok: true });

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { DB_DEFS, DB_DEF, DUE_RULES, MAX_FILE_BYTES, dueTone, type DbKind, type DbRow } from '@/lib/unitDatabase';
+import { DB_DEFS, DB_DEF, DUE_RULES, MAX_FILE_BYTES, applyNurseRule, computedValue, dueTone, isNurse, type DbKind, type DbRow } from '@/lib/unitDatabase';
 
 // แท็บฐานข้อมูลของหน่วยงาน: งบประมาณ / คุณภาพบริการ / เครื่องมือแพทย์ / บุคลากร / สถิติ · ตาราง + ไฟล์แนบ
 type FileItem = { id: string; title: string; name: string; size: number; type: string; uploadedAt: string; url: string | null };
@@ -36,7 +36,7 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
   useEffect(() => { void load(kind); }, [load, kind]);
 
   const go = (k: DbKind) => { if (k === kind) return; if (dirty && !confirm('ยังไม่ได้บันทึกตาราง ต้องการออกจากหน้านี้?')) return; setKind(k); };
-  const setRow = (i: number, key: string, v: string) => { setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [key]: v } : r))); setDirty(true); };
+  const setRow = (i: number, key: string, v: string) => { setRows((rs) => rs.map((r, j) => (j === i ? (key === 'position' ? applyNurseRule(kind, { ...r, [key]: v }) : { ...r, [key]: v }) : r))); setDirty(true); };
   const edit = meta.canEdit && meta.ready;
 
   const save = async () => {
@@ -76,7 +76,7 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
   const exportExcel = async () => {
     const XLSX = await import('xlsx');
     const cols = def.columns.filter((c) => c.type !== 'photo');
-    const aoa = [[`${def.label} ${departmentName ?? ''}`], cols.map((c) => c.label), ...rows.map((r) => cols.map((c) => (c.type === 'number' && r[c.key] && Number.isFinite(Number(r[c.key])) ? Number(r[c.key]) : r[c.key] ?? '')))];
+    const aoa = [[`${def.label} ${departmentName ?? ''}`], cols.map((c) => c.label), ...rows.map((r) => cols.map((c) => c.type === 'computed' ? computedValue(c.key, r) : (c.type === 'number' && r[c.key] && Number.isFinite(Number(r[c.key])) ? Number(r[c.key]) : r[c.key] ?? '')))];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = cols.map((c) => ({ wch: Math.round((c.width ?? 8) * 2) }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, def.label.slice(0, 31));
@@ -115,12 +115,15 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
             <table className="table-fixed border-collapse text-xs" style={{ width: `max(100%, ${width}rem)` }}>
               <colgroup><col style={{ width: '3rem' }} />{def.columns.map((c) => <col key={c.key} style={{ width: `${c.width ?? 8}rem` }} />)}{edit && <col style={{ width: '2.5rem' }} />}</colgroup>
-              <thead><tr><th className={th}>ที่</th>{def.columns.map((c) => <th key={c.key} className={th}>{c.label}</th>)}{edit && <th className={th} />}</tr></thead>
+              <thead><tr><th className={`${th} sticky left-0 z-10`}>ที่</th>{def.columns.map((c) => <th key={c.key} className={`${th} ${c.sticky ? 'sticky left-[47px] z-10 shadow-[2px_0_0_#e2e8f0]' : ''} ${c.type === 'computed' ? 'bg-slate-200/70' : ''} ${c.nurseOnly ? 'text-sky-800' : ''}`} title={c.nurseOnly ? 'เฉพาะพยาบาลวิชาชีพ' : c.type === 'computed' ? 'คำนวณอัตโนมัติ' : undefined}>{c.label}{c.nurseOnly && <span className="text-sky-500"> *</span>}</th>)}{edit && <th className={th} />}</tr></thead>
               <tbody>
                 {rows.map((r, i) => <tr key={i}>
-                  <td className="border border-slate-200 px-1 text-center text-slate-500">{i + 1}</td>
+                  <td className="sticky left-0 z-[1] border border-slate-200 bg-white px-1 text-center text-slate-500">{i + 1}</td>
                   {def.columns.map((c) => {
                     const v = r[c.key] ?? '';
+                    if (c.type === 'computed') return <td key={c.key} className="border border-slate-200 bg-slate-50 px-1.5 py-1 text-center text-slate-600">{computedValue(c.key, r) || <span className="text-slate-300">—</span>}</td>;
+                    if (c.nurseOnly && !isNurse(r.position)) return <td key={c.key} className="border border-slate-200 bg-slate-100/70" title="เฉพาะพยาบาลวิชาชีพ" />;
+                    const stick = c.sticky ? 'sticky left-[47px] z-[1] bg-white shadow-[2px_0_0_#e2e8f0]' : '';
                     const tone = due?.key === c.key ? dueTone(v, due.soon) : null;
                     const bg = tone === 'overdue' ? 'bg-rose-50 text-rose-700' : tone === 'soon' ? 'bg-amber-50 text-amber-800' : '';
                     const cls = `w-full bg-transparent px-1.5 py-1 text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-400 ${c.type === 'number' ? 'text-right' : ''}`;
@@ -132,7 +135,7 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
                         {pf && edit && <button type="button" onClick={() => setRow(i, c.key, '')} className="block w-full text-[10px] text-slate-400 hover:text-rose-600">เอาออก</button>}
                       </td>;
                     }
-                    return <td key={c.key} className={`border border-slate-200 p-0 ${bg}`}>{!edit
+                    return <td key={c.key} className={`border border-slate-200 p-0 ${stick} ${bg}`}>{!edit
                       ? <span className={`block truncate px-1.5 py-1 ${c.type === 'number' ? 'text-right' : ''}`} title={v}>{c.type === 'number' && v && Number.isFinite(Number(v)) ? Number(v).toLocaleString('th-TH') : c.type === 'date' && v ? new Date(v + 'T00:00:00').toLocaleDateString('th-TH', { dateStyle: 'medium' }) : v}</span>
                       : c.type === 'select' ? <select value={v} onChange={(e) => setRow(i, c.key, e.target.value)} className={cls}><option value="">—</option>{[...new Set([...(c.options ?? []), ...(v ? [v] : [])])].map((o) => <option key={o}>{o}</option>)}</select>
                       : <input type={c.type === 'date' ? 'date' : 'text'} inputMode={c.type === 'number' ? 'decimal' : undefined} value={v} maxLength={1000} aria-label={`${c.label} แถว ${i + 1}`} onChange={(e) => setRow(i, c.key, c.type === 'number' ? e.target.value.replace(/[^\d.,-]/g, '').replace(/,/g, '') : e.target.value)} className={cls} />}</td>;

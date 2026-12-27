@@ -1,6 +1,7 @@
 // ฐานข้อมูลของหน่วยงาน: 5 ฐาน แต่ละฐาน = ตารางกรอกข้อมูล + ไฟล์แนบ
-export type DbColumn = { key: string; label: string; type?: 'text' | 'number' | 'date' | 'select' | 'photo'; options?: string[]; width?: number };
+export type DbColumn = { key: string; label: string; type?: 'text' | 'number' | 'date' | 'select' | 'photo' | 'computed'; options?: string[]; width?: number; sticky?: boolean; nurseOnly?: boolean };
 export type DbKindDef = { kind: DbKind; label: string; icon: string; hint: string; columns: DbColumn[]; link?: { tab: string; label: string } };
+export const NURSE = 'พยาบาลวิชาชีพ';
 export const DB_KINDS = ['budget', 'quality', 'equipment', 'personnel', 'stats'] as const;
 export type DbKind = (typeof DB_KINDS)[number];
 
@@ -14,10 +15,19 @@ export const DB_DEFS: DbKindDef[] = [
   { kind: 'equipment', label: 'ฐานเครื่องมือแพทย์', icon: '🩺', hint: 'ทะเบียนเครื่องมือแพทย์ของหน่วยงาน พร้อมรูปประกอบ · วันครบกำหนดสอบเทียบที่เลยแล้วเป็นสีแดง ภายใน 30 วันเป็นสีเหลือง',
     columns: [{ key: 'photo', label: 'รูป', type: 'photo', width: 4.5 }, { key: 'name', label: 'ชื่อเครื่องมือ', width: 13 }, { key: 'asset', label: 'เลขครุภัณฑ์', width: 9 }, { key: 'model', label: 'ยี่ห้อ / รุ่น', width: 9 }, { key: 'qty', label: 'จำนวน', type: 'number', width: 4.5 },
       { key: 'calibrated', label: 'สอบเทียบล่าสุด', type: 'date', width: 8 }, { key: 'due', label: 'ครบกำหนดสอบเทียบ', type: 'date', width: 8 }, { key: 'status', label: 'สถานะ', type: 'select', options: ['ใช้งานได้', 'ส่งซ่อม', 'ชำรุด', 'รอจำหน่าย'], width: 7 }, { key: 'note', label: 'หมายเหตุ', width: 10 }] },
-  { kind: 'personnel', label: 'ฐานบุคลากร', icon: '👥', hint: 'ข้อมูลบุคลากรของหน่วยงาน · เห็นเฉพาะบุคลากรของหน่วยงาน หัวหน้าพยาบาล และผู้ดูแลระบบ · ใบประกอบวิชาชีพที่หมดอายุแล้วเป็นสีแดง ภายใน 90 วันเป็นสีเหลือง',
-    columns: [{ key: 'name', label: 'ชื่อ-สกุล', width: 12 }, { key: 'position', label: 'ตำแหน่ง', type: 'select', options: ['พยาบาลวิชาชีพ', 'ผู้ช่วยพยาบาล (PN)', 'ผู้ช่วยเหลือคนไข้ (NA)', 'พนักงานประจำหอ', 'อื่น ๆ'], width: 9 },
-      { key: 'start', label: 'วันเริ่มงาน', type: 'date', width: 8 }, { key: 'license', label: 'เลขใบประกอบวิชาชีพ', width: 8 }, { key: 'licenseExp', label: 'ใบประกอบหมดอายุ', type: 'date', width: 8 },
-      { key: 'training', label: 'การอบรมเฉพาะทาง / ความเชี่ยวชาญ', width: 14 }, { key: 'note', label: 'หมายเหตุ', width: 9 }] },
+  { kind: 'personnel', label: 'ฐานบุคลากร', icon: '👥', hint: 'ข้อมูลบุคลากรของหน่วยงาน · เห็นเฉพาะบุคลากรของหน่วยงาน หัวหน้าพยาบาล และผู้ดูแลระบบ · ช่องสีเทาคำนวณอัตโนมัติ · ช่องเฉพาะพยาบาลจะเว้นว่างสำหรับตำแหน่งอื่น · ใบประกอบที่หมดอายุแล้วเป็นสีแดง ภายใน 90 วันเป็นสีเหลือง',
+    columns: [{ key: 'name', label: 'ชื่อ-สกุล (ไทย)', width: 11, sticky: true }, { key: 'nameEn', label: 'ชื่อ-สกุล (อังกฤษ)', width: 11 },
+      { key: 'birth', label: 'วันเดือนปีเกิด', type: 'date', width: 8 }, { key: 'age', label: 'อายุตัว', type: 'computed', width: 4.5 }, { key: 'gen', label: 'Generation', type: 'computed', width: 6 },
+      { key: 'position', label: 'ตำแหน่ง', type: 'select', options: [NURSE, 'ผู้ช่วยพยาบาล (PN)', 'ผู้ช่วยเหลือคนไข้ (NA)', 'พนักงานประจำหอ', 'อื่น ๆ'], width: 9 },
+      { key: 'license', label: 'เลขที่ใบประกอบวิชาชีพ', width: 8, nurseOnly: true }, { key: 'council', label: 'เลขที่สมาชิกสภา', width: 7, nurseOnly: true }, { key: 'licenseExp', label: 'วันหมดอายุ', type: 'date', width: 8, nurseOnly: true },
+      { key: 'start', label: 'วันที่เริ่มงาน', type: 'date', width: 8 }, { key: 'appointed', label: 'วันบรรจุรับราชการ', type: 'date', width: 8 }, { key: 'tenure', label: 'อายุงาน', type: 'computed', width: 6.5 },
+      { key: 'benner', label: 'Benner', type: 'select', options: ['Novice', 'Advanced beginner', 'Competent', 'Proficient', 'Expert'], width: 8, nurseOnly: true },
+      { key: 'education', label: 'วุฒิการศึกษา', type: 'select', options: ['ประกาศนียบัตร', 'ปริญญาตรี', 'ปริญญาโท', 'ปริญญาเอก', 'อื่น ๆ'], width: 7.5 },
+      { key: 'gradYear', label: 'ปีที่จบการศึกษา', type: 'number', width: 5.5 }, { key: 'institute', label: 'สถาบันที่จบการศึกษา', width: 11 },
+      { key: 'specialty', label: 'การพยาบาลเฉพาะทาง', width: 11, nurseOnly: true }, { key: 'specialtyYear', label: 'ปีที่จบเฉพาะทาง', type: 'number', width: 5.5, nurseOnly: true },
+      { key: 'nurseClub', label: 'สมาชิกชมรมพยาบาลภก.', type: 'select', options: ['เป็นสมาชิก', 'ไม่เป็นสมาชิก'], width: 7.5, nurseOnly: true },
+      { key: 'peer', label: 'สมาชิกเพื่อนช่วยเพื่อน', type: 'select', options: ['เป็นสมาชิก', 'ไม่เป็นสมาชิก'], width: 7.5 },
+      { key: 'note', label: 'หมายเหตุ', width: 9 }] },
   { kind: 'stats', label: 'ฐานสถิติ', icon: '📊', hint: 'สถิติสำคัญของหน่วยงานที่ไม่ได้มาจากระบบ เช่น 5 อันดับโรค หัตถการ หรือสถิติรายปี', link: { tab: 'daily_stats', label: 'เปิดสถิติหอผู้ป่วยรายเดือน' },
     columns: [{ key: 'period', label: 'ปี / เดือน', width: 7 }, { key: 'item', label: 'รายการสถิติ', width: 18 }, { key: 'value', label: 'จำนวน / ค่า', type: 'number', width: 7 }, { key: 'unit', label: 'หน่วย', width: 6 }, { key: 'note', label: 'หมายเหตุ', width: 14 }] },
 ];
@@ -31,7 +41,7 @@ export const emptyDb = (): DbContent => ({ rows: [], files: [] });
 
 /** ตรวจตารางก่อนบันทึก (ไฟล์จัดการผ่าน API ไฟล์เท่านั้น) */
 export function validRows(kind: DbKind, rows: unknown): rows is DbRow[] {
-  const keys = new Set(DB_DEF[kind].columns.map((c) => c.key));
+  const keys = new Set(DB_DEF[kind].columns.filter((c) => c.type !== 'computed').map((c) => c.key));
   return Array.isArray(rows) && rows.length <= 500 && rows.every((r) => r && typeof r === 'object' && !Array.isArray(r)
     && Object.entries(r).every(([k, v]) => keys.has(k) && typeof v === 'string' && v.length <= 1000));
 }
@@ -61,3 +71,45 @@ export function dueTone(date: string, soonDays: number, today = new Date()): 'ov
   return days < 0 ? 'overdue' : days <= soonDays ? 'soon' : null;
 }
 export const DUE_RULES: Partial<Record<DbKind, { key: string; soon: number }>> = { equipment: { key: 'due', soon: 30 }, personnel: { key: 'licenseExp', soon: 90 } };
+
+/** อ่านข้อมูลเก่าแบบยืดหยุ่น: ตัดคอลัมน์ที่ไม่มีแล้ว (ไม่ทิ้งทั้งแถว) · ฐานบุคลากรเดิม training → specialty */
+export function cleanRows(kind: DbKind, rows: unknown): DbRow[] {
+  if (!Array.isArray(rows)) return [];
+  const keys = new Set(DB_DEF[kind].columns.filter((c) => c.type !== 'computed').map((c) => c.key));
+  return rows.filter((r) => r && typeof r === 'object' && !Array.isArray(r)).slice(0, 500).map((r: Record<string, unknown>) => {
+    const src = kind === 'personnel' && typeof r.training === 'string' && !r.specialty ? { ...r, specialty: r.training } : r;
+    return Object.fromEntries(Object.entries(src).filter(([k, v]) => keys.has(k) && typeof v === 'string').map(([k, v]) => [k, (v as string).slice(0, 1000)]));
+  });
+}
+
+export const isNurse = (position?: string) => !position || /พยาบาลวิชาชีพ|RN\b/i.test(position);
+/** ตำแหน่งอื่นที่ไม่ใช่พยาบาล: ล้างช่องเฉพาะพยาบาล */
+export function applyNurseRule(kind: DbKind, row: DbRow): DbRow {
+  if (isNurse(row.position)) return row;
+  const drop = new Set(DB_DEF[kind].columns.filter((c) => c.nurseOnly).map((c) => c.key));
+  return Object.fromEntries(Object.entries(row).filter(([k]) => !drop.has(k)));
+}
+
+const ymd = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T00:00:00') : null);
+function span(from: Date, to: Date) {
+  let y = to.getFullYear() - from.getFullYear(), m = to.getMonth() - from.getMonth();
+  if (to.getDate() < from.getDate()) m--;
+  if (m < 0) { y--; m += 12; }
+  return { y, m };
+}
+/** Generation ตามปีเกิด (ค.ศ.) */
+export function generation(year: number) {
+  return year <= 1945 ? 'Silent' : year <= 1964 ? 'Baby Boomer' : year <= 1980 ? 'Gen X' : year <= 1996 ? 'Gen Y' : year <= 2012 ? 'Gen Z' : 'Gen Alpha';
+}
+/** ค่าคำนวณอัตโนมัติ: อายุตัว (ปี), Generation, อายุงาน (ปี เดือน นับจากวันที่เริ่มงาน หรือวันบรรจุ) */
+export function computedValue(key: string, row: DbRow, today = new Date()): string {
+  if (key === 'age') { const b = ymd(row.birth); return b && b <= today ? String(span(b, today).y) : ''; }
+  if (key === 'gen') { const b = ymd(row.birth); return b ? generation(b.getFullYear()) : ''; }
+  if (key === 'tenure') {
+    const s = ymd(row.start) ?? ymd(row.appointed);
+    if (!s || s > today) return '';
+    const { y, m } = span(s, today);
+    return y ? `${y} ปี${m ? ` ${m} ด.` : ''}` : `${m} ด.`;
+  }
+  return '';
+}

@@ -27,6 +27,7 @@ import {isDialysis,isEr} from '@/lib/dialysisStats';
 import DialysisMonthlyStats from '@/components/DialysisMonthlyStats';
 import DepartmentDailyStatsTab from '@/components/DepartmentDailyStatsTab';
 import dynamic from 'next/dynamic';
+const UnitDatabaseTab = dynamic(() => import('@/components/UnitDatabaseTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดฐานข้อมูล…</p>});
 const UnitBudgetTab = dynamic(() => import('@/components/UnitBudgetTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดแผนงบประมาณ…</p>});
 const UnitActionPlanTab = dynamic(() => import('@/components/UnitActionPlanTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดแผนปฏิบัติการ…</p>});
 const SubmittedRecordsTab = dynamic(() => import('@/components/SubmittedRecordsTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดข้อมูลที่ส่งแล้ว…</p>});
@@ -70,7 +71,7 @@ export default function SingleDepartmentPage() {
   const [activeModal, setActiveModal] = useState<'wp_qa' | 'iv_care' | 'fall' | 'audit' | 'readmit' | 'ama' | null>(null);
 
   // เพิ่ม State สำหรับจัดการสลับ Tab (ระหว่าง KPI เดิม กับ สถิติหอผู้ป่วย)
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'kpi' | 'daily_stats' | 'submitted' | 'action_plan' | 'budget'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'kpi' | 'daily_stats' | 'submitted' | 'action_plan' | 'budget' | 'database'>('dashboard');
   const [dialysisEntry, setDialysisEntry] = useState(0); // เปิดหน้าต่างบันทึกสถิติไตเทียมรายวัน
 
   const [userRole, setUserRole] = useState<string>('staff');
@@ -537,11 +538,14 @@ export default function SingleDepartmentPage() {
         <button type="button" onClick={() => setActiveTab('submitted')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='submitted'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🗂️ ข้อมูลที่ส่งแล้ว</button>
         <button type="button" onClick={() => setActiveTab('action_plan')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='action_plan'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🗂️ แผนปฏิบัติการ</button>
         <button type="button" onClick={() => setActiveTab('budget')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='budget'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>💰 แผนงบประมาณ</button>
+        <button type="button" onClick={() => setActiveTab('database')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='database'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🗄️ ฐานข้อมูล</button>
       </div>
 
       {/* 2. ส่วนเนื้อหาหลัก แยกตาม Tab ที่เลือก */}
       {activeTab === 'dashboard' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"><aside className="lg:col-span-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><DepartmentEditor departmentId={deptId}/></aside><div className="lg:col-span-9 min-w-0"><DepartmentKpiDashboard departmentId={deptId}/></div></div>
+      ) : activeTab === 'database' ? (
+        <UnitDatabaseTab key={deptId} departmentId={deptId} departmentName={departmentData?.Department} onOpenTab={(t) => { if (t === 'budget' || t === 'daily_stats') setActiveTab(t); }} />
       ) : activeTab === 'budget' ? (
         <UnitBudgetTab key={deptId} departmentId={deptId} departmentName={departmentData?.Department} />
       ) : activeTab === 'action_plan' ? (

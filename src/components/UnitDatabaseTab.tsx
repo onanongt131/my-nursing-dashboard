@@ -80,7 +80,7 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
   const exportExcel = async () => {
     const XLSX = await import('xlsx');
     const cols = def.columns.filter((c) => c.type !== 'photo');
-    const aoa = [[`${def.label} ${departmentName ?? ''}`], cols.map((c) => c.label), ...rows.map((r) => cols.map((c) => c.type === 'computed' ? computedValue(c.key, r) : c.type === 'date' ? formatThaiDate(r[c.key] ?? '') : (c.type === 'number' && r[c.key] && Number.isFinite(Number(r[c.key])) ? Number(r[c.key]) : r[c.key] ?? '')))];
+    const aoa = [[`${def.label} ${departmentName ?? ''}`], cols.map((c) => c.label), ...rows.map((r) => cols.map((c) => c.nurseOnly && !isNurse(r.position) ? '' : c.type === 'computed' ? computedValue(c.key, r) : c.type === 'date' ? formatThaiDate(r[c.key] ?? '') : (c.type === 'number' && r[c.key] && Number.isFinite(Number(r[c.key])) ? Number(r[c.key]) : r[c.key] ?? '')))];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = cols.map((c) => ({ wch: Math.round((c.width ?? 8) * 2) }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, def.label.slice(0, 31));
@@ -125,8 +125,8 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
                   <td className="sticky left-0 z-[1] border border-slate-200 bg-white px-1 text-center text-slate-500">{i + 1}</td>
                   {def.columns.map((c) => {
                     const v = r[c.key] ?? '';
-                    if (c.type === 'computed') return <td key={c.key} className="border border-slate-200 bg-slate-50 px-1.5 py-1 text-center text-slate-600">{computedValue(c.key, r) || <span className="text-slate-300">—</span>}</td>;
                     if (c.nurseOnly && !isNurse(r.position)) return <td key={c.key} className="border border-slate-200 bg-slate-100/70" title="เฉพาะพยาบาลวิชาชีพ" />;
+                    if (c.type === 'computed') return <td key={c.key} className="border border-slate-200 bg-slate-50 px-1.5 py-1 text-center text-slate-600">{computedValue(c.key, r) || <span className="text-slate-300">—</span>}</td>;
                     if (self !== null && c.key === 'name') return <td key={c.key} className="sticky left-[47px] z-[1] border border-slate-200 bg-white px-1.5 py-1 font-semibold text-slate-700 shadow-[2px_0_0_#e2e8f0]" title="ชื่อตามบัญชีผู้ใช้">{self || v}</td>;
                     const stick = c.sticky ? 'sticky left-[47px] z-[1] bg-white shadow-[2px_0_0_#e2e8f0]' : '';
                     const tone = due?.key === c.key ? dueTone(v, due.soon) : null;

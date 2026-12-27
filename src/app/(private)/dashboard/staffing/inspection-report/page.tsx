@@ -146,6 +146,7 @@ export default function NursingInspectionReportPage() {
               missing: item.missing === true,
               no: idx + 1,
               ward: wardName,
+              extras: Array.isArray(item.extras) ? (item.extras as {label: string; count: number}[]).map((e) => `${e.label} ${e.count}`).join(' · ') : '',
               nursingCount,
               admit,
               transferIn,
@@ -443,7 +444,7 @@ export default function NursingInspectionReportPage() {
                 reportData.map((row, idx) => (
                   <tr key={row.no} className="text-xs">
                     <td className="border border-black p-1">{idx + 1}</td>
-                    <td className="border border-black p-1 text-left font-medium truncate">{row.ward}</td>
+                    <td className="border border-black p-1 text-left font-medium truncate">{row.ward}{row.extras && <span className="block text-[10px] font-normal leading-tight text-red-600">{row.extras}</span>}</td>
                     {row.missing ? <td colSpan={14} className="border border-black p-1 text-center">ไม่มีข้อมูล</td> : <>
                     <td className="border border-black p-1">{formatVal(row.nursingCount)}</td>
                     <td className="border border-black p-1">{formatVal(row.admit)}</td>

@@ -14,7 +14,7 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
   const kind = fixedKind ?? ownKind;
   const [rows, setRows] = useState<DbRow[]>([]);
   const [files, setFiles] = useState<FileItem[]>([]);
-  const [meta, setMeta] = useState({ loaded: false, ready: true, canEdit: false });
+  const [meta, setMeta] = useState<{ loaded: boolean; ready: boolean; canEdit: boolean; canFiles?: boolean; selfName?: string | null }>({ loaded: false, ready: true, canEdit: false });
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -31,13 +31,15 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
     const b = await r.json().catch(() => ({}));
     if (!r.ok) { setRows([]); setFiles([]); setError(b.error || 'โหลดข้อมูลไม่สำเร็จ'); setMeta({ loaded: true, ready: true, canEdit: false }); return; }
     setRows(Array.isArray(b.rows) ? b.rows : []); setFiles(Array.isArray(b.files) ? b.files : []);
-    setMeta({ loaded: true, ready: b.ready !== false, canEdit: !!b.canEdit });
+    setMeta({ loaded: true, ready: b.ready !== false, canEdit: !!b.canEdit, canFiles: b.canFiles !== false, selfName: typeof b.selfName === 'string' ? b.selfName : null });
   }, [departmentId]);
   useEffect(() => { void load(kind); }, [load, kind]);
 
   const go = (k: DbKind) => { if (k === kind) return; if (dirty && !confirm('ยังไม่ได้บันทึกตาราง ต้องการออกจากหน้านี้?')) return; setKind(k); };
   const setRow = (i: number, key: string, v: string) => { setRows((rs) => rs.map((r, j) => (j === i ? (key === 'position' ? applyNurseRule(kind, { ...r, [key]: v }) : { ...r, [key]: v }) : r))); setDirty(true); };
   const edit = meta.canEdit && meta.ready;
+  const self = meta.selfName ?? null; // บุคลากรทั่วไปในฐานบุคลากร: เห็น/แก้เฉพาะแถวของตนเอง
+  const fileEdit = edit && meta.canFiles !== false;
 
   const save = async () => {
     setBusy(true); setError(''); setNotice('');
@@ -123,6 +125,7 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
                     const v = r[c.key] ?? '';
                     if (c.type === 'computed') return <td key={c.key} className="border border-slate-200 bg-slate-50 px-1.5 py-1 text-center text-slate-600">{computedValue(c.key, r) || <span className="text-slate-300">—</span>}</td>;
                     if (c.nurseOnly && !isNurse(r.position)) return <td key={c.key} className="border border-slate-200 bg-slate-100/70" title="เฉพาะพยาบาลวิชาชีพ" />;
+                    if (self !== null && c.key === 'name') return <td key={c.key} className="sticky left-[47px] z-[1] border border-slate-200 bg-white px-1.5 py-1 font-semibold text-slate-700 shadow-[2px_0_0_#e2e8f0]" title="ชื่อตามบัญชีผู้ใช้">{self || v}</td>;
                     const stick = c.sticky ? 'sticky left-[47px] z-[1] bg-white shadow-[2px_0_0_#e2e8f0]' : '';
                     const tone = due?.key === c.key ? dueTone(v, due.soon) : null;
                     const bg = tone === 'overdue' ? 'bg-rose-50 text-rose-700' : tone === 'soon' ? 'bg-amber-50 text-amber-800' : '';
@@ -153,12 +156,12 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
               </tbody>
             </table>
           </div>
-          {edit && <button type="button" onClick={() => { setRows((rs) => [...rs, {}]); setDirty(true); }} className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">✚ เพิ่มรายการ</button>}
+          {edit && !(self !== null && rows.length > 0) && <button type="button" onClick={() => { setRows((rs) => [...rs, self ? { name: self } : {}]); setDirty(true); }} className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">{self !== null ? '✚ เพิ่มข้อมูลของฉัน' : '✚ เพิ่มรายการ'}</button>}
         </section>
 
-        <section className="space-y-2">
+        {self !== null ? <p className="rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-xs text-sky-900">🔒 ฐานบุคลากรแสดงเฉพาะข้อมูลของคุณ ({self || 'ยังไม่มีชื่อในบัญชีผู้ใช้ — ติดต่อผู้ดูแลระบบ'}) · ชื่อในตารางต้องตรงกับชื่อในบัญชี · ข้อมูลทั้งหน่วยงานและไฟล์เห็นได้เฉพาะหัวหน้าหน่วยงาน</p> : <section className="space-y-2">
           <h4 className="text-sm font-bold text-slate-800">📁 ไฟล์เอกสาร <span className="font-normal text-slate-400">({files.length} ไฟล์)</span></h4>
-          {edit && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-3">
+          {fileEdit && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-3">
             <input value={title} onChange={(e) => setTitle(e.target.value.slice(0, 200))} placeholder="ชื่อเอกสาร (ไม่ใส่ = ใช้ชื่อไฟล์)" className="min-w-[14rem] flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm" />
             <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="rounded-lg bg-sky-700 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">⬆ เลือกไฟล์แนบ</button>
             <input ref={photoRef} type="file" className="hidden" accept=".png,.jpg,.jpeg" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && photoRow !== null) void upload(f, photoRow); }} />
@@ -172,10 +175,10 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
                 {f.url ? <a href={f.url} target="_blank" rel="noreferrer" className="font-semibold text-slate-800 hover:text-sky-700 hover:underline">{f.title}</a> : <span className="font-semibold text-slate-500">{f.title}</span>}
                 <p className="truncate text-[11px] text-slate-400">{f.name} · {size(f.size)} · {new Date(f.uploadedAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}</p>
               </div>
-              {edit && <button type="button" disabled={busy} onClick={() => remove(f)} className="text-xs text-rose-600 hover:underline">ลบ</button>}
+              {fileEdit && <button type="button" disabled={busy} onClick={() => remove(f)} className="text-xs text-rose-600 hover:underline">ลบ</button>}
             </li>)}
           </ul> : <p className="rounded-2xl border border-slate-200 bg-white p-5 text-center text-sm text-slate-400">ยังไม่มีไฟล์</p>}
-        </section>
+        </section>}
       </>}
     </div>
   );

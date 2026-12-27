@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db, fail, unexpected } from '@/lib/audits/chartServer';
 import { FILE_TYPES, MAX_FILE_BYTES, MAX_FILES, type DbFile } from '@/lib/unitDatabase';
-import { BUCKET, MISSING, dbContext, missingTable, readContent, writeContent } from '@/lib/unitDatabaseServer';
+import { BUCKET, MISSING, dbContext, missingTable, readContent, writeContent, personnelSelf } from '@/lib/unitDatabaseServer';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,6 +14,7 @@ export async function POST(request: NextRequest) {
     const form = await request.formData();
     const c = await dbContext(form.get('department_id'), form.get('kind'), true);
     if (c.error) return c.error;
+    if (await personnelSelf(c.user, c.id, c.kind) !== null) return fail('ไฟล์ของฐานบุคลากรจัดการได้เฉพาะหัวหน้าหน่วยงาน', 403);
     const file = form.get('file');
     if (!(file instanceof File) || !file.size) return fail('กรุณาเลือกไฟล์');
     if (file.size > MAX_FILE_BYTES) return fail('ไฟล์ต้องไม่เกิน 4 MB');
@@ -43,6 +44,7 @@ export async function DELETE(request: NextRequest) {
     const q = request.nextUrl.searchParams;
     const c = await dbContext(q.get('department_id'), q.get('kind'), true);
     if (c.error) return c.error;
+    if (await personnelSelf(c.user, c.id, c.kind) !== null) return fail('ไฟล์ของฐานบุคลากรจัดการได้เฉพาะหัวหน้าหน่วยงาน', 403);
     const fileId = q.get('id') ?? '';
     let content;
     try { content = await readContent(c.id, c.kind); } catch (e) { if (missingTable(e)) return fail(MISSING); throw e; }

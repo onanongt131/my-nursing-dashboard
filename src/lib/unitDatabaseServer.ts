@@ -1,4 +1,5 @@
-import { canCreate, canRead, currentUser, db, fail, type AuditUser } from '@/lib/audits/chartServer';
+import { canApprove, canCreate, canRead, currentUser, db, fail, type AuditUser } from '@/lib/audits/chartServer';
+import { personKey } from '@/lib/unitBudget';
 import { cleanRows, isDbKind, validFiles, type DbContent, type DbKind } from '@/lib/unitDatabase';
 
 // ฐานข้อมูลของหน่วยงาน · อ่านได้ทุกคนที่เข้าถึงหน่วยงาน (ฐานบุคลากร: เฉพาะบุคลากรของหน่วยงาน หัวหน้าพยาบาล ผู้ดูแลระบบ) · แก้ไขได้บุคลากรของหน่วยงาน
@@ -6,6 +7,15 @@ export const BUCKET = 'unit_databases'; // private bucket: เปิดไฟล
 export const missingTable = (e: unknown) => ['42P01', 'PGRST205'].includes(String((e as { code?: string })?.code));
 export const MISSING = 'ยังไม่มีตาราง unit_databases — รันไฟล์ supabase/unit_databases.sql ใน Supabase ก่อน';
 const canView = async (u: AuditUser, id: number, kind: DbKind) => (kind === 'personnel' ? canCreate(u, id) : canRead(u, id));
+
+/** ฐานบุคลากร: หัวหน้าหน่วยงาน/หัวหน้าพยาบาล/ผู้ดูแลระบบเห็นทั้งหมด (null) · บุคลากรอื่นเห็นเฉพาะแถวของตนเอง (คืนชื่อในโปรไฟล์ หรือ '' ถ้ายังไม่มีชื่อ) */
+export async function personnelSelf(u: AuditUser, id: number, kind: DbKind): Promise<string | null> {
+  if (kind !== 'personnel' || canApprove(u, id)) return null;
+  const { data } = await db().from('profiles').select('full_name').eq('id', u.id).maybeSingle();
+  const name = String((data as { full_name?: string } | null)?.full_name ?? '').trim();
+  return personKey(name) ? name : '';
+}
+export const sameName = (a: unknown, b: string) => !!personKey(b) && personKey(String(a ?? '')) === personKey(b);
 
 export async function dbContext(deptValue: unknown, kindValue: unknown, write: boolean) {
   const user = await currentUser();

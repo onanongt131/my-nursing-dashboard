@@ -4,6 +4,18 @@ export const dynamic='force-dynamic';
 const columns='department_id,date,shift,carry_forward,new_admission,transfer_in,discharge,transfer_out,dead,surgery,sick_baby,high_flow,ventilator,score_5,score_4,nursing_count,staff_names,normal_labor,in_labor';
 const erColumns='report_date,shift,total,admit,emergency,et_tube,ems_a,ems_b,dead,refer_in,refer_out,refer_back,command_count,er_doctors,er_nurses,refer_nurse,command_nurse,ems_staff,vc,ari,problems,inspector_name,inspector_position,inspector_signature,er_status';
 const SHIFTS=['เวรเช้า','เวรบ่าย','เวรดึก'];
+/** ข้อมูลเสริมใต้ชื่อหอ (เช่น จิตเวช 1, NIPPV 2): จับคอลัมน์ของ daily_staffing ตามชื่อ แสดงเมื่อมีค่ามากกว่า 0 */
+const EXTRAS:{label:string;key:RegExp}[]=[
+ {label:'จิตเวช',key:/psych|psy_|mental|จิตเวช/i},
+ {label:'NIPPV',key:/nippv|^niv$|_niv$|bipap/i},
+];
+const COLUMN_SET=new Set(columns.split(','));
+function withExtras(row:Record<string,unknown>){
+ const out:Record<string,unknown>={};for(const k of COLUMN_SET)out[k]=row[k];
+ const extras:{label:string;count:number}[]=[];
+ for(const e of EXTRAS){let count=0;for(const [k,v] of Object.entries(row))if(e.key.test(k)&&!COLUMN_SET.has(k)){const n=Number(v);if(Number.isFinite(n))count+=n;}if(count>0)extras.push({label:e.label,count});}
+ out.extras=extras;return out;
+}
 const SIGNATURE=/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 /** บันทึกปัญหา/เหตุการณ์ • ลงชื่อ ได้: ผู้ดูแลระบบ, หัวหน้าพยาบาล หรือสิทธิ์พิเศษ inspection_report */
 const canRecordInspection=(u:AuditUser)=>['admin','head_nurse'].includes(u.role)||u.permissions.includes('inspection_report');
@@ -19,8 +31,8 @@ export async function GET(request:Request){try{
  if(departmentError)return fail('อ่านหน่วยงานรายงานไม่สำเร็จ',503);
  const departments=(rows||[]).filter(d=>isInspectionWard(d.Department||'')),ids=departments.map(d=>d.id);
  let records:Record<string,unknown>[]=[];
- if(ids.length){const result=await client.from('daily_staffing').select(columns).eq('date',date).eq('shift',shift).in('department_id',ids).limit(1000);
- if(result.error)return fail('อ่านรายงานเวรตรวจการไม่สำเร็จ',503);records=result.data||[];}
+ if(ids.length){const result=await client.from('daily_staffing').select('*').eq('date',date).eq('shift',shift).in('department_id',ids).limit(1000);
+ if(result.error)return fail('อ่านรายงานเวรตรวจการไม่สำเร็จ',503);records=(result.data||[]).map(r=>withExtras(r as Record<string,unknown>));}
  let er:Record<string,unknown>|null=null,entry:Record<string,unknown>|null=null;
  {let result=await client.from('er_shift_reports').select(erColumns+',inspection_entry').eq('report_date',date).eq('shift',shift).maybeSingle();
  // ยังไม่ได้รัน SQL เพิ่มคอลัมน์ inspection_entry → อ่านแบบเดิม

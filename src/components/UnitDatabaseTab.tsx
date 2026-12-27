@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import ThaiDateInput from '@/components/ThaiDateInput';
+import { formatThaiDate } from '@/lib/thaiDate';
 import { DB_DEFS, DB_DEF, DUE_RULES, MAX_FILE_BYTES, applyNurseRule, computedValue, dueTone, isNurse, type DbKind, type DbRow } from '@/lib/unitDatabase';
 
 // แท็บฐานข้อมูลของหน่วยงาน: งบประมาณ / คุณภาพบริการ / เครื่องมือแพทย์ / บุคลากร / สถิติ · ตาราง + ไฟล์แนบ
@@ -78,7 +80,7 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
   const exportExcel = async () => {
     const XLSX = await import('xlsx');
     const cols = def.columns.filter((c) => c.type !== 'photo');
-    const aoa = [[`${def.label} ${departmentName ?? ''}`], cols.map((c) => c.label), ...rows.map((r) => cols.map((c) => c.type === 'computed' ? computedValue(c.key, r) : (c.type === 'number' && r[c.key] && Number.isFinite(Number(r[c.key])) ? Number(r[c.key]) : r[c.key] ?? '')))];
+    const aoa = [[`${def.label} ${departmentName ?? ''}`], cols.map((c) => c.label), ...rows.map((r) => cols.map((c) => c.type === 'computed' ? computedValue(c.key, r) : c.type === 'date' ? formatThaiDate(r[c.key] ?? '') : (c.type === 'number' && r[c.key] && Number.isFinite(Number(r[c.key])) ? Number(r[c.key]) : r[c.key] ?? '')))];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = cols.map((c) => ({ wch: Math.round((c.width ?? 8) * 2) }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, def.label.slice(0, 31));
@@ -139,9 +141,10 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
                       </td>;
                     }
                     return <td key={c.key} className={`border border-slate-200 p-0 ${stick} ${bg}`}>{!edit
-                      ? <span className={`block truncate px-1.5 py-1 ${c.type === 'number' ? 'text-right' : ''}`} title={v}>{c.type === 'number' && v && Number.isFinite(Number(v)) ? Number(v).toLocaleString('th-TH') : c.type === 'date' && v ? new Date(v + 'T00:00:00').toLocaleDateString('th-TH', { dateStyle: 'medium' }) : v}</span>
+                      ? <span className={`block truncate px-1.5 py-1 ${c.type === 'number' ? 'text-right' : ''}`} title={v}>{c.type === 'number' && v && Number.isFinite(Number(v)) ? Number(v).toLocaleString('th-TH') : c.type === 'date' && v ? formatThaiDate(v) : v}</span>
                       : c.type === 'select' ? <select value={v} onChange={(e) => setRow(i, c.key, e.target.value)} className={cls}><option value="">—</option>{[...new Set([...(c.options ?? []), ...(v ? [v] : [])])].map((o) => <option key={o}>{o}</option>)}</select>
-                      : <input type={c.type === 'date' ? 'date' : 'text'} inputMode={c.type === 'number' ? 'decimal' : undefined} value={v} maxLength={1000} aria-label={`${c.label} แถว ${i + 1}`} onChange={(e) => setRow(i, c.key, c.type === 'number' ? e.target.value.replace(/[^\d.,-]/g, '').replace(/,/g, '') : e.target.value)} className={cls} />}</td>;
+                      : c.type === 'date' ? <ThaiDateInput value={v} onChange={(iso) => setRow(i, c.key, iso)} ariaLabel={`${c.label} แถว ${i + 1}`} className={cls} />
+                      : <input type="text" inputMode={c.type === 'number' ? 'decimal' : undefined} value={v} maxLength={1000} aria-label={`${c.label} แถว ${i + 1}`} onChange={(e) => setRow(i, c.key, c.type === 'number' ? e.target.value.replace(/[^\d.,-]/g, '').replace(/,/g, '') : e.target.value)} className={cls} />}</td>;
                   })}
                   {edit && <td className="border border-slate-200 text-center"><button type="button" onClick={() => { setRows((rs) => rs.filter((_, j) => j !== i)); setDirty(true); }} className="text-rose-600 hover:underline">ลบ</button></td>}
                 </tr>)}

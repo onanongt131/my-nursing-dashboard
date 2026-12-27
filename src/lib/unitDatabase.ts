@@ -18,7 +18,7 @@ export const DB_DEFS: DbKindDef[] = [
   { kind: 'personnel', label: 'ฐานบุคลากร', icon: '👥', hint: 'ข้อมูลบุคลากรของหน่วยงาน · หัวหน้าหน่วยงาน หัวหน้าพยาบาล และผู้ดูแลระบบเห็นทั้งหมด บุคลากรเห็นและแก้ได้เฉพาะข้อมูลของตนเอง · ช่องสีเทาคำนวณอัตโนมัติ · ช่องเฉพาะพยาบาลจะเว้นว่างสำหรับตำแหน่งอื่น · ใบประกอบที่หมดอายุแล้วเป็นสีแดง ภายใน 90 วันเป็นสีเหลือง',
     columns: [{ key: 'name', label: 'ชื่อ-สกุล (ไทย)', width: 11, sticky: true }, { key: 'nameEn', label: 'ชื่อ-สกุล (อังกฤษ)', width: 11 },
       { key: 'birth', label: 'วันเดือนปีเกิด', type: 'date', width: 8 }, { key: 'age', label: 'อายุตัว', type: 'computed', width: 4.5 }, { key: 'gen', label: 'Generation', type: 'computed', width: 6 },
-      { key: 'position', label: 'ตำแหน่ง', type: 'select', options: [NURSE, 'ผู้ช่วยพยาบาล (PN)', 'ผู้ช่วยเหลือคนไข้ (NA)', 'พนักงานประจำหอ', 'อื่น ๆ'], width: 9 },
+      { key: 'position', label: 'ตำแหน่ง', type: 'select', options: ['พยาบาลวิชาชีพชำนาญการพิเศษ', 'พยาบาลวิชาชีพชำนาญการ', 'พยาบาลวิชาชีพปฏิบัติการ', NURSE, 'ผู้ช่วยพยาบาล', 'พนักงานช่วยเหลือคนไข้', 'พนักงานประจำตึก', 'พนักงานบริการ', 'อื่น ๆ'], width: 13 },
       { key: 'license', label: 'เลขที่ใบประกอบวิชาชีพ', width: 8, nurseOnly: true }, { key: 'council', label: 'เลขที่สมาชิกสภา', width: 7, nurseOnly: true }, { key: 'licenseExp', label: 'วันหมดอายุ', type: 'date', width: 8, nurseOnly: true },
       { key: 'start', label: 'วันที่เริ่มงาน', type: 'date', width: 8 }, { key: 'appointed', label: 'วันบรรจุรับราชการ', type: 'date', width: 8 }, { key: 'tenure', label: 'อายุงาน', type: 'computed', width: 6.5 },
       { key: 'benner', label: 'Benner', type: 'select', options: ['Novice', 'Advanced beginner', 'Competent', 'Proficient', 'Expert'], width: 8, nurseOnly: true },

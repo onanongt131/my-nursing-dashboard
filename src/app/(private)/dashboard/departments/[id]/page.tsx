@@ -26,6 +26,7 @@ import DepartmentKpiDashboard from '@/components/DepartmentKpiDashboard';
 import {isDialysis,isEr} from '@/lib/dialysisStats';
 import DialysisMonthlyStats from '@/components/DialysisMonthlyStats';
 import DepartmentDailyStatsTab from '@/components/DepartmentDailyStatsTab';
+import { DB_DEFS, type DbKind } from '@/lib/unitDatabase';
 import dynamic from 'next/dynamic';
 const UnitDatabaseTab = dynamic(() => import('@/components/UnitDatabaseTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดฐานข้อมูล…</p>});
 const UnitBudgetTab = dynamic(() => import('@/components/UnitBudgetTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดแผนงบประมาณ…</p>});
@@ -72,6 +73,11 @@ export default function SingleDepartmentPage() {
 
   // เพิ่ม State สำหรับจัดการสลับ Tab (ระหว่าง KPI เดิม กับ สถิติหอผู้ป่วย)
   const [activeTab, setActiveTab] = useState<'dashboard' | 'kpi' | 'daily_stats' | 'submitted' | 'action_plan' | 'budget' | 'database'>('dashboard');
+  // ฐานข้อมูล 5 ฐาน: คุณภาพ = ตัวชี้วัดและผลการดำเนินงาน, สถิติ = สถิติหอผู้ป่วยรายเดือน, งบประมาณ = แผนงบประมาณ (+ ตาราง/ไฟล์ของฐาน)
+  const [dbKind, setDbKind] = useState<DbKind>('quality');
+  const inDb = activeTab === 'database' || activeTab === 'kpi' || activeTab === 'daily_stats' || activeTab === 'budget';
+  const shownDbKind: DbKind = activeTab === 'budget' ? 'budget' : activeTab === 'kpi' ? 'quality' : activeTab === 'daily_stats' ? 'stats' : dbKind;
+  const openDb = (k: DbKind) => { setDbKind(k); setActiveTab(k === 'budget' ? 'budget' : k === 'quality' ? 'kpi' : k === 'stats' ? 'daily_stats' : 'database'); };
   const [dialysisEntry, setDialysisEntry] = useState(0); // เปิดหน้าต่างบันทึกสถิติไตเทียมรายวัน
 
   const [userRole, setUserRole] = useState<string>('staff');
@@ -515,37 +521,20 @@ export default function SingleDepartmentPage() {
       {/* แถบสลับ Tab เมนู (ระหว่างตัวชี้วัด และ สถิติหอผู้ป่วย) */}
       <div id="department-tabs" className="flex flex-wrap border-b border-slate-200 gap-6 print:hidden">
         <button type="button" onClick={()=>setActiveTab('dashboard')} className={`pb-3 font-semibold text-sm border-b-2 ${activeTab==='dashboard'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500'}`}>📊 KPI dashboard</button>
-        <button
-          onClick={() => setActiveTab('kpi')}
-          className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${
-            activeTab === 'kpi'
-              ? 'border-emerald-600 text-emerald-700'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
-        >
-          📋 ตัวชี้วัดและผลการดำเนินงาน
-        </button>
-        <button
-          onClick={() => setActiveTab('daily_stats')}
-          className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${
-            activeTab === 'daily_stats'
-              ? 'border-emerald-600 text-emerald-700'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
-        >
-          📈 สถิติหอผู้ป่วยรายเดือน
-        </button>
-        <button type="button" onClick={() => setActiveTab('submitted')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='submitted'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🗂️ ข้อมูลที่ส่งแล้ว</button>
-        <button type="button" onClick={() => setActiveTab('action_plan')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='action_plan'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🗂️ แผนปฏิบัติการ</button>
-        <button type="button" onClick={() => setActiveTab('budget')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='budget'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>💰 แผนงบประมาณ</button>
-        <button type="button" onClick={() => setActiveTab('database')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='database'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🗄️ ฐานข้อมูล</button>
+        <button type="button" onClick={() => openDb(dbKind)} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${inDb?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🗄️ ฐานข้อมูล</button>
+        <button type="button" onClick={() => setActiveTab('submitted')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='submitted'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>📥 ข้อมูลที่ส่งแล้ว</button>
+        <button type="button" onClick={() => setActiveTab('action_plan')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='action_plan'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🎯 แผนปฏิบัติการ</button>
       </div>
 
       {/* 2. ส่วนเนื้อหาหลัก แยกตาม Tab ที่เลือก */}
+      {inDb && <div role="tablist" aria-label="ฐานข้อมูลของหน่วยงาน" className="flex flex-wrap gap-1.5 print:hidden">
+        {DB_DEFS.map((d) => <button key={d.kind} type="button" role="tab" aria-selected={shownDbKind === d.kind} onClick={() => openDb(d.kind)}
+          className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${shownDbKind === d.kind ? 'bg-emerald-700 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'}`}>{d.icon} {d.label}</button>)}
+      </div>}
       {activeTab === 'dashboard' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"><aside className="lg:col-span-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><DepartmentEditor departmentId={deptId}/></aside><div className="lg:col-span-9 min-w-0"><DepartmentKpiDashboard departmentId={deptId}/></div></div>
       ) : activeTab === 'database' ? (
-        <UnitDatabaseTab key={deptId} departmentId={deptId} departmentName={departmentData?.Department} onOpenTab={(t) => { if (t === 'budget' || t === 'daily_stats') setActiveTab(t); }} />
+        <UnitDatabaseTab key={deptId + shownDbKind} kind={shownDbKind} departmentId={deptId} departmentName={departmentData?.Department} />
       ) : activeTab === 'budget' ? (
         <UnitBudgetTab key={deptId} departmentId={deptId} departmentName={departmentData?.Department} />
       ) : activeTab === 'action_plan' ? (
@@ -772,6 +761,9 @@ export default function SingleDepartmentPage() {
           </div>
         </div>
       )}
+      {(activeTab === 'budget' || activeTab === 'kpi' || activeTab === 'daily_stats') && <div className="mt-6 border-t border-dashed border-slate-300 pt-5 print:hidden">
+        <UnitDatabaseTab key={deptId + shownDbKind} kind={shownDbKind} embedded departmentId={deptId} departmentName={departmentData?.Department} />
+      </div>}
 
       {/* Modal แสดงรายละเอียดตัวตั้ง / ตัวหาร รายเดือน */}
       {detailModalData && (

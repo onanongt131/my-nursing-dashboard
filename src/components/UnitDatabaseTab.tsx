@@ -9,8 +9,9 @@ const th = 'border border-slate-200 bg-slate-100 px-2 py-1.5 text-xs font-semibo
 const size = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 const icon = (t: string) => (t.includes('pdf') ? '📕' : t.startsWith('image/') ? '🖼️' : t.includes('sheet') || t.includes('csv') ? '📗' : t.includes('word') ? '📘' : t.includes('presentation') ? '📙' : '📄');
 
-export default function UnitDatabaseTab({ departmentId, departmentName, onOpenTab }: { departmentId: string; departmentName?: string; onOpenTab?: (tab: string) => void }) {
-  const [kind, setKind] = useState<DbKind>('budget');
+export default function UnitDatabaseTab({ departmentId, departmentName, kind: fixedKind, embedded = false, onOpenTab }: { departmentId: string; departmentName?: string; kind?: DbKind; embedded?: boolean; onOpenTab?: (tab: string) => void }) {
+  const [ownKind, setKind] = useState<DbKind>('budget');
+  const kind = fixedKind ?? ownKind;
   const [rows, setRows] = useState<DbRow[]>([]);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [meta, setMeta] = useState({ loaded: false, ready: true, canEdit: false });
@@ -90,20 +91,20 @@ export default function UnitDatabaseTab({ departmentId, departmentName, onOpenTa
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="min-w-0 flex-1">
-          <h3 className="text-base font-bold text-slate-900">ฐานข้อมูล {departmentName}</h3>
-          <p className="text-xs text-slate-500">ตารางข้อมูลและไฟล์เอกสารของหน่วยงาน แยกตามฐาน</p>
+          <h3 className="text-base font-bold text-slate-900">{fixedKind ? `${def.icon} ${def.label}` : 'ฐานข้อมูล'} {embedded ? <span className="text-sm font-semibold text-slate-500">· ตารางข้อมูลและไฟล์เอกสารเพิ่มเติม</span> : departmentName}</h3>
+          <p className="text-xs text-slate-500">{def.hint}</p>
         </div>
         {rows.length > 0 && <button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button>}
         {edit && <button type="button" onClick={save} disabled={busy || !dirty} className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'กำลังบันทึก…' : dirty ? 'บันทึกตาราง' : 'บันทึกแล้ว'}</button>}
       </div>
 
-      <div role="tablist" className="flex flex-wrap gap-1.5">
+      {!fixedKind && <div role="tablist" className="flex flex-wrap gap-1.5">
         {DB_DEFS.map((d) => <button key={d.kind} type="button" role="tab" aria-selected={kind === d.kind} onClick={() => go(d.kind)}
           className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${kind === d.kind ? 'bg-emerald-700 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'}`}>{d.icon} {d.label}</button>)}
-      </div>
+      </div>}
 
-      <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">{def.hint}
-        {def.link && onOpenTab && <button type="button" onClick={() => onOpenTab(def.link!.tab)} className="font-semibold text-sky-700 hover:underline">{def.link.label} →</button>}</p>
+      {!fixedKind && <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">{def.hint}
+        {def.link && onOpenTab && <button type="button" onClick={() => onOpenTab(def.link!.tab)} className="font-semibold text-sky-700 hover:underline">{def.link.label} →</button>}</p>}
       {!meta.ready && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">ยังไม่มีตารางฐานข้อมูล — ผู้ดูแลระบบรันไฟล์ <code>supabase/unit_databases.sql</code> ใน Supabase ก่อน</p>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}

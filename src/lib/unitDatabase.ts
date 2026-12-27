@@ -5,7 +5,7 @@ export const DB_KINDS = ['budget', 'quality', 'equipment', 'personnel', 'stats']
 export type DbKind = (typeof DB_KINDS)[number];
 
 export const DB_DEFS: DbKindDef[] = [
-  { kind: 'budget', label: 'งบประมาณ', icon: '💰', hint: 'งบประมาณที่ได้รับและรายจ่ายรายปี/รายโครงการ (ย้อนหลังได้) · รายจ่ายรายเดือนอยู่ในแท็บแผนงบประมาณ', link: { tab: 'budget', label: 'เปิดแผนงบประมาณ' },
+  { kind: 'budget', label: 'งบประมาณ', icon: '💰', hint: 'งบประมาณที่ได้รับและรายจ่ายรายปี/รายโครงการ (ย้อนหลังได้) และไฟล์เอกสารงบประมาณ', link: { tab: 'budget', label: 'เปิดแผนงบประมาณ' },
     columns: [{ key: 'item', label: 'รายการ / โครงการ', width: 16 }, { key: 'year', label: 'ปีงบ', type: 'number', width: 4.5 }, { key: 'source', label: 'แหล่งงบประมาณ', type: 'select', options: ['เงินบำรุง', 'งบประมาณแผ่นดิน', 'เงินบริจาค', 'อื่น ๆ'], width: 8 },
       { key: 'budget', label: 'งบที่ได้รับ (บาท)', type: 'number', width: 7 }, { key: 'spent', label: 'ใช้ไป (บาท)', type: 'number', width: 7 }, { key: 'note', label: 'หมายเหตุ', width: 12 }] },
   { kind: 'quality', label: 'ฐานคุณภาพบริการ', icon: '🏅', hint: 'ผลงานคุณภาพของหน่วยงาน เช่น CQI, งาน QA, R2R, นวัตกรรม, มาตรฐาน, การรับรอง',
@@ -18,7 +18,7 @@ export const DB_DEFS: DbKindDef[] = [
     columns: [{ key: 'name', label: 'ชื่อ-สกุล', width: 12 }, { key: 'position', label: 'ตำแหน่ง', type: 'select', options: ['พยาบาลวิชาชีพ', 'ผู้ช่วยพยาบาล (PN)', 'ผู้ช่วยเหลือคนไข้ (NA)', 'พนักงานประจำหอ', 'อื่น ๆ'], width: 9 },
       { key: 'start', label: 'วันที่เริ่มงานในหน่วยงาน', type: 'date', width: 8 }, { key: 'license', label: 'เลขใบประกอบวิชาชีพ', width: 8 }, { key: 'licenseExp', label: 'ใบประกอบหมดอายุ', type: 'date', width: 8 },
       { key: 'training', label: 'การอบรมเฉพาะทาง / ความเชี่ยวชาญ', width: 14 }, { key: 'note', label: 'หมายเหตุ', width: 9 }] },
-  { kind: 'stats', label: 'ฐานสถิติ', icon: '📊', hint: 'สถิติสำคัญของหน่วยงานที่ไม่ได้มาจากระบบ เช่น 5 อันดับโรค หัตถการ หรือสถิติรายปี · สถิติรายวัน/รายเดือนจาก VNDR อยู่ในแท็บสถิติหอผู้ป่วยรายเดือน', link: { tab: 'daily_stats', label: 'เปิดสถิติหอผู้ป่วยรายเดือน' },
+  { kind: 'stats', label: 'ฐานสถิติ', icon: '📊', hint: 'สถิติสำคัญของหน่วยงานที่ไม่ได้มาจากระบบ เช่น 5 อันดับโรค หัตถการ หรือสถิติรายปี', link: { tab: 'daily_stats', label: 'เปิดสถิติหอผู้ป่วยรายเดือน' },
     columns: [{ key: 'period', label: 'ปี / เดือน', width: 7 }, { key: 'item', label: 'รายการสถิติ', width: 18 }, { key: 'value', label: 'จำนวน / ค่า', type: 'number', width: 7 }, { key: 'unit', label: 'หน่วย', width: 6 }, { key: 'note', label: 'หมายเหตุ', width: 14 }] },
 ];
 export const DB_DEF = Object.fromEntries(DB_DEFS.map((d) => [d.kind, d])) as Record<DbKind, DbKindDef>;

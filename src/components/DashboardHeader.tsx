@@ -7,6 +7,7 @@ import LogoutButton from '@/components/LogoutButton';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/utils/supabase/client';
+import { useCommitteeNames, withCommitteeNames } from '@/lib/useCommitteeNames';
 
 type Department = { id?: string | number; Department?: string; department_name?: string; name?: string; group?: string; group_name?: string };
 type Props = { departmentId?:string|number|null;onNavigate?:(section:string,href:string)=>void; title?: string; activeTab?: string; onTabChange?: (tab: string) => void; departments?: Department[]; userName?: string; userRole?: string; userGroup?: string; selectedSidebar?: string | null; onSidebarSelect?: (section: string | null) => void };
@@ -51,11 +52,12 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
     { name: 'action-risk', label: '6. Action & Risk Dashboard', desc: 'เรื่องใดต้องแก้ ใครรับผิดชอบ และครบกำหนดเมื่อใด', path: '/dashboard/nursing-dashboard/action-risk' },
   ];
 
+  const committeeNames = useCommitteeNames();
   const committeeList = [
     { name: 'คณะกรรมการบริหาร', path: '/dashboard/committee/executive' },
     { name: 'คณะกรรมการพัฒนาคุณภาพบริการพยาบาล (QA)', path: '/dashboard/committee/qa' },
     { name: 'คณะกรรมการบริหารความเสี่ยงและจริยธรรมทางการพยาบาล (RM)', path: '/dashboard/committee/rm' },
-    { name: 'คณะกรรมการพัฒนางานวิชาการ (HRN)', path: '/dashboard/committee/academic' },
+    { name: 'คณะกรรมการ NHRD', path: '/dashboard/committee/nhrd' },
     { name: 'คณะกรรมการบริหารอัตรากำลัง', path: '/dashboard/committee/personnel' },
     { name: 'คณะกรรมการวิจัยและนวัตกรรมทางการพยาบาล', path: '/dashboard/committee/r2r' },
     { name: 'คณะกรรมการบ้านพัก', path: '/dashboard/committee/home' },
@@ -120,7 +122,7 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
   const sections: NavSection[] = [
     {title:'หน่วยงานภายใน', items: Object.entries(nursingGroups).flatMap(([g, items]) => [{label:`กลุ่ม: ${g}`}, ...items])},
     {title:'16 กลุ่มงาน', items: nursingBranches.map(b => ({label:b.name, href:b.path}))},
-    {title:'คณะกรรมการ', items: committeeList.map(c => ({label:c.name, href:c.path}))},
+    {title:'คณะกรรมการ', items: withCommitteeNames(committeeList.map(c => ({label:c.name, href:c.path})), committeeNames)},
     {title:'อัตรากำลัง', items: staffingSubMenus.map(s => ({label:s.label, href:s.path}))},
     {title:'ตัวชี้วัดตามแผน', items: kpiSubMenus.map(s => ({label:s.label, tab:s.name}))},
     {title:'ตัวชี้วัดรายเดือน', items: monthlySubMenus.map(s => ({label:s.label, tab:s.name}))},

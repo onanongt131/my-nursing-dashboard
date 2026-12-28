@@ -3,9 +3,9 @@ import {monthlyNpRoster} from '@/lib/monthlyNpRoster';
 import {currentUser,db,fail} from '@/lib/audits/chartServer';
 import {aggregateWpReport} from '@/lib/wpReport';
 import {resolveWpFormType} from '@/lib/wpFormType';
+import {isOpdUnit} from '@/lib/opdUnits';
 // OPD หลายหน่วย (OPD อายุรกรรม, OPD ศัลยกรรม ฯลฯ) รวมเป็นแถวเดียว "OPD" ในรายงาน
 const OPD_ID='opd';
-const isOpd=(name:unknown)=>/(^|[^a-z])opd([^a-z]|$)|ผู้ป่วยนอก/i.test(String(name??''));
 const SPECIAL_IPD=/ไตเทียม|dialysis|ฟอกเลือด|เวชศา(?:สต|ส|ต)ร?์?ใต้น้ำ|hbot|hyperbaric/i;
 export const dynamic='force-dynamic';
 
@@ -31,9 +31,9 @@ export async function GET(){try{
  ]);
  // หน่วยงานที่ส่งอัตรากำลังรายวัน + หน่วยงานนอก IPD/ไตเทียม/เวชศาสตร์ใต้น้ำ (ไม่ได้ส่งอัตรากำลังรายวัน) + หน่วยงานที่มีผล WP ในปีนี้
  const withRecords=new Set(records.map(row=>String(row.department_id)));
- const special=(name:unknown)=>{const n=String(name??'');return isOpd(n)||resolveWpFormType(n)!=='ipd'||SPECIAL_IPD.test(n);};
- const allowed=departments.filter(row=>roster.has(String(row.id))||withRecords.has(String(row.id))||special(row.Department)).map(row=>({id:row.id,name:row.Department,group:row.group}));
- const opdIds=new Set(allowed.filter(row=>isOpd(row.name)).map(row=>String(row.id)));
+ const special=(name:unknown)=>{const n=String(name??'');return resolveWpFormType(n)!=='ipd'||SPECIAL_IPD.test(n);};
+ const allowed=departments.filter(row=>roster.has(String(row.id))||withRecords.has(String(row.id))||special(row.Department)||isOpdUnit(row)).map(row=>({id:row.id,name:row.Department,group:row.group}));
+ const opdIds=new Set(allowed.filter(row=>isOpdUnit(row)).map(row=>String(row.id)));
  const toId=(id:unknown)=>opdIds.has(String(id))?OPD_ID:id;
  const units=opdIds.size?[...allowed.filter(row=>!opdIds.has(String(row.id))),{id:OPD_ID,name:'OPD',group:'OPD'}]:allowed;
  const names=new Map(allowed.map(row=>[String(row.id),row.name]));

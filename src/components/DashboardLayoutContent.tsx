@@ -1,5 +1,6 @@
 'use client';
 
+import { withOpdHub } from '@/lib/opdUnits';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
@@ -117,10 +118,11 @@ export default function DashboardLayoutContent({
   useEffect(()=>{if(navigationTarget&&pathname!==navigationTarget.from)setNavigationTarget(null);},[pathname,navigationTarget]);
   const isReport = selectedSidebar === 'report';
   const pressureSoreEntry = !!profile?.permissions?.includes('pressure_sore_all') || profile?.role === 'admin' || profile?.role === 'head_nurse';
-  const tabUnits = useMemo(() => departments.flatMap((d: { id?: unknown; Department?: string; department_name?: string; name?: string; group?: string | null; group_name?: string | null }) => {
+  const menuDepartments = useMemo(() => withOpdHub(departments), [departments]);
+  const tabUnits = useMemo(() => menuDepartments.flatMap((d: { id?: unknown; Department?: string; department_name?: string; name?: string; group?: string | null; group_name?: string | null }) => {
     const name = d.Department || d.department_name || d.name;
     return d.id == null || !name ? [] : [{ id: String(d.id), name, group: d.group || d.group_name || 'กลุ่มงานทั่วไป' }];
-  }), [departments]);
+  }), [menuDepartments]);
   // หน้าหน่วยงานของฉัน (sectionFromPath = null) ไม่แสดงแถบแท็บ
   const hasTabs = sectionFromPath(pathname) !== null && sectionTabsFor(pathname) !== null;
   // หน่วยงานภายใน / 16 กลุ่มงาน ยังแสดงเมนูซ้ายตามเดิม ส่วนอื่นซ่อนไว้จนกว่าจะกด ☰
@@ -142,7 +144,7 @@ export default function DashboardLayoutContent({
           title="กลุ่มภารกิจด้านการพยาบาล"
           activeTab={activeTab}
           onTabChange={handleTabChange}
-          departments={departments}
+          departments={menuDepartments}
           userName={profile?.full_name}
           userRole={profile?.role}
           userGroup={profile?.group ?? undefined}
@@ -162,7 +164,7 @@ export default function DashboardLayoutContent({
               <UniversalDashboardSidebar
                 departmentId={profile?.department_id ?? null}
                 pressureSoreEntry={pressureSoreEntry}
-                departments={departments}
+                departments={menuDepartments}
                 selectedSection={selectedSidebar}
                 onClose={() => (collapsible ? toggleSidebarPref(false) : setSelectedSidebar(null))}
               />

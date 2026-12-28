@@ -239,13 +239,15 @@ export default function WorkforceDashboardPage() {
             sub={viewMode === 'unit' ? (selectedGroup ? `แสดงหน่วยงานภายใต้กลุ่ม ${selectedGroup}` : 'รายหน่วยงาน · ค่าเฉลี่ยรายเวรของเดือน + ค่ารายเดือน') : 'ภาพรวมตามกลุ่มงาน (ค่าเฉลี่ยของหน่วยงานที่มีข้อมูล)'}
             onBack={selectedGroup ? () => { setSelectedGroup(null); setViewMode('group'); } : undefined}
             search={searchTerm} onSearch={setSearchTerm} mode={viewMode} selected={!!selectedGroup}
-            onMode={(m) => { setSelectedGroup(null); setViewMode(m); }} />
-          <div role="tablist" aria-label="รูปแบบการแสดงผล" className="inline-flex rounded-xl bg-gray-100 p-1 text-xs font-bold">
+            onMode={(m) => { setSelectedGroup(null); setViewMode(m); }}
+            extra={<>
+          <div role="tablist" aria-label="รูปแบบการแสดงผล" className="flex shrink-0 items-center rounded-xl bg-emerald-50 p-1 text-xs font-bold">
             {([['list', '📋 แบบเดิม'], ['compare', '📊 ตารางเปรียบเทียบรายปี']] as const).map(([k, label]) => (
               <button key={k} type="button" role="tab" aria-selected={prodView === k} onClick={() => setProdView(k)} className={`rounded-lg px-4 py-1.5 ${prodView === k ? 'bg-white text-emerald-800 shadow-xs' : 'text-gray-500 hover:text-gray-800'}`}>{label}</button>
             ))}
           </div>
-          {prodView === 'compare' ? (loading ? <p className="py-8 text-center text-xs text-gray-400">กำลังโหลดข้อมูล…</p> : <NpCompareTable units={units.filter((u) => !selectedGroup || u.group === selectedGroup)} history={history} fiscalNow={fiscalNow} monthName={monthLabel(month).split(' ')[0]} search={searchTerm} />) : <>
+            </>} />
+          {prodView === 'compare' ? (loading ? <p className="py-8 text-center text-xs text-gray-400">กำลังโหลดข้อมูล…</p> : <NpCompareTable units={units.filter((u) => !selectedGroup || u.group === selectedGroup)} history={history} fiscalNow={fiscalNow} monthName={monthLabel(month).split(' ')[0]} search={searchTerm} mode={selectedGroup ? 'unit' : viewMode} />) : <>
           <BandFilter units={units.filter((u) => !selectedGroup || u.group === selectedGroup)} band={band} onBand={setBand} sortBy={sortBy} onSort={setSortBy} />
           <div className="max-h-[640px] w-full overflow-y-auto rounded-xl border border-gray-100">
             {loading ? <p className="py-8 text-center text-xs text-gray-400">กำลังโหลดข้อมูล…</p>
@@ -314,7 +316,7 @@ function Card({ label, value, valueCls = 'text-gray-800', badge, badgeCls, note 
   );
 }
 
-function Header({ title, sub, onBack, search, onSearch, mode, selected, onMode }: { title: string; sub: string; onBack?: () => void; search: string; onSearch: (v: string) => void; mode: 'unit' | 'group'; selected: boolean; onMode: (m: 'unit' | 'group') => void }) {
+function Header({ title, sub, onBack, search, onSearch, mode, selected, onMode, extra }: { title: string; sub: string; onBack?: () => void; search: string; onSearch: (v: string) => void; mode: 'unit' | 'group'; selected: boolean; onMode: (m: 'unit' | 'group') => void; extra?: React.ReactNode }) {
   return (
     <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
       <div>
@@ -324,7 +326,8 @@ function Header({ title, sub, onBack, search, onSearch, mode, selected, onMode }
         </div>
         <p className="mt-0.5 text-xs text-gray-500">{sub}</p>
       </div>
-      <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+        {extra}
         <input type="text" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={mode === 'group' ? '🔍 ค้นหาชื่อกลุ่มงาน...' : '🔍 ค้นหาชื่อหน่วยงาน...'}
           className="w-full rounded-xl border border-gray-200 bg-gray-50/50 px-3.5 py-2 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 sm:w-64" />
         <div className="flex shrink-0 items-center rounded-xl bg-gray-100 p-1">

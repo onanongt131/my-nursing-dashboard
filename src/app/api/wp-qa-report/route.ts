@@ -2,6 +2,8 @@ import {isWpApplicable} from '@/lib/wpIpdCriteria';
 import {monthlyNpRoster} from '@/lib/monthlyNpRoster';
 import {currentUser,db,fail} from '@/lib/audits/chartServer';
 import {aggregateWpReport} from '@/lib/wpReport';
+import {resolveWpFormType} from '@/lib/wpFormType';
+const SPECIAL_IPD=/ไตเทียม|dialysis|ฟอกเลือด|เวชศา(?:สต|ส|ต)ร?์?ใต้น้ำ|hbot|hyperbaric/i;
 export const dynamic='force-dynamic';
 
 // Read-only aggregate report for approved signed-in users, across departments.
@@ -24,7 +26,10 @@ export async function GET(){try{
   read('wp_qa_records','id,department_id,audit_month,wp_id,wp_name,total_evaluated,total_practiced,unpracticed_reasons,status','current'),
   monthlyNpRoster(),
  ]);
- const allowed=departments.filter(row=>roster.has(String(row.id))).map(row=>({id:row.id,name:row.Department,group:row.group}));
+ // หน่วยงานที่ส่งอัตรากำลังรายวัน + หน่วยงานนอก IPD/ไตเทียม/เวชศาสตร์ใต้น้ำ (ไม่ได้ส่งอัตรากำลังรายวัน) + หน่วยงานที่มีผล WP ในปีนี้
+ const withRecords=new Set(records.map(row=>String(row.department_id)));
+ const special=(name:unknown)=>{const n=String(name??'');return resolveWpFormType(n)!=='ipd'||SPECIAL_IPD.test(n);};
+ const allowed=departments.filter(row=>roster.has(String(row.id))||withRecords.has(String(row.id))||special(row.Department)).map(row=>({id:row.id,name:row.Department,group:row.group}));
  const names=new Map(allowed.map(row=>[String(row.id),row.name]));
  const report=aggregateWpReport(records.filter(row=>names.has(String(row.department_id))&&isWpApplicable(names.get(String(row.department_id)),row.wp_id,row.wp_name)),true);
  let invalidLegacy=0;

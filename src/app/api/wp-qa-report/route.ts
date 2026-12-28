@@ -39,17 +39,22 @@ export async function GET(){try{
  const names=new Map(allowed.map(row=>[String(row.id),row.name]));
  const merged=(rows:Record<string,any>[])=>rows.map(row=>opdIds.has(String(row.department_id))?{...row,department_id:OPD_ID}:row);
  // OPD: รวมจำนวนปฏิบัติ/จำนวนประเมินของทุก OPD ต่อตัวชี้วัดต่อเดือน
- const report=aggregateWpReport(merged(records.filter(row=>names.has(String(row.department_id))&&isWpApplicable(names.get(String(row.department_id)),row.wp_id,row.wp_name))),true);
+ const usable=records.filter(row=>names.has(String(row.department_id))&&isWpApplicable(names.get(String(row.department_id)),row.wp_id,row.wp_name));
+ const report=aggregateWpReport(merged(usable),true);
+ // หน้า OPD: ผลแยกรายหน่วย OPD
+ const opdReport=aggregateWpReport(usable.filter(row=>opdIds.has(String(row.department_id))),true);
  let invalidLegacy=0;
  const legacy=old.filter(row=>names.has(String(row.department_id))&&isWpApplicable(names.get(String(row.department_id)),row.name)).flatMap(row=>{
   if(!row.name||!Number.isInteger(Number(row.month))||Number(row.month)<1||Number(row.month)>12||row.wp==null||String(row.wp).trim()===''||!Number.isFinite(Number(row.wp))){invalidLegacy++;return [];}
-  return [{department_id:toId(row.department_id),fiscal_year:Number(row.fiscal_year),month:Number(row.month),name:String(row.name),wp:Number(row.wp)}];
+  return [{department_id:row.department_id,fiscal_year:Number(row.fiscal_year),month:Number(row.month),name:String(row.name),wp:Number(row.wp)}];
  });
  // ข้อมูลเดิม (ร้อยละ) ของ OPD หลายหน่วยในเดือน/ตัวชี้วัดเดียวกัน: ใช้ค่าเฉลี่ย
  const legacyAvg=new Map<string,{row:any;sum:number;n:number}>();
- for(const row of legacy){const k=JSON.stringify([row.department_id,row.fiscal_year,row.month,row.name]);const g=legacyAvg.get(k)||{row,sum:0,n:0};g.sum+=row.wp;g.n++;legacyAvg.set(k,g);}
+ for(const raw of legacy){const row={...raw,department_id:toId(raw.department_id)};const k=JSON.stringify([row.department_id,row.fiscal_year,row.month,row.name]);const g=legacyAvg.get(k)||{row,sum:0,n:0};g.sum+=row.wp;g.n++;legacyAvg.set(k,g);}
  const legacyRows=[...legacyAvg.values()].map(g=>({...g.row,wp:Number((g.sum/g.n).toFixed(2))}));
- return Response.json({departments:units,items:[...legacyRows,...report.items],invalid:report.invalid+invalidLegacy},{headers:{'Cache-Control':'private, no-store'}});
+ const opdUnits=allowed.filter(row=>opdIds.has(String(row.id)));
+ const opdItems=[...legacy.filter(row=>opdIds.has(String(row.department_id))),...opdReport.items];
+ return Response.json({departments:units,items:[...legacyRows,...report.items],opdUnits,opdItems,invalid:report.invalid+invalidLegacy},{headers:{'Cache-Control':'private, no-store'}});
 }catch(error){
  console.error('WP report read failed',{code:(error as {code?:string})?.code||'configuration'});
  return fail('อ่านรายงาน WP/QA ไม่สำเร็จ กรุณาตรวจการตั้งค่าเซิร์ฟเวอร์และตารางข้อมูล',503);

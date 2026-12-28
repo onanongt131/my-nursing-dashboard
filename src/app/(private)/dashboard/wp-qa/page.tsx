@@ -52,6 +52,7 @@ function wpRowOrder(r: { ipd?: boolean; rawName?: string; labelName: string }): 
 }
 
 type WpGroup = { key: 'ipd' | 'non'; label: string; rows: TableRow[]; pass: number; total: number; percent: number | null; monthly: (number | null)[] };
+const OPD_ID = 'opd';
 const WP_GROUPS: { key: WpGroup['key']; label: string }[] = [{ key: 'ipd', label: 'หน่วยงาน IPD' }, { key: 'non', label: 'หน่วยงานนอก IPD' }];
 
 export default function WpQaDashboard() {
@@ -61,6 +62,8 @@ export default function WpQaDashboard() {
   const [selectedDept, setSelectedDept] = useState<string>(''); // ค่าว่าง = ภาพรวมทุกหน่วยงาน
   const [departments, setDepartments] = useState<Department[]>([]);
   const [rawData, setRawData] = useState<WpRecord[]>([]);
+  const [opdUnits, setOpdUnits] = useState<Department[]>([]);
+  const [opdItems, setOpdItems] = useState<WpRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError,setLoadError]=useState('');
   const [invalidRows,setInvalidRows]=useState(0);
@@ -99,7 +102,7 @@ export default function WpQaDashboard() {
     const month = monthIndex === undefined ? undefined : (monthIndex + 9) % 12 + 1;
     const scores = monthIndex === undefined ? row.annualDetails : row.monthlyDetails[monthIndex].map(score => ({
       ...score,
-      reasons: rawData.find(item => Number(item.fiscal_year) === Number(selectedYear) && item.month === month
+      reasons: [...rawData, ...opdItems].find(item => Number(item.fiscal_year) === Number(selectedYear) && item.month === month
         && String(item.department_id) === (row.departmentId ?? selectedDept) && item.name === score.name)?.reasons,
     }));
     const open = (event: React.SyntheticEvent<HTMLButtonElement>) => showDetail(event.currentTarget, title, scores);
@@ -118,7 +121,7 @@ export default function WpQaDashboard() {
       const result=await response.json();
       if(!response.ok||!Array.isArray(result.items)||!Array.isArray(result.departments))throw new Error(result.error||'อ่านรายงาน WP/QA ไม่สำเร็จ');
       if(controller.signal.aborted)return;
-      setRawData(result.items);setDepartments(result.departments);setInvalidRows(result.invalid||0);
+      setRawData(result.items);setDepartments(result.departments);setOpdUnits(Array.isArray(result.opdUnits)?result.opdUnits:[]);setOpdItems(Array.isArray(result.opdItems)?result.opdItems:[]);setInvalidRows(result.invalid||0);
     }catch(error){if(!controller.signal.aborted){setRawData([]);setDepartments([]);setLoadError(error instanceof Error?error.message:'อ่านรายงาน WP/QA ไม่สำเร็จ');}}
     finally{if(!controller.signal.aborted)setLoading(false);}})();
     return()=>controller.abort();
@@ -157,12 +160,16 @@ export default function WpQaDashboard() {
     });
 
     const isOverview = selectedDept === '';
+    // หน้า OPD: ตารางรายหน่วย OPD (แต่ละ OPD แยกแถว)
+    const opdView = selectedDept === OPD_ID && opdUnits.length > 0;
+    const unitDepts = opdView ? opdUnits : departments;
+    const unitItems = opdView ? opdItems.filter(item => String(item.fiscal_year || '').trim() === String(selectedYear).trim()) : filteredByYear;
 
-    if (isOverview) {
+    if (isOverview || opdView) {
       const deptGrouped: { [deptIdStr: string]: { [month: number]: { [indicatorName: string]: number } } } = {};
       const deptIndicatorScoresYear: { [deptIdStr: string]: { [indicatorName: string]: number[] } } = {};
 
-      filteredByYear.forEach((item) => {
+      unitItems.forEach((item) => {
         const deptIdStr = String(item.department_id || '').trim();
         if (!deptIdStr || !item.name) return;
 
@@ -191,7 +198,7 @@ export default function WpQaDashboard() {
       let passedIndicators = 0;
       let totalIndicators = 0;
 
-      const formatted: TableRow[] = sortMonthlyDepartments(departments).map((department) => {
+      const formatted: TableRow[] = sortMonthlyDepartments(unitDepts).map((department) => {
         const deptIdStr = String(department.id).trim();
         const monthlyDetails = monthsOrder.map(m =>
           Object.entries(deptGrouped[deptIdStr]?.[m] ?? {}).map(([name, score]) => ({ name, score }))
@@ -216,7 +223,7 @@ export default function WpQaDashboard() {
           average = Number(((passIndCount / annualDetails.length) * 100).toFixed(1));
         }
 
-        const rawDeptName = departmentMapName[deptIdStr] || `หน่วยงาน ID: ${deptIdStr}`;
+        const rawDeptName = departmentMapName[deptIdStr] || department.name || `หน่วยงาน ID: ${deptIdStr}`;
         // ทำการแมปชื่อหน่วยงานตามปีที่เลือก
         const deptName = getMappedDepartmentName(rawDeptName, selectedYear);
 
@@ -228,7 +235,7 @@ export default function WpQaDashboard() {
           monthlyDetails,
           annualDetails,
           months: monthValues,
-          pendingMonths: new Set(filteredByYear.filter(item => String(item.department_id) === deptIdStr && item.pending).map(item => Number(item.month))),
+          pendingMonths: new Set(unitItems.filter(item => String(item.department_id) === deptIdStr && item.pending).map(item => Number(item.month))),
           average
         };
       });
@@ -318,7 +325,7 @@ export default function WpQaDashboard() {
         totalItemsCount: totalIndicators
       };
     }
-  }, [rawData, selectedYear, selectedDept, departmentMapName, departments]);
+  }, [rawData, selectedYear, selectedDept, departmentMapName, departments, opdUnits, opdItems]);
 
   const exportRows = useMemo(() => rawData.filter(item =>
     Number(item.fiscal_year) === Number(selectedYear) && item.month === exportMonth &&
@@ -352,9 +359,11 @@ export default function WpQaDashboard() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  const overview=selectedDept==='';
+  const allUnits=selectedDept==='';
+  const opdPage=selectedDept===OPD_ID&&opdUnits.length>0;
+  const overview=allUnits||opdPage; // ตารางรายหน่วยงาน
   // สรุปแยก 2 กลุ่ม: หน่วยงาน IPD และหน่วยงานนอก IPD (ER, OR, OPD, LR, วิสัญญี ตามแบบประเมิน WP)
-  const wpGroups:WpGroup[]=overview?WP_GROUPS.map(g=>{
+  const wpGroups:WpGroup[]=allUnits?WP_GROUPS.map(g=>{
     const rows=tableData.filter(r=>(g.key==='ipd')===!!r.ipd);
     const details=rows.flatMap(r=>r.annualDetails);
     const pass=details.filter(d=>d.score>=90).length;
@@ -454,6 +463,7 @@ export default function WpQaDashboard() {
         </div>
       </div>}
       {!loadError && !loading && groupCards}
+      {!loadError && !loading && opdPage && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-teal-200 bg-teal-50/60 px-3 py-2 text-sm"><button type="button" onClick={() => { closeDetail(); setSelectedDept(''); }} className="rounded-lg border border-teal-300 bg-white px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100">← ทุกหน่วยงาน</button><span className="font-semibold text-slate-700">OPD · ผลแยกรายหน่วย {opdUnits.length} หน่วย</span><span className="text-xs text-slate-500">ร้อยละผ่านเกณฑ์ด้านบนคิดจากทุกหน่วย OPD</span></div>}
 
       <div className="overflow-hidden border border-purple-100 rounded-xl shadow-xs" onScrollCapture={closeDetail}>
         <MonthlyTableViewport label="ตาราง WP/QA">
@@ -461,7 +471,7 @@ export default function WpQaDashboard() {
           <thead>
             <tr className="bg-purple-50/40 text-gray-700 border-b border-purple-100/80">
               <th className="px-3 py-1.5 text-left border-r border-purple-100/80 font-bold text-gray-800 w-auto">
-                {selectedDept === '' ? 'ชื่อหน่วยงาน' : 'ชื่อแนวทาง (WP/QA)'}
+                {overview ? 'ชื่อหน่วยงาน' : 'ชื่อแนวทาง (WP/QA)'}
               </th>
               {MONTHS.map((m) => (
                 <ReportMonthHeading key={m} month={m} className="w-[62px]" />
@@ -500,8 +510,10 @@ export default function WpQaDashboard() {
                   <tr className={`border-b border-purple-100/60 ${rowBgClass} hover:bg-purple-50/30 transition-colors`}>
                     <td className="px-3 py-1.5 text-left border-r border-purple-100/60 font-medium text-gray-800 break-words leading-relaxed w-auto">
                       <span className="inline-flex items-center gap-2">
-                        {selectedDept === '' && <span aria-hidden="true" className="shrink-0">🏢</span>}
-                        <span title={row.labelName} className={selectedDept === '' ? 'whitespace-nowrap text-indigo-600' : 'max-w-80 truncate'}>{row.labelName}</span>
+                        {overview && <span aria-hidden="true" className="shrink-0">🏢</span>}
+                        {allUnits && row.departmentId === OPD_ID && opdUnits.length > 0
+                          ? <button type="button" onClick={() => { closeDetail(); setSelectedDept(OPD_ID); }} title="ดูผลแยกรายหน่วย OPD" className="whitespace-nowrap text-indigo-600 underline decoration-dotted underline-offset-4 hover:text-indigo-800">{row.labelName} <span className="text-xs text-slate-500">({opdUnits.length} หน่วย) ›</span></button>
+                          : <span title={row.labelName} className={overview ? 'whitespace-nowrap text-indigo-600' : 'max-w-80 truncate'}>{row.labelName}</span>}
                       </span>
                     </td>
 

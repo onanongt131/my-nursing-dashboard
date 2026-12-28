@@ -14,6 +14,7 @@ type Unit = {
   skillMix: number | null; mixRn: number; mixAll: number; icu: boolean; rnTarget: number;
 };
 type Level = 'green' | 'yellow' | 'red' | 'none';
+type History = { fiscalYear: number; np: Record<string, number> };
 
 const MONTH_TH = ['', 'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 const FIRST_MONTH = '2026-10'; // เริ่มเก็บสถิติรายเวร (ปีงบประมาณ 2570)
@@ -68,7 +69,8 @@ function NpBar({ value, size = 'sm' }: { value: number | null; size?: 'sm' | 'md
 export default function WorkforceDashboardPage() {
   const months = useMemo(monthOptions, []);
   const [month, setMonth] = useState(months[0]);
-  const [state, setState] = useState<{ month: string; items: Unit[]; error?: string } | null>(null);
+  const [state, setState] = useState<{ month: string; items: Unit[]; history?: History[]; error?: string } | null>(null);
+  const [compareYear, setCompareYear] = useState<number | 'none' | null>(null); // null = ปีก่อนหน้าล่าสุดที่มีข้อมูล
 
   const [viewMode, setViewMode] = useState<'unit' | 'group'>('group');
   const [searchTerm, setSearchTerm] = useState('');
@@ -84,13 +86,17 @@ export default function WorkforceDashboardPage() {
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/workforce-dashboard?month=' + month, { cache: 'no-store', signal: controller.signal })
-      .then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'อ่านข้อมูลไม่สำเร็จ'); setState({ month, items: d.items || [] }); })
+      .then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'อ่านข้อมูลไม่สำเร็จ'); setState({ month, items: d.items || [], history: d.history || [] }); })
       .catch((e) => { if (!controller.signal.aborted) setState({ month, items: [], error: e.message }); });
     return () => controller.abort();
   }, [month]);
 
   const loading = state?.month !== month;
   const units = useMemo(() => (loading ? [] : state?.items ?? []), [loading, state]);
+
+  const history = useMemo(() => (loading ? [] : state?.history ?? []), [loading, state]);
+  const prev: History | null = compareYear === 'none' ? null : history.find((h) => h.fiscalYear === compareYear) ?? (compareYear === null ? history[0] ?? null : null);
+  const prevMean = (list: Unit[]) => { if (!prev) return null; const v = list.map((u) => prev.np[String(u.id)]).filter((x): x is number => typeof x === 'number'); return v.length ? Number(mean(v)!.toFixed(2)) : null; };
 
   const groups = useMemo(() => {
     const map = new Map<string, Unit[]>();
@@ -234,10 +240,18 @@ export default function WorkforceDashboardPage() {
             search={searchTerm} onSearch={setSearchTerm} mode={viewMode} selected={!!selectedGroup}
             onMode={(m) => { setSelectedGroup(null); setViewMode(m); }} />
           <BandFilter units={units.filter((u) => !selectedGroup || u.group === selectedGroup)} band={band} onBand={setBand} sortBy={sortBy} onSort={setSortBy} />
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/40 px-3 py-2 text-xs">
+            <span className="font-semibold text-indigo-900">เปรียบเทียบปีย้อนหลัง ({monthLabel(month).split(' ')[0]})</span>
+            {!loading && history.length === 0 ? <span className="text-gray-500">ไม่มีข้อมูล NP ของเดือนนี้ในปีก่อน</span> : <>
+              <button type="button" onClick={() => setCompareYear('none')} className={`rounded-full border px-3 py-1 font-semibold ${!prev ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-indigo-200 bg-white text-indigo-800'}`}>ไม่เทียบ</button>
+              {history.map((h) => <button key={h.fiscalYear} type="button" onClick={() => setCompareYear(h.fiscalYear)} className={`rounded-full border px-3 py-1 font-semibold ${prev?.fiscalYear === h.fiscalYear ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-indigo-200 bg-white text-indigo-800'}`}>ปีงบ {h.fiscalYear}</button>)}
+              {prev && <span className="text-gray-600">ภาพรวม: ปีนี้ <strong className={npText(summary.np)}>{summary.np ?? '—'}{summary.np !== null && '%'}</strong> · ปีงบ {prev.fiscalYear} <strong className={npText(prevMean(units))}>{prevMean(units) ?? '—'}{prevMean(units) !== null && '%'}</strong></span>}
+            </>}
+          </div>
           <div className="max-h-[640px] w-full overflow-y-auto rounded-xl border border-gray-100">
             {loading ? <p className="py-8 text-center text-xs text-gray-400">กำลังโหลดข้อมูล…</p>
               : !prodRows.length ? <p className="py-8 text-center text-xs text-gray-400">ไม่พบข้อมูล</p>
-              : viewMode === 'unit' ? <UnitTable units={sortUnits((prodRows as Unit[]).filter((u) => inBand(u.np, band)), sortBy)} showGroup={!selectedGroup} />
+              : viewMode === 'unit' ? <UnitTable units={sortUnits((prodRows as Unit[]).filter((u) => inBand(u.np, band)), sortBy)} showGroup={!selectedGroup} prev={prev} />
               : <div className="divide-y divide-gray-100">{(prodRows as typeof groups).map((g) => {
                 const list = sortUnits(g.units.filter((u) => inBand(u.np, band)), sortBy);
                 if (band !== 'all' && !list.length) return null;
@@ -254,9 +268,9 @@ export default function WorkforceDashboardPage() {
                         {c.ok > 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700" title="90–110">●{c.ok}</span>}
                         {c.low > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700" title="ต่ำกว่า 90">▼{c.low}</span>}
                       </span>
-                      <span className={`w-20 text-right text-base font-black ${npText(g.np)}`}>{g.np === null ? '—' : `${g.np}%`}</span>
+                      <span className="text-right"><span className={`block w-20 text-base font-black ${npText(g.np)}`}>{g.np === null ? '—' : `${g.np}%`}</span>{prev && <PrevNp now={g.np} before={prevMean(g.units)} year={prev.fiscalYear} />}</span>
                     </button>
-                    {open && <div className="border-t border-gray-100 bg-gray-50/60 px-2 pb-2 sm:px-6"><UnitTable units={list} showGroup={false} /></div>}
+                    {open && <div className="border-t border-gray-100 bg-gray-50/60 px-2 pb-2 sm:px-6"><UnitTable units={list} showGroup={false} prev={prev} /></div>}
                   </div>
                 );
               })}</div>}
@@ -355,7 +369,14 @@ function BandFilter({ units, band, onBand, sortBy, onSort }: { units: Unit[]; ba
 }
 
 /** ตารางหน่วยงานแบบกระชับ: NP รายเวร + ทั้งเดือน (สีตามเกณฑ์) */
-function UnitTable({ units, showGroup }: { units: Unit[]; showGroup: boolean }) {
+/** NP ปีก่อน + ผลต่าง (จุด %) */
+function PrevNp({ now, before, year }: { now: number | null; before: number | null | undefined; year: number }) {
+  if (before == null) return <span className="block text-[10px] text-gray-400" title={`ปีงบ ${year}: ไม่มีข้อมูล`}>{year}: —</span>;
+  const d = now === null ? null : Number((now - before).toFixed(1));
+  return <span className="block whitespace-nowrap text-[10px] text-gray-500" title={`NP เดือนเดียวกัน ปีงบ ${year}`}>{year}: <span className={npText(before)}>{before}%</span>{d !== null && <span className={d > 0 ? 'text-rose-600' : d < 0 ? 'text-sky-700' : 'text-gray-500'}> {d > 0 ? '▲' : d < 0 ? '▼' : '='}{Math.abs(d)}</span>}</span>;
+}
+
+function UnitTable({ units, showGroup, prev }: { units: Unit[]; showGroup: boolean; prev?: History | null }) {
   if (!units.length) return <p className="py-4 text-center text-xs text-gray-400">ไม่มีหน่วยงานในเงื่อนไขนี้</p>;
   const cell = (v: number | null) => <span className={`font-bold tabular-nums ${npText(v)}`}>{v === null ? '—' : v}</span>;
   return (
@@ -366,6 +387,7 @@ function UnitTable({ units, showGroup }: { units: Unit[]; showGroup: boolean }) 
           {SHIFTS.map((s) => <th key={s.key} className="w-16 px-2 py-2 text-right font-semibold">{s.label.replace('เวร', '')}</th>)}
           <th className="hidden w-40 px-3 py-2 font-semibold md:table-cell">ช่วงเป้าหมาย 90–110</th>
           <th className="w-24 px-3 py-2 text-right font-semibold">ทั้งเดือน</th>
+          {prev && <th className="w-24 px-3 py-2 text-right font-semibold">ปีงบ {prev.fiscalYear}</th>}
         </tr>
       </thead>
       <tbody className="divide-y divide-gray-100 bg-white">
@@ -376,6 +398,7 @@ function UnitTable({ units, showGroup }: { units: Unit[]; showGroup: boolean }) 
             {SHIFTS.map((s) => <td key={s.key} className="px-2 py-2 text-right text-xs">{cell(u.shiftNp[s.key])}</td>)}
             <td className="hidden px-3 py-2 md:table-cell"><NpBar value={u.np} /></td>
             <td className={`px-3 py-2 text-right text-base font-black tabular-nums ${npText(u.np)}`}>{u.np === null ? '—' : `${u.np}%`}</td>
+            {prev && <td className="px-3 py-2 text-right"><PrevNp now={u.np} before={prev.np[String(u.id)]} year={prev.fiscalYear} /></td>}
           </tr>
         ))}
       </tbody>

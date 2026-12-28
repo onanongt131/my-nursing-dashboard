@@ -14,6 +14,8 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, Res
 import { getButtonStyle } from '@/utils/kpiCalculations';
 import { ClipboardDocumentCheckIcon, ExclamationTriangleIcon, CheckCircleIcon, EyeIcon, ShieldCheckIcon, PrinterIcon, PlusCircleIcon, DocumentCheckIcon, ArrowTrendingUpIcon, ArrowTrendingDownIcon, MinusIcon } from '@heroicons/react/24/solid';
 import { useParams } from 'next/navigation';
+import OpdHub from '@/components/OpdHub';
+import { OPD_HUB_ID } from '@/lib/opdUnits';
 import UnitAuditChartModal from '@/components/UnitAuditChartModal';
 import UnitWpQaModal from '@/components/UnitWpQaModal';
 import IvCareModal from '@/components/IvCareModal';
@@ -51,7 +53,14 @@ const RECORD_TABLES = [
 ] as const;
 
 
-export default function SingleDepartmentPage() {
+export default function DepartmentPage() {
+  const params = useParams();
+  // /dashboard/departments/opd = หน้า OPD รวมทุกหน่วย
+  if (params?.id === OPD_HUB_ID) return <OpdHub />;
+  return <SingleDepartmentPage />;
+}
+
+function SingleDepartmentPage() {
   const params = useParams();
   const deptId = params?.id as string;
   const activeDepartment=useRef(deptId);activeDepartment.current=deptId;

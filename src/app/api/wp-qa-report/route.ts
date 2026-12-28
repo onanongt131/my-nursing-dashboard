@@ -3,6 +3,9 @@ import {monthlyNpRoster} from '@/lib/monthlyNpRoster';
 import {currentUser,db,fail} from '@/lib/audits/chartServer';
 import {aggregateWpReport} from '@/lib/wpReport';
 import {resolveWpFormType} from '@/lib/wpFormType';
+// OPD หลายหน่วย (OPD อายุรกรรม, OPD ศัลยกรรม ฯลฯ) รวมเป็นแถวเดียว "OPD" ในรายงาน
+const OPD_ID='opd';
+const isOpd=(name:unknown)=>/(^|[^a-z])opd([^a-z]|$)|ผู้ป่วยนอก/i.test(String(name??''));
 const SPECIAL_IPD=/ไตเทียม|dialysis|ฟอกเลือด|เวชศา(?:สต|ส|ต)ร?์?ใต้น้ำ|hbot|hyperbaric/i;
 export const dynamic='force-dynamic';
 
@@ -28,16 +31,25 @@ export async function GET(){try{
  ]);
  // หน่วยงานที่ส่งอัตรากำลังรายวัน + หน่วยงานนอก IPD/ไตเทียม/เวชศาสตร์ใต้น้ำ (ไม่ได้ส่งอัตรากำลังรายวัน) + หน่วยงานที่มีผล WP ในปีนี้
  const withRecords=new Set(records.map(row=>String(row.department_id)));
- const special=(name:unknown)=>{const n=String(name??'');return resolveWpFormType(n)!=='ipd'||SPECIAL_IPD.test(n);};
+ const special=(name:unknown)=>{const n=String(name??'');return isOpd(n)||resolveWpFormType(n)!=='ipd'||SPECIAL_IPD.test(n);};
  const allowed=departments.filter(row=>roster.has(String(row.id))||withRecords.has(String(row.id))||special(row.Department)).map(row=>({id:row.id,name:row.Department,group:row.group}));
+ const opdIds=new Set(allowed.filter(row=>isOpd(row.name)).map(row=>String(row.id)));
+ const toId=(id:unknown)=>opdIds.has(String(id))?OPD_ID:id;
+ const units=opdIds.size?[...allowed.filter(row=>!opdIds.has(String(row.id))),{id:OPD_ID,name:'OPD',group:'OPD'}]:allowed;
  const names=new Map(allowed.map(row=>[String(row.id),row.name]));
- const report=aggregateWpReport(records.filter(row=>names.has(String(row.department_id))&&isWpApplicable(names.get(String(row.department_id)),row.wp_id,row.wp_name)),true);
+ const merged=(rows:Record<string,any>[])=>rows.map(row=>opdIds.has(String(row.department_id))?{...row,department_id:OPD_ID}:row);
+ // OPD: รวมจำนวนปฏิบัติ/จำนวนประเมินของทุก OPD ต่อตัวชี้วัดต่อเดือน
+ const report=aggregateWpReport(merged(records.filter(row=>names.has(String(row.department_id))&&isWpApplicable(names.get(String(row.department_id)),row.wp_id,row.wp_name))),true);
  let invalidLegacy=0;
  const legacy=old.filter(row=>names.has(String(row.department_id))&&isWpApplicable(names.get(String(row.department_id)),row.name)).flatMap(row=>{
   if(!row.name||!Number.isInteger(Number(row.month))||Number(row.month)<1||Number(row.month)>12||row.wp==null||String(row.wp).trim()===''||!Number.isFinite(Number(row.wp))){invalidLegacy++;return [];}
-  return [{department_id:row.department_id,fiscal_year:Number(row.fiscal_year),month:Number(row.month),name:String(row.name),wp:Number(row.wp)}];
+  return [{department_id:toId(row.department_id),fiscal_year:Number(row.fiscal_year),month:Number(row.month),name:String(row.name),wp:Number(row.wp)}];
  });
- return Response.json({departments:allowed,items:[...legacy,...report.items],invalid:report.invalid+invalidLegacy},{headers:{'Cache-Control':'private, no-store'}});
+ // ข้อมูลเดิม (ร้อยละ) ของ OPD หลายหน่วยในเดือน/ตัวชี้วัดเดียวกัน: ใช้ค่าเฉลี่ย
+ const legacyAvg=new Map<string,{row:any;sum:number;n:number}>();
+ for(const row of legacy){const k=JSON.stringify([row.department_id,row.fiscal_year,row.month,row.name]);const g=legacyAvg.get(k)||{row,sum:0,n:0};g.sum+=row.wp;g.n++;legacyAvg.set(k,g);}
+ const legacyRows=[...legacyAvg.values()].map(g=>({...g.row,wp:Number((g.sum/g.n).toFixed(2))}));
+ return Response.json({departments:units,items:[...legacyRows,...report.items],invalid:report.invalid+invalidLegacy},{headers:{'Cache-Control':'private, no-store'}});
 }catch(error){
  console.error('WP report read failed',{code:(error as {code?:string})?.code||'configuration'});
  return fail('อ่านรายงาน WP/QA ไม่สำเร็จ กรุณาตรวจการตั้งค่าเซิร์ฟเวอร์และตารางข้อมูล',503);

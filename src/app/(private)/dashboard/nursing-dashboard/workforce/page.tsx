@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import StaffingPlanTab from '@/components/StaffingPlanTab';
 import WisnPanel from '@/components/WisnPanel';
+import NpCompareTable from '@/components/NpCompareTable';
 
 type Shift = 'night' | 'morning' | 'evening';
 type Unit = {
@@ -14,6 +15,7 @@ type Unit = {
   skillMix: number | null; mixRn: number; mixAll: number; icu: boolean; rnTarget: number;
 };
 type Level = 'green' | 'yellow' | 'red' | 'none';
+type History = { fiscalYear: number; np: Record<string, number> };
 
 const MONTH_TH = ['', 'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 const FIRST_MONTH = '2026-10'; // เริ่มเก็บสถิติรายเวร (ปีงบประมาณ 2570)
@@ -68,12 +70,13 @@ function NpBar({ value, size = 'sm' }: { value: number | null; size?: 'sm' | 'md
 export default function WorkforceDashboardPage() {
   const months = useMemo(monthOptions, []);
   const [month, setMonth] = useState(months[0]);
-  const [state, setState] = useState<{ month: string; items: Unit[]; error?: string } | null>(null);
+  const [state, setState] = useState<{ month: string; items: Unit[]; history?: History[]; fiscal?: number; error?: string } | null>(null);
 
   const [viewMode, setViewMode] = useState<'unit' | 'group'>('group');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [band, setBand] = useState<Band>('all');
+  const [prodView, setProdView] = useState<'list' | 'compare'>('list');
   const [sortBy, setSortBy] = useState<'name' | 'np'>('np');
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const [riskViewMode, setRiskViewMode] = useState<'unit' | 'group'>('group');
@@ -84,13 +87,17 @@ export default function WorkforceDashboardPage() {
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/workforce-dashboard?month=' + month, { cache: 'no-store', signal: controller.signal })
-      .then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'อ่านข้อมูลไม่สำเร็จ'); setState({ month, items: d.items || [] }); })
+      .then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'อ่านข้อมูลไม่สำเร็จ'); setState({ month, items: d.items || [], history: d.history || [], fiscal: d.fiscal }); })
       .catch((e) => { if (!controller.signal.aborted) setState({ month, items: [], error: e.message }); });
     return () => controller.abort();
   }, [month]);
 
   const loading = state?.month !== month;
   const units = useMemo(() => (loading ? [] : state?.items ?? []), [loading, state]);
+
+  const history = useMemo(() => (loading ? [] : state?.history ?? []), [loading, state]);
+  // ปีงบย้อนหลัง (เก่า → ใหม่) เดือนเดียวกัน + ปีปัจจุบัน
+  const fiscalNow = state?.fiscal ?? Number(month.slice(0, 4)) + 543 + (Number(month.slice(5, 7)) >= 10 ? 1 : 0);
 
   const groups = useMemo(() => {
     const map = new Map<string, Unit[]>();
@@ -232,7 +239,15 @@ export default function WorkforceDashboardPage() {
             sub={viewMode === 'unit' ? (selectedGroup ? `แสดงหน่วยงานภายใต้กลุ่ม ${selectedGroup}` : 'รายหน่วยงาน · ค่าเฉลี่ยรายเวรของเดือน + ค่ารายเดือน') : 'ภาพรวมตามกลุ่มงาน (ค่าเฉลี่ยของหน่วยงานที่มีข้อมูล)'}
             onBack={selectedGroup ? () => { setSelectedGroup(null); setViewMode('group'); } : undefined}
             search={searchTerm} onSearch={setSearchTerm} mode={viewMode} selected={!!selectedGroup}
-            onMode={(m) => { setSelectedGroup(null); setViewMode(m); }} />
+            onMode={(m) => { setSelectedGroup(null); setViewMode(m); }}
+            extra={<>
+          <div role="tablist" aria-label="รูปแบบการแสดงผล" className="flex shrink-0 items-center rounded-xl bg-emerald-50 p-1 text-xs font-bold">
+            {([['list', '📋 แบบเดิม'], ['compare', '📊 ตารางเปรียบเทียบรายปี']] as const).map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={prodView === k} onClick={() => setProdView(k)} className={`rounded-lg px-4 py-1.5 ${prodView === k ? 'bg-white text-emerald-800 shadow-xs' : 'text-gray-500 hover:text-gray-800'}`}>{label}</button>
+            ))}
+          </div>
+            </>} />
+          {prodView === 'compare' ? (loading ? <p className="py-8 text-center text-xs text-gray-400">กำลังโหลดข้อมูล…</p> : <NpCompareTable units={units.filter((u) => !selectedGroup || u.group === selectedGroup)} history={history} fiscalNow={fiscalNow} monthName={monthLabel(month).split(' ')[0]} search={searchTerm} mode={selectedGroup ? 'unit' : viewMode} />) : <>
           <BandFilter units={units.filter((u) => !selectedGroup || u.group === selectedGroup)} band={band} onBand={setBand} sortBy={sortBy} onSort={setSortBy} />
           <div className="max-h-[640px] w-full overflow-y-auto rounded-xl border border-gray-100">
             {loading ? <p className="py-8 text-center text-xs text-gray-400">กำลังโหลดข้อมูล…</p>
@@ -254,13 +269,14 @@ export default function WorkforceDashboardPage() {
                         {c.ok > 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700" title="90–110">●{c.ok}</span>}
                         {c.low > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700" title="ต่ำกว่า 90">▼{c.low}</span>}
                       </span>
-                      <span className={`w-20 text-right text-base font-black ${npText(g.np)}`}>{g.np === null ? '—' : `${g.np}%`}</span>
+                      <YearCells history={[]} prior={[]} now={g.np} />
                     </button>
                     {open && <div className="border-t border-gray-100 bg-gray-50/60 px-2 pb-2 sm:px-6"><UnitTable units={list} showGroup={false} /></div>}
                   </div>
                 );
               })}</div>}
           </div>
+          </>}
         </section>}
       </div>
     </div>
@@ -300,7 +316,7 @@ function Card({ label, value, valueCls = 'text-gray-800', badge, badgeCls, note 
   );
 }
 
-function Header({ title, sub, onBack, search, onSearch, mode, selected, onMode }: { title: string; sub: string; onBack?: () => void; search: string; onSearch: (v: string) => void; mode: 'unit' | 'group'; selected: boolean; onMode: (m: 'unit' | 'group') => void }) {
+function Header({ title, sub, onBack, search, onSearch, mode, selected, onMode, extra }: { title: string; sub: string; onBack?: () => void; search: string; onSearch: (v: string) => void; mode: 'unit' | 'group'; selected: boolean; onMode: (m: 'unit' | 'group') => void; extra?: React.ReactNode }) {
   return (
     <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
       <div>
@@ -310,7 +326,8 @@ function Header({ title, sub, onBack, search, onSearch, mode, selected, onMode }
         </div>
         <p className="mt-0.5 text-xs text-gray-500">{sub}</p>
       </div>
-      <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+        {extra}
         <input type="text" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={mode === 'group' ? '🔍 ค้นหาชื่อกลุ่มงาน...' : '🔍 ค้นหาชื่อหน่วยงาน...'}
           className="w-full rounded-xl border border-gray-200 bg-gray-50/50 px-3.5 py-2 text-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 sm:w-64" />
         <div className="flex shrink-0 items-center rounded-xl bg-gray-100 p-1">
@@ -355,7 +372,15 @@ function BandFilter({ units, band, onBand, sortBy, onSort }: { units: Unit[]; ba
 }
 
 /** ตารางหน่วยงานแบบกระชับ: NP รายเวร + ทั้งเดือน (สีตามเกณฑ์) */
-function UnitTable({ units, showGroup }: { units: Unit[]; showGroup: boolean }) {
+/** ค่า NP รายปีงบ เรียงเก่า → ใหม่ · ปีปัจจุบันตัวใหญ่ */
+function YearCells({ history, prior, now }: { history: History[]; prior: (number | null | undefined)[]; now: number | null }) {
+  return <span className="flex items-center justify-end">
+    {history.map((h, i) => { const v = prior[i]; return <span key={h.fiscalYear} title={`ปีงบ ${h.fiscalYear}`} className={`w-16 text-right text-xs font-semibold tabular-nums ${v == null ? 'text-gray-300' : npText(v)}`}>{v == null ? '—' : `${v}%`}</span>; })}
+    <span className={`w-20 text-right text-base font-black tabular-nums ${npText(now)}`}>{now === null ? '—' : `${now}%`}</span>
+  </span>;
+}
+
+function UnitTable({ units, showGroup, history = [], now }: { units: Unit[]; showGroup: boolean; history?: History[]; now?: number }) {
   if (!units.length) return <p className="py-4 text-center text-xs text-gray-400">ไม่มีหน่วยงานในเงื่อนไขนี้</p>;
   const cell = (v: number | null) => <span className={`font-bold tabular-nums ${npText(v)}`}>{v === null ? '—' : v}</span>;
   return (
@@ -365,7 +390,8 @@ function UnitTable({ units, showGroup }: { units: Unit[]; showGroup: boolean }) 
           <th className="px-3 py-2 text-left font-semibold">หน่วยงาน</th>
           {SHIFTS.map((s) => <th key={s.key} className="w-16 px-2 py-2 text-right font-semibold">{s.label.replace('เวร', '')}</th>)}
           <th className="hidden w-40 px-3 py-2 font-semibold md:table-cell">ช่วงเป้าหมาย 90–110</th>
-          <th className="w-24 px-3 py-2 text-right font-semibold">ทั้งเดือน</th>
+          {history.map((h) => <th key={h.fiscalYear} className="w-16 px-2 py-2 text-right font-semibold">{h.fiscalYear}</th>)}
+          <th className="w-24 px-3 py-2 text-right font-semibold">{now ?? 'ทั้งเดือน'}</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-gray-100 bg-white">
@@ -375,6 +401,7 @@ function UnitTable({ units, showGroup }: { units: Unit[]; showGroup: boolean }) 
               <span className="block truncate text-[10px] text-gray-400">{showGroup ? `${u.group} · ` : ''}{u.npSource === 'dialysis' ? 'NP จากสถิติไตเทียมรายวัน (วันราชการ)' : u.npSource === 'er' ? 'NP จากรายงานเวร ER' : <>บันทึก {u.shiftsRecorded} เวร{u.missingNp ? ` · NP ว่าง ${u.missingNp}` : ''}</>}</span></td>
             {SHIFTS.map((s) => <td key={s.key} className="px-2 py-2 text-right text-xs">{cell(u.shiftNp[s.key])}</td>)}
             <td className="hidden px-3 py-2 md:table-cell"><NpBar value={u.np} /></td>
+            {history.map((h) => { const v = h.np[String(u.id)]; return <td key={h.fiscalYear} className={`px-2 py-2 text-right text-xs font-semibold tabular-nums ${v == null ? 'text-gray-300' : npText(v)}`}>{v == null ? '—' : `${v}%`}</td>; })}
             <td className={`px-3 py-2 text-right text-base font-black tabular-nums ${npText(u.np)}`}>{u.np === null ? '—' : `${u.np}%`}</td>
           </tr>
         ))}

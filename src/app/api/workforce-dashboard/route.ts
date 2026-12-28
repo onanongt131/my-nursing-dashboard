@@ -97,7 +97,20 @@ export async function GET(request: NextRequest) {
         npSource: isDialysis(u.name) ? 'dialysis' : u.id === erUnit?.id ? 'er' : 'daily_staffing',
       };
     });
-    return NextResponse.json({ month, items }, { headers: { 'Cache-Control': 'private, no-store' } });
+    // เปรียบเทียบปีย้อนหลัง: NP เดือนเดียวกันของ 3 ปีงบประมาณก่อนหน้า (nursing_kpi_data ข้อมูลรายเดือนเดิม)
+    const fiscal = y + 543 + (m >= 10 ? 1 : 0);
+    const years = [fiscal - 1, fiscal - 2, fiscal - 3];
+    const history: { fiscalYear: number; np: Record<string, number> }[] = years.map((fiscalYear) => ({ fiscalYear, np: {} }));
+    {
+      const { data: old, error: oldError } = await client.from('nursing_kpi_data').select('fiscal_year,department_id,np_value').in('fiscal_year', years).eq('month', m).limit(5000);
+      if (oldError) console.error('Workforce history read failed', { code: oldError.code });
+      for (const row of old ?? []) {
+        const v = usableNp(row.np_value);
+        const h = history.find((x) => x.fiscalYear === Number(row.fiscal_year));
+        if (v !== null && h) h.np[String(row.department_id)] = Number(v.toFixed(2));
+      }
+    }
+    return NextResponse.json({ month, items, history: history.reverse(), fiscal }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('Workforce dashboard read failed', { code: (error as { code?: string })?.code || 'unknown' });
     return fail('อ่านข้อมูลอัตรากำลังไม่สำเร็จ', 500);

@@ -40,6 +40,15 @@ interface TableRow {
   pendingMonths: Set<number>;
   average: number | string;
   ipd?: boolean;
+  rawName?: string;
+}
+
+// ลำดับแสดง: IPD ทั่วไป → ไตเทียม → เวชศาสตร์ใต้น้ำ (ท้ายกลุ่ม IPD) → นอก IPD: OPD, OR, วิสัญญี, ER, ห้องคลอด
+const NON_IPD_ORDER = ['opd', 'or', 'anesthesia', 'er', 'lr'];
+function wpRowOrder(r: { ipd?: boolean; rawName?: string; labelName: string }): number {
+  const name = r.rawName ?? r.labelName;
+  if (r.ipd) return /ไตเทียม|dialysis|ฟอกเลือด/i.test(name) ? 1 : /เวชศา(?:สต|ส|ต)ร?์?ใต้น้ำ|hbot|hyperbaric/i.test(name) ? 2 : 0;
+  return 10 + NON_IPD_ORDER.indexOf(resolveWpFormType(name));
 }
 
 type WpGroup = { key: 'ipd' | 'non'; label: string; rows: TableRow[]; pass: number; total: number; percent: number | null; monthly: (number | null)[] };
@@ -215,6 +224,7 @@ export default function WpQaDashboard() {
           departmentId: deptIdStr,
           labelName: deptName,
           ipd: resolveWpFormType(rawDeptName) === 'ipd',
+          rawName: rawDeptName,
           monthlyDetails,
           annualDetails,
           months: monthValues,
@@ -223,7 +233,7 @@ export default function WpQaDashboard() {
         };
       });
 
-      formatted.sort((a, b) => Number(!a.ipd) - Number(!b.ipd));
+      formatted.sort((a, b) => wpRowOrder(a) - wpRowOrder(b));
       const percent = totalIndicators > 0 ? Number(((passedIndicators / totalIndicators) * 100).toFixed(1)) : 0;
 
       return {

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import StaffingPlanTab from '@/components/StaffingPlanTab';
 import WisnPanel from '@/components/WisnPanel';
+import NpCompareTable from '@/components/NpCompareTable';
 
 type Shift = 'night' | 'morning' | 'evening';
 type Unit = {
@@ -75,6 +76,7 @@ export default function WorkforceDashboardPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [band, setBand] = useState<Band>('all');
+  const [prodView, setProdView] = useState<'list' | 'compare'>('list');
   const [sortBy, setSortBy] = useState<'name' | 'np'>('np');
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const [riskViewMode, setRiskViewMode] = useState<'unit' | 'group'>('group');
@@ -96,7 +98,6 @@ export default function WorkforceDashboardPage() {
   const history = useMemo(() => (loading ? [] : state?.history ?? []), [loading, state]);
   // ปีงบย้อนหลัง (เก่า → ใหม่) เดือนเดียวกัน + ปีปัจจุบัน
   const fiscalNow = state?.fiscal ?? Number(month.slice(0, 4)) + 543 + (Number(month.slice(5, 7)) >= 10 ? 1 : 0);
-  const yearMean = (h: History, list: Unit[]) => { const v = list.map((u) => h.np[String(u.id)]).filter((x): x is number => typeof x === 'number'); return v.length ? Number(mean(v)!.toFixed(2)) : null; };
 
   const groups = useMemo(() => {
     const map = new Map<string, Unit[]>();
@@ -239,13 +240,18 @@ export default function WorkforceDashboardPage() {
             onBack={selectedGroup ? () => { setSelectedGroup(null); setViewMode('group'); } : undefined}
             search={searchTerm} onSearch={setSearchTerm} mode={viewMode} selected={!!selectedGroup}
             onMode={(m) => { setSelectedGroup(null); setViewMode(m); }} />
+          <div role="tablist" aria-label="รูปแบบการแสดงผล" className="inline-flex rounded-xl bg-gray-100 p-1 text-xs font-bold">
+            {([['list', '📋 แบบเดิม'], ['compare', '📊 ตารางเปรียบเทียบรายปี']] as const).map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={prodView === k} onClick={() => setProdView(k)} className={`rounded-lg px-4 py-1.5 ${prodView === k ? 'bg-white text-emerald-800 shadow-xs' : 'text-gray-500 hover:text-gray-800'}`}>{label}</button>
+            ))}
+          </div>
+          {prodView === 'compare' ? (loading ? <p className="py-8 text-center text-xs text-gray-400">กำลังโหลดข้อมูล…</p> : <NpCompareTable units={units.filter((u) => !selectedGroup || u.group === selectedGroup)} history={history} fiscalNow={fiscalNow} monthName={monthLabel(month).split(' ')[0]} search={searchTerm} />) : <>
           <BandFilter units={units.filter((u) => !selectedGroup || u.group === selectedGroup)} band={band} onBand={setBand} sortBy={sortBy} onSort={setSortBy} />
-          <p className="text-xs text-gray-500">เปรียบเทียบ NP เดือน{monthLabel(month).split(' ')[0]} ของปีงบประมาณ {history.length ? `${history[0].fiscalYear}–${fiscalNow}` : fiscalNow} · ปีก่อนจากข้อมูลรายเดือนเดิม</p>
           <div className="max-h-[640px] w-full overflow-y-auto rounded-xl border border-gray-100">
             {loading ? <p className="py-8 text-center text-xs text-gray-400">กำลังโหลดข้อมูล…</p>
               : !prodRows.length ? <p className="py-8 text-center text-xs text-gray-400">ไม่พบข้อมูล</p>
-              : viewMode === 'unit' ? <UnitTable units={sortUnits((prodRows as Unit[]).filter((u) => inBand(u.np, band)), sortBy)} showGroup={!selectedGroup} history={history} now={fiscalNow} />
-              : <div className="divide-y divide-gray-100"><div className="sticky top-0 z-20 hidden grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto_auto] items-center gap-3 bg-gray-50 px-4 py-2 text-[11px] font-bold text-gray-500 sm:grid"><span>กลุ่มงาน</span><span>ช่วงเป้าหมาย 90–110 (ปี {fiscalNow})</span><span /><YearHead history={history} now={fiscalNow} /></div>{(prodRows as typeof groups).map((g) => {
+              : viewMode === 'unit' ? <UnitTable units={sortUnits((prodRows as Unit[]).filter((u) => inBand(u.np, band)), sortBy)} showGroup={!selectedGroup} />
+              : <div className="divide-y divide-gray-100">{(prodRows as typeof groups).map((g) => {
                 const list = sortUnits(g.units.filter((u) => inBand(u.np, band)), sortBy);
                 if (band !== 'all' && !list.length) return null;
                 const open = openGroups.has(g.name) || (band !== 'all');
@@ -261,13 +267,14 @@ export default function WorkforceDashboardPage() {
                         {c.ok > 0 && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700" title="90–110">●{c.ok}</span>}
                         {c.low > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700" title="ต่ำกว่า 90">▼{c.low}</span>}
                       </span>
-                      <YearCells history={history} prior={history.map((h) => yearMean(h, g.units))} now={g.np} />
+                      <YearCells history={[]} prior={[]} now={g.np} />
                     </button>
-                    {open && <div className="border-t border-gray-100 bg-gray-50/60 px-2 pb-2 sm:px-6"><UnitTable units={list} showGroup={false} history={history} now={fiscalNow} /></div>}
+                    {open && <div className="border-t border-gray-100 bg-gray-50/60 px-2 pb-2 sm:px-6"><UnitTable units={list} showGroup={false} /></div>}
                   </div>
                 );
               })}</div>}
           </div>
+          </>}
         </section>}
       </div>
     </div>
@@ -362,10 +369,6 @@ function BandFilter({ units, band, onBand, sortBy, onSort }: { units: Unit[]; ba
 }
 
 /** ตารางหน่วยงานแบบกระชับ: NP รายเวร + ทั้งเดือน (สีตามเกณฑ์) */
-/** หัวคอลัมน์ปีงบ: ปีก่อน ๆ + ปีปัจจุบัน */
-function YearHead({ history, now }: { history: History[]; now: number }) {
-  return <span className="flex items-center justify-end">{history.map((h) => <span key={h.fiscalYear} className="w-16 text-right">{h.fiscalYear}</span>)}<span className="w-20 text-right text-gray-700">{now}</span></span>;
-}
 /** ค่า NP รายปีงบ เรียงเก่า → ใหม่ · ปีปัจจุบันตัวใหญ่ */
 function YearCells({ history, prior, now }: { history: History[]; prior: (number | null | undefined)[]; now: number | null }) {
   return <span className="flex items-center justify-end">

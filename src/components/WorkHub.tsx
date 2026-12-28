@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { committees, nursingBranches, workforce, type WorkItem } from '@/lib/workMenus';
+import { useCommitteeNames, withCommitteeNames } from '@/lib/useCommitteeNames';
 
 type Unit = { id: string; name: string; group: string };
 
@@ -32,7 +33,8 @@ export default function WorkHub({ units, pressureSoreEntry }: { units: Unit[]; p
     return [...map.entries()];
   }, [units, q]);
   const branches = nursingBranches.map((b, i) => ({ ...b, no: i + 1 })).filter(b => match(q, b.label));
-  const comm = filterItems(q, committees);
+  const committeeNames = useCommitteeNames();
+  const comm = filterItems(q, withCommitteeNames(committees, committeeNames));
   const staff = filterItems(q, workforce);
   const entry = filterItems(q, [{ label: 'บันทึก IV care', href: '/dashboard/iv-care-entry' }, ...(pressureSoreEntry ? [{ label: 'บันทึก Pressure sore (ทุกหน่วยงาน)', href: '/dashboard/pressure-sore-entry' }] : [])]);
   const unitCount = unitGroups.reduce((n, [, l]) => n + l.length, 0);

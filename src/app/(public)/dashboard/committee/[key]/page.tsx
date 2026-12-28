@@ -2,13 +2,18 @@
 
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/utils/supabase/client';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { committees } from '@/lib/workMenus';
+import { committeeKey as keyOf } from '@/lib/useCommitteeNames';
 
 export default function CommitteeDetailPage() {
   const supabase = createClient();
   const params = useParams();
   const committeeKey = params?.key as string;
+  const router = useRouter();
+  // ลิงก์เดิมของ HRN (academic) เปลี่ยนเป็น NHRD
+  useEffect(() => { if (committeeKey === 'academic') router.replace('/dashboard/committee/nhrd'); }, [committeeKey, router]);
 
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -58,7 +63,22 @@ export default function CommitteeDetailPage() {
   }, [committeeKey, supabase]);
 
   if (loading) return <div className="p-8 text-center text-emerald-800">กำลังโหลดข้อมูล...</div>;
-  if (!data) return <div className="p-8 text-center text-red-600">ไม่พบข้อมูลคณะกรรมการ (Key: {committeeKey})</div>;
+  if (!data) {
+    // ยังไม่มีข้อมูลของคณะกรรมการนี้: แสดงชื่อตั้งต้น และให้ผู้มีสิทธิ์กดเพิ่มข้อมูลได้
+    const known = committees.find((c) => keyOf(c.href) === String(committeeKey));
+    if (!known) return <div className="p-8 text-center text-red-600">ไม่พบคณะกรรมการนี้</div>;
+    return (
+      <div className="w-full space-y-6 pb-12">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between border-b-2 border-amber-400 pb-4 gap-4">
+          <h1 className="text-xl sm:text-2xl font-bold text-emerald-900">{known.label}</h1>
+          {canEdit && <Link href={`/dashboard/committee/${committeeKey}/edit`} className="bg-emerald-800 hover:bg-emerald-900 text-amber-300 font-semibold px-5 py-2.5 rounded-xl shadow-md transition-all flex items-center gap-2 border border-amber-400/50">✚ เพิ่มข้อมูล</Link>}
+        </div>
+        <div className="rounded-2xl border border-dashed border-emerald-200 bg-white p-10 text-center text-sm text-slate-500">
+          ยังไม่มีข้อมูลของคณะกรรมการนี้{canEdit ? ' — กด "เพิ่มข้อมูล" เพื่อใส่ชื่อคณะกรรมการ ประธาน บทบาทหน้าที่ รายชื่อ และภาพกิจกรรม' : ''}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full space-y-6 pb-12">

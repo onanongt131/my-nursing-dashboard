@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { committees, nursingBranches, workforce } from '@/lib/workMenus';
+import { useCommitteeNames, withCommitteeNames } from '@/lib/useCommitteeNames';
 
 type Department = { id?: string | number; Department?: string; department_name?: string; name?: string; group?: string; group_name?: string };
 type Item = { label: string; href: string };
@@ -78,18 +79,19 @@ export default function UniversalDashboardSidebar({departmentId,departments=[],s
     });
     return [...map.entries()].map(([label,items])=>({label,items}));
   },[departments]);
+  const committeeNames=useCommitteeNames();
   const groups:Group[]=useMemo(()=>[
     {label:'Nursing Dashboard',items:dash},
     {label:'บริหารยุทธศาสตร์ NSO',items:nso},
     {label:'หน่วยงานภายใน',items:units.flatMap(u=>u.items)},
     {label:'16 กลุ่มงาน',items:nursingBranches},
-    {label:'คณะกรรมการ',items:committees},
+    {label:'คณะกรรมการ',items:withCommitteeNames(committees,committeeNames)},
     {label:'อัตรากำลัง',items:workforce},
     {label:'บันทึกข้อมูล',items:[{label:'บันทึก IV care',href:'/dashboard/iv-care-entry'},...(pressureSoreEntry?[{label:'บันทึก Pressure sore (ทุกหน่วยงาน)',href:'/dashboard/pressure-sore-entry'}]:[])]},
     {label:'ตัวชี้วัดตามแผน',items:kpis},
     {label:'ตัวชี้วัดรายเดือน',items:monthly},
     {label:'รายงานประจำวัน',items:dailyReports},
-  ],[units,pressureSoreEntry]);
+  ],[units,pressureSoreEntry,committeeNames]);
   const groupIndex:Record<string,number>={dash:0,nso:1,units:2,branches:3,committee:4,staff:5,entry:6,kpis:7,monthly:8,daily:9};
   const sectionGroups = useMemo(() => {
     if (selectedSection === 'dashboard') return groups.slice(0,1);

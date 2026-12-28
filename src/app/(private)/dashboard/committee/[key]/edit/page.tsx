@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { useParams, useRouter } from 'next/navigation';
+import { committees } from '@/lib/workMenus';
+import { committeeKey as keyOf, refreshCommitteeNames } from '@/lib/useCommitteeNames';
 
 interface DocumentItem {
   name: string;
@@ -88,6 +90,9 @@ export default function EditCommitteePage() {
         setActivityImages(data.activity_images || []);
         setRolesImage(data.roles_image || '');
         setMembersImage(data.members_image || '');
+      } else {
+        // คณะกรรมการที่ยังไม่มีข้อมูล: ใส่ชื่อตั้งต้นจากเมนูไว้ก่อน แก้ได้
+        setCommitteeName(committees.find((c) => keyOf(c.href) === String(committeeKey))?.label ?? '');
       }
       setLoading(false);
     };
@@ -174,6 +179,7 @@ export default function EditCommitteePage() {
     if (error) {
       alert('เกิดข้อผิดพลาดในการบันทึก: ' + error.message);
     } else {
+      refreshCommitteeNames();
       alert('บันทึกข้อมูลสำเร็จ!');
       router.push(`/dashboard/committee/${committeeKey}`);
     }

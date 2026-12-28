@@ -13,7 +13,7 @@ export const committees: WorkItem[] = [
   {label:'คณะกรรมการบริหาร',href:'/dashboard/committee/executive'},
   {label:'คณะกรรมการ QA',href:'/dashboard/committee/qa'},
   {label:'คณะกรรมการ RM',href:'/dashboard/committee/rm'},
-  {label:'คณะกรรมการ HRN',href:'/dashboard/committee/academic'},
+  {label:'คณะกรรมการ NHRD',href:'/dashboard/committee/nhrd'},
   {label:'คณะกรรมการอัตรากำลัง',href:'/dashboard/committee/personnel'},
   {label:'คณะกรรมการ R2R',href:'/dashboard/committee/r2r'},
   {label:'คณะกรรมการบ้านพัก',href:'/dashboard/committee/home'},

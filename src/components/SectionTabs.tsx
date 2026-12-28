@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { NSO_MENU } from '@/lib/nsoMenu';
 import { committees, nursingBranches, workforce, type WorkItem } from '@/lib/workMenus';
+import { useCommitteeNames, withCommitteeNames } from '@/lib/useCommitteeNames';
 
 // แถบแท็บแนวนอนใต้หัวข้อ สำหรับส่วนที่มีหน้าย่อยไม่มาก (แทนเมนูด้านซ้าย)
 const DASH: WorkItem[] = [
@@ -158,7 +159,9 @@ function Dropdown({ tab, path, active }: { tab: Tab; path: string; active: boole
 }
 
 export default function SectionTabs({ path, sidebarOpen, onToggleSidebar, units = [], pressureSoreEntry = false }: { path: string; sidebarOpen: boolean; onToggleSidebar: () => void; units?: TabUnit[]; pressureSoreEntry?: boolean }) {
-  const tabs = sectionTabsFor(path, units, pressureSoreEntry);
+  const names = useCommitteeNames();
+  const base = sectionTabsFor(path, units, pressureSoreEntry);
+  const tabs = base && { ...base, items: base.items.map((t) => t.label === 'คณะกรรมการ' && t.children ? { ...t, children: withCommitteeNames(t.children, names) } : t) };
   const activeRef = useRef<HTMLAnchorElement | null>(null);
   useEffect(() => { activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [path]);
   if (!tabs) return null;

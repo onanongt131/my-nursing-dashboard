@@ -110,7 +110,7 @@ export async function GET(request: NextRequest) {
         if (v !== null && h) h.np[String(row.department_id)] = Number(v.toFixed(2));
       }
     }
-    return NextResponse.json({ month, items, history: history.filter((h) => Object.keys(h.np).length > 0) }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json({ month, items, history: history.reverse(), fiscal }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('Workforce dashboard read failed', { code: (error as { code?: string })?.code || 'unknown' });
     return fail('อ่านข้อมูลอัตรากำลังไม่สำเร็จ', 500);

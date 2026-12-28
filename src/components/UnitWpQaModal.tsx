@@ -15,15 +15,8 @@ type Props = {
   wpFormType?: WpFormType | "ipd";
 };
 
-export function resolveWpFormType(name: string): WpFormType | "ipd" {
-  const v = name.trim().toLowerCase();
-  if (/ห้องคลอด|สูติกรรมห้องคลอด|labor room|^lr$/.test(v)) return "lr";
-  if (/วิสัญญี|anesth/.test(v)) return "anesthesia";
-  if (/ห้องผ่าตัด|ห้องผ่าฯ|ผ่าตัดกลาง|^or$|^o\.r\.$/.test(v)) return "or";
-  if (/ห้องฉุกเฉิน|อุบัติเหตุและฉุกเฉิน|^er$|^e\.r\.$/.test(v)) return "er";
-  if (/^opd$|ผู้ป่วยนอก|แผนกผู้ป่วยนอก|ตรวจผู้ป่วยนอก/.test(v)) return "opd";
-  return "ipd";
-}
+export { resolveWpFormType } from "@/lib/wpFormType";
+import { resolveWpFormType } from "@/lib/wpFormType";
 
 export default function UnitWpQaModal({
   isOpen, onClose, departmentId, departmentName,

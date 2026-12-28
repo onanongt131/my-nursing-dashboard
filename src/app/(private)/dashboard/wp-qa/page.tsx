@@ -4,6 +4,7 @@ import { sortMonthlyDepartments } from '@/lib/monthlyReportDepartments';
 import ReportMonthHeading from '@/components/ReportMonthHeading';
 import {ExecutiveSummary,ReportViewSwitch,ReportViewTabs,type ReportView} from '@/components/ExecutiveSummary';
 import WpTopFailing from '@/components/WpTopFailing';
+import { resolveWpFormType } from '@/lib/wpFormType';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 
@@ -38,7 +39,11 @@ interface TableRow {
   months: (number | string)[];
   pendingMonths: Set<number>;
   average: number | string;
+  ipd?: boolean;
 }
+
+type WpGroup = { key: 'ipd' | 'non'; label: string; rows: TableRow[]; pass: number; total: number; percent: number | null; monthly: (number | null)[] };
+const WP_GROUPS: { key: WpGroup['key']; label: string }[] = [{ key: 'ipd', label: 'หน่วยงาน IPD' }, { key: 'non', label: 'หน่วยงานนอก IPD' }];
 
 export default function WpQaDashboard() {
   const [selectedYear, setSelectedYear] = useState<string>('2570');
@@ -209,6 +214,7 @@ export default function WpQaDashboard() {
         return {
           departmentId: deptIdStr,
           labelName: deptName,
+          ipd: resolveWpFormType(rawDeptName) === 'ipd',
           monthlyDetails,
           annualDetails,
           months: monthValues,
@@ -217,6 +223,7 @@ export default function WpQaDashboard() {
         };
       });
 
+      formatted.sort((a, b) => Number(!a.ipd) - Number(!b.ipd));
       const percent = totalIndicators > 0 ? Number(((passedIndicators / totalIndicators) * 100).toFixed(1)) : 0;
 
       return {
@@ -336,6 +343,26 @@ export default function WpQaDashboard() {
   }
 
   const overview=selectedDept==='';
+  // สรุปแยก 2 กลุ่ม: หน่วยงาน IPD และหน่วยงานนอก IPD (ER, OR, OPD, LR, วิสัญญี ตามแบบประเมิน WP)
+  const wpGroups:WpGroup[]=overview?WP_GROUPS.map(g=>{
+    const rows=tableData.filter(r=>(g.key==='ipd')===!!r.ipd);
+    const details=rows.flatMap(r=>r.annualDetails);
+    const pass=details.filter(d=>d.score>=90).length;
+    const monthly=MONTHS.map((_,i)=>{const v=rows.map(r=>r.months[i]).filter((x):x is number=>typeof x==='number');return v.length?Number((v.reduce((a,b)=>a+b,0)/v.length).toFixed(1)):null;});
+    return {...g,rows,pass,total:details.length,percent:details.length?Number((pass/details.length*100).toFixed(1)):null,monthly};
+  }).filter(g=>g.rows.length>0):[];
+  const groupCards=wpGroups.length>0&&<div className="grid gap-3 sm:grid-cols-2">{wpGroups.map(g=>(
+    <div key={g.key} className={`rounded-xl border px-4 py-3 ${g.key==='ipd'?'border-indigo-200 bg-indigo-50/50':'border-teal-200 bg-teal-50/50'}`}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-bold text-slate-800">{g.label} <span className="text-xs font-normal text-slate-500">({g.rows.length} หน่วยงาน)</span></span>
+        <span className={`text-2xl font-extrabold tabular-nums ${g.percent===null?'text-slate-400':g.percent>=90?'text-emerald-700':'text-rose-600'}`}>{g.percent===null?'—':g.percent+'%'}</span>
+      </div>
+      <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-600">
+        <span>ผ่าน <strong className="text-emerald-700">{g.pass}</strong></span>
+        <span>ไม่ผ่าน <strong className="text-rose-600">{g.total-g.pass}</strong></span>
+        <span>ประเมินทั้งหมด <strong>{g.total}</strong> ตัวชี้วัด</span>
+      </div>
+    </div>))}</div>;
   const execRows=tableData.map(r=>({name:r.labelName,months:r.months.map(v=>typeof v==='number'?v:null),annual:typeof r.average==='number'?r.average:null,pending:r.pendingMonths.size>0}));
   const execMonthly=MONTHS.map((_,i)=>{const v=execRows.map(r=>r.months[i]).filter((x):x is number=>x!==null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;});
   const execPending=tableData.reduce((n,r)=>n+r.pendingMonths.size,0);
@@ -399,7 +426,7 @@ export default function WpQaDashboard() {
       {!loadError&&invalidRows>0&&<p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">มีข้อมูลจำนวนประเมินหรือผลประเมินไม่ถูกต้อง {invalidRows} รายการ กรุณาตรวจข้อมูลต้นทาง</p>}
 
       {!loadError && loading && <p className="p-6 text-center text-sm text-gray-500">กำลังโหลดข้อมูล…</p>}
-      {!loadError && !loading && <ReportViewSwitch view={view} tableLabel={overview?'ตารางรายหน่วยงาน':'ตารางรายตัวชี้วัด'} summary={<><ExecutiveSummary metric={overview?'ร้อยละตัวชี้วัดที่ผ่านเกณฑ์':'คะแนนตัวชี้วัด'} unit="%" decimals={1} good={v=>v>=90} goodLabel="≥ 90%" badness={v=>-v} lines={[90]}
+      {!loadError && !loading && <ReportViewSwitch view={view} tableLabel={overview?'ตารางรายหน่วยงาน':'ตารางรายตัวชี้วัด'} summary={<>{groupCards}<ExecutiveSummary metric={overview?'ร้อยละตัวชี้วัดที่ผ่านเกณฑ์':'คะแนนตัวชี้วัด'} unit="%" decimals={1} good={v=>v>=90} goodLabel="≥ 90%" badness={v=>-v} lines={[90]}
         overall={totalItemsCount>0?summaryPercentage:null} monthly={execMonthly} rows={execRows} rowLabel={overview?'หน่วยงาน':'ตัวชี้วัด'} pendingCount={execPending}
         note={overview?'แต่ละหน่วยงาน = ร้อยละของตัวชี้วัด WP/QA ที่ได้คะแนน ≥ 90 · แนวโน้มเป็นค่าเฉลี่ยของหน่วยงานที่มีข้อมูล':`ตัวชี้วัด WP/QA ของ ${departments.find(d=>String(d.id)===selectedDept)?.name??'หน่วยงานที่เลือก'} · ทั้งปีของหน่วยงาน = ร้อยละตัวชี้วัดที่ผ่านเกณฑ์`}/>
         <WpTopFailing year={Number(selectedYear)} records={rawData.filter(r=>String(r.fiscal_year).trim()===String(selectedYear).trim())} deptName={id=>getMappedDepartmentName(departmentMapName[id]||`หน่วยงาน ${id}`,selectedYear)}/></>}>
@@ -416,6 +443,7 @@ export default function WpQaDashboard() {
           <span>ประเมินทั้งหมด <strong>{totalItemsCount}</strong> ตัวชี้วัด</span>
         </div>
       </div>}
+      {!loadError && !loading && groupCards}
 
       <div className="overflow-hidden border border-purple-100 rounded-xl shadow-xs" onScrollCapture={closeDetail}>
         <MonthlyTableViewport label="ตาราง WP/QA">
@@ -440,6 +468,7 @@ export default function WpQaDashboard() {
               <tr><td colSpan={14} className="p-6 text-red-700">ไม่สามารถอ่านข้อมูลรายงานได้</td></tr>
             ) : tableData.length > 0 ? (
               tableData.map((row, index) => {
+                const group = overview && (index === 0 || !!tableData[index - 1].ipd !== !!row.ipd) ? wpGroups.find(g => (g.key === 'ipd') === !!row.ipd) : undefined;
                 const rowBgClass = index % 2 === 0 ? "bg-white" : "bg-purple-50/10";
 
                 let avgStyle = "bg-amber-50/90 text-amber-900 border-amber-200/70";
@@ -452,7 +481,13 @@ export default function WpQaDashboard() {
                 }
 
                 return (
-                  <tr key={index} className={`border-b border-purple-100/60 ${rowBgClass} hover:bg-purple-50/30 transition-colors`}>
+                  <React.Fragment key={index}>
+                  {group && <tr className={`border-b ${group.key === 'ipd' ? 'border-indigo-200 bg-indigo-50' : 'border-teal-200 bg-teal-50'}`}>
+                    <th scope="rowgroup" className="px-3 py-1.5 text-left font-bold text-slate-800">{group.label} <span className="text-xs font-normal text-slate-500">({group.rows.length} หน่วยงาน)</span></th>
+                    {group.monthly.map((v, i) => <td key={i} className="px-1 py-1 text-right text-xs font-semibold tabular-nums">{v === null ? '' : <span className={v >= 90 ? 'text-emerald-700' : 'text-rose-600'}>{v.toFixed(1)}</span>}</td>)}
+                    <td className="px-1 py-1 text-right text-xs font-extrabold tabular-nums">{group.percent === null ? '' : <span className={group.percent >= 90 ? 'text-emerald-700' : 'text-rose-600'}>{group.percent.toFixed(1)}</span>}</td>
+                  </tr>}
+                  <tr className={`border-b border-purple-100/60 ${rowBgClass} hover:bg-purple-50/30 transition-colors`}>
                     <td className="px-3 py-1.5 text-left border-r border-purple-100/60 font-medium text-gray-800 break-words leading-relaxed w-auto">
                       <span className="inline-flex items-center gap-2">
                         {selectedDept === '' && <span aria-hidden="true" className="shrink-0">🏢</span>}
@@ -479,6 +514,7 @@ export default function WpQaDashboard() {
                       </div>
                     </td>
                   </tr>
+                  </React.Fragment>
                 );
               })
             ) : (

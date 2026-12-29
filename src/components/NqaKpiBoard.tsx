@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { BASE_YEARS, BENCH_NAME, BENCH_YEARS, NQA_DIMS, NQA_ICONS, type NqaDim, type NqaKpi } from '@/lib/nqaKpis';
-import { currentFiscalYear, NQA_AUTO, npInRangePercent, numOf, passOf, trendOf, type Trend } from '@/lib/nqaEval';
+import { currentFiscalYear, NQA_AUTO, NQA_ROLLUP, npInRangePercent, numOf, passOf, trendOf, type Trend } from '@/lib/nqaEval';
 import { productivityDepartmentName } from '@/lib/productivityReport';
 
 type Values = Record<string, Record<number, string>>;
@@ -56,7 +56,13 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
     const list = unit ? d.kpis.filter((k, i) => k.unit && (!k.heading || d.kpis.slice(i + 1).find((x) => x.level === 1 || x.unit)?.level === 2)) : d.kpis;
     const rows = list.map((k, i): Row => {
       const values: Record<number, string> = {}, detail: Record<number, string> = {};
-      years.forEach((y) => { const s = stored[k.key]?.[y], v = s ?? fallback(k, y); if (v) values[y] = v; const d = autoDetail[k.key]?.[y]; if (s === undefined && d && auto[k.key]?.[y] !== undefined) detail[y] = d; });
+      const at = d.kpis.indexOf(k), end = d.kpis.findIndex((x, j) => j > at && x.level === 1);
+      const kids = NQA_ROLLUP.has(k.key) ? d.kpis.slice(at + 1, end < 0 ? undefined : end) : [];
+      if (kids.length) k = { ...k, heading: false, target: k.target || kids[0].target };
+      years.forEach((y) => {
+        const s = stored[k.key]?.[y];
+        if (s === undefined && kids.length) { const ns = kids.map((c) => numOf(stored[c.key]?.[y] ?? fallback(c, y))).filter((n): n is number => n !== null); if (ns.length) { values[y] = String(Math.round((ns.reduce((a, b) => a + b, 0) / ns.length) * 100) / 100); detail[y] = `เฉลี่ย ${ns.length} ข้อย่อย`; } return; }
+        const v = s ?? fallback(k, y); if (v) values[y] = v; const d = autoDetail[k.key]?.[y]; if (s === undefined && d && auto[k.key]?.[y] !== undefined) detail[y] = d; });
       const filled = years.filter((y) => numOf(values[y]) !== null);
       const latestYear = [...years].reverse().find((y) => values[y] && values[y] !== 'NA');
       const latest = latestYear ? { year: latestYear, value: values[latestYear] } : null;

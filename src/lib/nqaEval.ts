@@ -38,8 +38,13 @@ export const NQA_AUTO: Record<string, { note: string; org: boolean; unit: boolea
   '5-1': { note: 'คำนวณจาก Audit chart: หน่วยงานที่ความสมบูรณ์ของบันทึก (ข้อ 1.1) ผ่านเป้าหมาย ÷ หน่วยงานที่มีผล Audit × 100', org: true, unit: false },
   '5-2': { note: 'คำนวณจาก Audit chart: คะแนนบันทึกทั้งฉบับ (A+P+I+E+D/C) ÷ คะแนนเต็ม × 100', org: true, unit: true },
   '5-3': { note: 'คำนวณจาก Audit chart: หน่วยงานที่อัตราการใช้กระบวนการพยาบาล (ข้อ 2.1) ผ่านเป้าหมาย ÷ หน่วยงานที่มีผล Audit × 100', org: true, unit: false },
+  '4-7': { note: 'สรุปรวมจากข้อย่อย: ค่าเฉลี่ยของ ACLS และ PALS', org: true, unit: true },
+  '4-13': { note: 'สรุปรวมจากข้อย่อย: ค่าเฉลี่ยของข้อย่อยที่มีผล', org: true, unit: true },
+  '4-17': { note: 'สรุปรวมจากข้อย่อย: ค่าเฉลี่ยของมาตรฐานรายโรคที่มีผล', org: true, unit: true },
   '5-4': { note: 'คำนวณจาก Audit chart: คะแนนเฉพาะ A+P+I+E ÷ คะแนนเต็ม × 100', org: true, unit: true },
 };
+/** ข้อหลักที่สรุปรวมจากข้อย่อย (ค่าเฉลี่ยของข้อย่อยที่มีผลในปีนั้น) */
+export const NQA_ROLLUP = new Set(['4-7', '4-13', '4-17']);
 /** ร้อยละของหน่วยงานที่ Productivity เฉลี่ยทั้งปีอยู่ในช่วง 90–110 (ค่าเฉลี่ยรายเดือนเหมือนหน้า Productivity) */
 export function npInRangePercent(items: { department_name?: string; month?: unknown; np_value?: unknown }[], year: number, nameOf: (n: string, y: string) => string): { value: string; detail: string } | null {
   const byDept = new Map<string, Map<number, number>>();

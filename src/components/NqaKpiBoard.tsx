@@ -78,7 +78,9 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   const [storedNd, setStoredNd] = useState<Nd>({}); // ตัวตั้ง/ตัวหารที่ลงไว้
   const [ready, setReady] = useState(true);
   const [canEdit, setCanEdit] = useState(false);
-  const [canBench, setCanBench] = useState(false); // แก้ค่าเทียบเคียง: admin เท่านั้น
+  const [canBench, setCanBench] = useState(false);
+  const [goals, setGoals] = useState<Record<string, string>>({}); // Goal ที่แก้แทนค่าในไฟล์
+  const [canGoal, setCanGoal] = useState(false); // แก้ค่าเทียบเคียง: admin เท่านั้น
   const [edit, setEdit] = useState(false);
   const [dim, setDim] = useState<number | null>(null);
   const [preview, setPreview] = useState(false);
@@ -102,7 +104,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
     const v: Values = {};
     const nd: Nd = {};
     for (const r of b.rows ?? []) { (v[r.kpi_key] ??= {})[Number(r.year)] = String(r.value); if (r.numerator != null && r.denominator != null) (nd[r.kpi_key] ??= {})[Number(r.year)] = { n: Number(r.numerator), d: Number(r.denominator) }; }
-    setStored(v); setStoredNd(nd); setReady(b.ready !== false); setCanEdit(!!b.canEdit); setCanBench(!!b.canBench);
+    setStored(v); setStoredNd(nd); setReady(b.ready !== false); setCanEdit(!!b.canEdit); setCanBench(!!b.canBench); setCanGoal(!!b.canGoal); if (Array.isArray(b.goals)) setGoals(Object.fromEntries(b.goals.map((r: { kpi_key: string; value: string }) => [r.kpi_key, r.value])));
     if (Array.isArray(b.chosen)) setChosen(new Set(b.chosen.map(String)));
     if (Array.isArray(b.notes)) setNotes(Object.fromEntries(b.notes.map((r: { kpi_key: string; note: string }) => [r.kpi_key, String(r.note)])));
     if (Array.isArray(b.bench)) setBenchRaw(Object.fromEntries(b.bench.map((r: { item: string; value: string }) => [r.item, String(r.value)])));
@@ -137,7 +139,8 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   /** ตัวชี้วัดที่แสดง: หน่วยงานไม่รวมตัวชี้วัดระดับฝ่ายการ และหัวข้อที่ไม่มีข้อย่อยเหลือ */
   const dims: (NqaDim & { rows: Row[] })[] = useMemo(() => NQA_DIMS.map((d) => {
     const list = unit ? unitList(d.kpis.filter((k, i) => k.unit && (!k.heading || d.kpis.slice(i + 1).find((x) => x.level === 1 || x.unit)?.level === 2)), isOpdUnit(departmentName), isErUnit(departmentName), chosen, d.kpis, isPedUnit(departmentName)) : d.kpis;
-    const rows = list.map((k, i): Row => {
+    const rows = list.map((k0, i): Row => {
+      let k = goals[k0.key] ? { ...k0, target: goals[k0.key] } : k0;
       const values: Record<number, string> = {}, detail: Record<number, string> = {};
       const at = d.kpis.findIndex((x) => x.key === k.key), end = d.kpis.findIndex((x, j) => j > at && x.level === 1);
       const kids = NQA_ROLLUP.has(k.key) ? d.kpis.slice(at + 1, end < 0 ? undefined : end) : [];
@@ -165,7 +168,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
             return { ...k, partial: Object.fromEntries(years.filter((y) => partial[k.key]?.[y] && stored[k.key]?.[y] === undefined).map((y) => [y, true])), calc: calc || !!(nk && unit), numAuto, nd: storedNd[k.key] ?? {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
     });
     return { ...d, rows };
-  }), [departmentName, chosen, partial, patientDays, stored, storedNd, auto, autoDetail, benchRaw, notes, orgVals, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [goals, departmentName, chosen, partial, patientDays, stored, storedNd, auto, autoDetail, benchRaw, notes, orgVals, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const summary = (rows: Row[]) => { const judged = rows.filter((r) => !r.heading && r.pass !== null); return { total: rows.filter((r) => !r.heading).length, passed: judged.filter((r) => r.pass).length, failed: judged.filter((r) => r.pass === false).length }; };
   const shown = dim ? dims.filter((d) => d.no === dim) : dims;
@@ -173,6 +176,13 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   const forExcel = picked.size ? dims.map((d) => ({ ...d, rows: d.rows.filter((r) => picked.has(r.key)) })).filter((d) => d.rows.length) : shown;
   const toggle = (keys: string[], on: boolean) => setPicked((p) => { const n = new Set(p); keys.forEach((k) => (on ? n.add(k) : n.delete(k))); return n; });
 
+  const saveGoal = async (key: string, value: string) => {
+    setMsg('กำลังบันทึก…');
+    const r = await fetch('/api/nqa-results', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ department_id: departmentId ?? 0, goal: true, kpi_key: key, value }) });
+    const b = await r.json().catch(() => ({}));
+    setMsg(r.ok ? '✓ บันทึก Goal แล้ว' : b?.error || 'บันทึกไม่สำเร็จ');
+    if (r.ok) await load();
+  };
   const saveBench = async (item: string, value: string) => {
     if ((benchRaw[item] ?? '') === value.trim()) return;
     setMsg('กำลังบันทึก…');
@@ -258,7 +268,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       <p className="text-xs text-slate-500">ผ่าน/ไม่ผ่าน คิดจากผลปีล่าสุดที่มีข้อมูล · ตัวชี้วัดที่ยังไม่มีผลไม่นับเป็นผ่านหรือไม่ผ่าน · กดการ์ดเพื่อดูเฉพาะหมวด{dim ? <button type="button" onClick={() => setDim(null)} className="ml-2 font-semibold text-purple-700 underline">แสดงทุกหมวด</button> : null}</p>
 
       {picking && <p className="rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-900">ติ๊กเลือกตัวชี้วัดที่ต้องการ (ติ๊กที่หัวมิติ = เลือกทั้งมิติ) แล้วกด ⬇️ Excel — ในหน้าตัวอย่างตรวจดูก่อนดาวน์โหลดเป็นไฟล์ส่งผลของโรงพยาบาล</p>}
-      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : benchLabel} onRow={canEdit ? setRowEdit : undefined} chooser={unit && canEdit ? { chosen, toggle: choose } : undefined} onBench={!unit && canBench ? saveBench : undefined} />
+      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : benchLabel} onRow={canEdit ? setRowEdit : undefined} chooser={unit && canEdit ? { chosen, toggle: choose } : undefined} onBench={!unit && canBench ? saveBench : undefined} onGoal={canGoal ? saveGoal : undefined} />
 
       {rowEdit && <RowModal row={rowEdit} years={years} unit={unit} canBench={canBench} benchLabel={benchLabel} onEntry={saveEntry} onBench={saveBench} onNote={saveNote} onClose={async () => { setRowEdit(null); await load(); }} />}
       {preview && <ExcelPreview label={benchLabel} title={title} dims={forExcel} years={years} unit={unit} onClose={() => setPreview(false)} fileName={unit ? `nqa6_unit_${departmentId}.xlsx` : 'nqa6_nursing.xlsx'} />}
@@ -279,7 +289,7 @@ function Spark({ t }: { t: Trend }) {
   );
 }
 
-function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, onPick, noBench = false, wards, benchLabel = '', onRow, chooser, onBench }: { dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; edit: boolean; draft: Record<string, string>; setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void; onSave: (k: NqaKpi, y: number) => void; picked?: Set<string>; onPick?: (keys: string[], on: boolean) => void; noBench?: boolean; wards?: Record<string, Ward[]>; benchLabel?: string; onRow?: (r: Row) => void; chooser?: { chosen: Set<string>; toggle: (key: string, on: boolean) => void }; onBench?: (item: string, value: string) => void }) {
+function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, onPick, noBench = false, wards, benchLabel = '', onRow, chooser, onBench, onGoal }: { dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; edit: boolean; draft: Record<string, string>; setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void; onSave: (k: NqaKpi, y: number) => void; picked?: Set<string>; onPick?: (keys: string[], on: boolean) => void; noBench?: boolean; wards?: Record<string, Ward[]>; benchLabel?: string; onRow?: (r: Row) => void; chooser?: { chosen: Set<string>; toggle: (key: string, on: boolean) => void }; onBench?: (item: string, value: string) => void; onGoal?: (key: string, value: string) => void }) {
   const showBench = !noBench;
   const [open, setOpen] = useState<Set<string>>(new Set());
   const folding = !!wards;
@@ -301,7 +311,7 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
                   {picked && onPick && <td className="px-2 py-1.5"><input type="checkbox" aria-label={`เลือก ${k.no} ${k.name}`} checked={picked.has(k.key)} onChange={(e) => onPick([k.key], e.target.checked)} /></td>}
                   <td className={`px-2 py-1.5 text-xs text-slate-500 ${k.level === 2 ? 'pl-5' : ''}`}>{k.no}</td>
                   <td className={`px-2 py-1.5 ${k.heading ? 'font-semibold text-slate-500' : k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'}`} title={k.formula || undefined}>{k.name}{folding && child && <button type="button" onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(k.key)) n.delete(k.key); else n.add(k.key); return n; })} className="ml-2 whitespace-nowrap rounded-md border border-sky-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-50">{open.has(k.key) ? '▾ ซ่อนรายหอ' : `▸ ดูอัตรารายหอ${wards?.[child]?.length ? ` (${wards[child].length})` : ''}`}</button>}{k.level === 1 && folds(k.key) && <button type="button" aria-expanded={open.has(`sub:${k.key}`)} onClick={() => setOpen((o) => { const n = new Set(o), id = `sub:${k.key}`; if (n.has(id)) n.delete(id); else n.add(id); return n; })} className="ml-2 whitespace-nowrap rounded-md border border-sky-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-50">{open.has(`sub:${k.key}`) ? '▾ ซ่อนข้อย่อย' : `▸ ดูข้อย่อย (${subCount[k.key]})`}</button>}{chooser && NQA_CHOOSE.has(k.key) && <ChoosePicker parent={k} chooser={chooser} />}{NQA_AUTO[k.key]?.[unit ? 'unit' : 'org'] && <span className="mt-0.5 block text-[11px] font-normal text-sky-700">⚙️ {NQA_AUTO[k.key].note}</span>}</td>
-                  <td className={`px-2 py-1.5 text-center text-xs font-semibold ${k.heading ? 'text-slate-400' : 'text-slate-700'}`}>{k.target || '—'}{k.heading && <span className="block whitespace-nowrap text-[10px] font-normal">ไม่ต้องลงผล</span>}</td>
+                  <td className={`px-2 py-1.5 text-center text-xs font-semibold ${k.heading ? 'text-slate-400' : 'text-slate-700'}`}>{onGoal && !k.heading ? <input aria-label={`Goal ${k.no}`} defaultValue={k.target} key={`g-${k.key}-${k.target}`} maxLength={40} placeholder="—" onBlur={(e) => { const v = e.target.value.trim(); if (v !== k.target) onGoal(k.key, v); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} className="w-20 rounded-md border border-purple-200 bg-purple-50/40 px-1.5 py-1 text-center text-xs font-semibold text-slate-700 focus:border-purple-400 focus:bg-white focus:outline-none" /> : k.target || '—'}{k.heading && <span className="block whitespace-nowrap text-[10px] font-normal">ไม่ต้องลงผล</span>}</td>
                   {years.map((y) => {
                     const v = k.values[y] ?? '', id = `${k.key}|${y}`;
                     // ยังไม่มีผลก่อน 2569 → "เริ่มเก็บปี …" (ไม่มีผลเลย = 2570) จนกว่าจะลงผลปีก่อนหน้า

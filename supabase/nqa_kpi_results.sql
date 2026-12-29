@@ -45,3 +45,12 @@ create table if not exists public.nqa_unit_kpis (
   primary key (department_id, kpi_key)
 );
 alter table public.nqa_unit_kpis enable row level security;
+
+-- Goal (เป้าหมาย) ที่แก้แทนค่าในไฟล์ · admin แก้ได้ · ใช้ทั้งฝ่ายการและหน่วยงาน
+create table if not exists public.nqa_kpi_goals (
+  kpi_key text primary key check (kpi_key ~ '^[1-6]-[0-9]+$'),
+  value text not null check (char_length(value) between 1 and 40),
+  updated_by text,
+  updated_at timestamptz not null default now()
+);
+alter table public.nqa_kpi_goals enable row level security;

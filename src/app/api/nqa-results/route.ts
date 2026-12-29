@@ -34,8 +34,9 @@ export async function GET(request: NextRequest) {
     let bench: { item: string; value: string }[] = [];
     if (s.id === 0) { const b = await db().from('nqa_benchmark').select('item,value').limit(1000); if (!b.error) bench = b.data ?? []; }
     const ch = s.id > 0 ? await db().from('nqa_unit_kpis').select('kpi_key').eq('department_id', s.id).limit(500) : null;
+    const g = await db().from('nqa_kpi_goals').select('kpi_key,value').limit(1000);
     const n = await db().from('nqa_kpi_notes').select('kpi_key,note').eq('department_id', s.id).limit(1000);
-    return NextResponse.json({ rows: data ?? [], bench, notes: n.error ? [] : n.data ?? [], chosen: ch && !ch.error ? (ch.data ?? []).map((r) => r.kpi_key) : [], ready: true, canEdit: s.canEdit, canBench: s.id === 0 && s.user.role === 'admin' }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json({ rows: data ?? [], bench, goals: g.error ? [] : g.data ?? [], canGoal: s.user.role === 'admin', notes: n.error ? [] : n.data ?? [], chosen: ch && !ch.error ? (ch.data ?? []).map((r) => r.kpi_key) : [], ready: true, canEdit: s.canEdit, canBench: s.id === 0 && s.user.role === 'admin' }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }
 }
 
@@ -62,6 +63,16 @@ export async function PUT(request: NextRequest) {
       const t = db().from('nqa_kpi_notes');
       const { error } = v === '' ? await t.delete().eq('department_id', s.id).eq('kpi_key', key) : await t.upsert({ department_id: s.id, kpi_key: key, note: v, updated_by: s.user.id, updated_at: new Date().toISOString() });
       if (error && missingTable(error)) return fail('ยังไม่มีตาราง nqa_kpi_notes — รันไฟล์ supabase/nqa_kpi_results.sql ใน Supabase อีกครั้ง', 503);
+      if (error) return unexpected(error);
+      return NextResponse.json({ ok: true });
+    }
+    if (b.goal === true) { // Goal ของตัวชี้วัด (admin เท่านั้น · ว่าง = กลับไปใช้ค่าในไฟล์)
+      if (s.user.role !== 'admin') return fail('แก้ Goal ได้เฉพาะผู้ดูแลระบบ (admin)', 403);
+      const key = String(b.kpi_key ?? ''), v = typeof b.value === 'string' ? b.value.trim() : '';
+      if (!NQA_KEYS.has(key) || v.length > 40) return fail('ข้อมูลไม่ถูกต้อง');
+      const t = db().from('nqa_kpi_goals');
+      const { error } = v === '' || v === KPI.get(key)!.target ? await t.delete().eq('kpi_key', key) : await t.upsert({ kpi_key: key, value: v, updated_by: s.user.id, updated_at: new Date().toISOString() });
+      if (error && missingTable(error)) return fail('ยังไม่มีตาราง nqa_kpi_goals — รันไฟล์ supabase/nqa_kpi_results.sql ใน Supabase อีกครั้ง', 503);
       if (error) return unexpected(error);
       return NextResponse.json({ ok: true });
     }

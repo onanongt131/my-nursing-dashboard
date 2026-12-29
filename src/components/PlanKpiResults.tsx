@@ -7,7 +7,7 @@ import { PLAN_SEED, type PlanDoc, type PlanKpi } from '@/lib/planSeed';
 import { PLAN_KPI_DICT, type PlanKpiDict } from '@/lib/planKpiDict';
 import { linkedKpiIds } from '@/lib/planKpiLinks';
 import { meetsTarget } from '@/lib/unitPlan';
-import { deptResult, unitResult, type UnitResult, type UnitRow } from '@/lib/planUnitSummary';
+import { QUALITY_ROLLUP, deptResult, qualityRollup, unitResult, type UnitResult, type UnitRow } from '@/lib/planUnitSummary';
 
 const FREQ: Record<string, string> = { monthly: 'รายเดือน', quarterly: 'รายไตรมาส', 'half-yearly': 'ราย 6 เดือน', yearly: 'รายปี' };
 export const dictOf = (k: PlanKpi): PlanKpiDict | undefined => k.dict ?? (k.code ? PLAN_KPI_DICT[k.code] : undefined);
@@ -59,6 +59,7 @@ export default function PlanKpiResults() {
   const strategy = doc.strategies.find((s) => s.no === no) ?? doc.strategies[0];
   const count = (s: typeof strategy) => s.subs.reduce((t, u) => t + u.kpis.length, 0);
   const rowsOf = (code: string | undefined, y: number) => (code ? unitRows.filter((e) => e.code === code && e.year === y) : []);
+  const yearRows = (y: number) => unitRows.filter((e) => e.year === y);
   const shownYear = unitYear ?? years.find((y) => unitRows.some((e) => e.year === y)) ?? years[0];
   const modeText = { units: 'ร้อยละของหน่วยงานที่ผ่านเกณฑ์ของหน่วยงาน', sum: 'รวมจำนวนจากทุกหน่วยงาน', mean: 'ค่าเฉลี่ยของหน่วยงาน' } as const;
 
@@ -99,10 +100,12 @@ export default function PlanKpiResults() {
                     <Fragment key={`${u.code}-${i}`}>
                     <tr className="hover:bg-gray-50">
                       <td className="px-3 py-2 text-xs text-gray-500">{k.code ?? ''}</td>
-                      <td className="px-3 py-2 text-gray-800"><button type="button" aria-expanded={isOpen} onClick={() => setOpen((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; })} className="text-left hover:text-emerald-800"><span className="mr-1 text-xs text-emerald-700">{isOpen ? '▾' : '▸'}</span>{k.name}</button>{linked.length > 0 && <span className="mt-0.5 block text-[11px] text-indigo-700">🔗 ใช้ข้อมูลจากตัวชี้วัดเดิม: {linked.map((x: any) => x.name).join(' · ')}</span>}{!linked.length && !unitRows.some((e) => e.code === k.code) && <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">ตัวชี้วัดใหม่ · รอหน่วยงานบันทึก</span>}</td>
+                      <td className="px-3 py-2 text-gray-800"><button type="button" aria-expanded={isOpen} onClick={() => setOpen((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; })} className="text-left hover:text-emerald-800"><span className="mr-1 text-xs text-emerald-700">{isOpen ? '▾' : '▸'}</span>{k.name}</button>{linked.length > 0 && <span className="mt-0.5 block text-[11px] text-indigo-700">🔗 ใช้ข้อมูลจากตัวชี้วัดเดิม: {linked.map((x: any) => x.name).join(' · ')}</span>}{!linked.length && !(k.code === QUALITY_ROLLUP ? unitRows.length : unitRows.some((e) => e.code === k.code)) && <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">ตัวชี้วัดใหม่ · รอหน่วยงานบันทึก</span>}</td>
                       <td className="px-3 py-2 text-center text-xs font-semibold text-gray-700">{k.target}{k.unit && !String(k.target).includes(k.unit) ? ` ${k.unit}` : ''}</td>
                       {years.map((y, yi) => {
                         const t = k.targets?.[yi];
+                        if (k.code === QUALITY_ROLLUP) { const q = qualityRollup(yearRows(y)); if (q.value !== null) { const pass = meetsTarget(t ?? k.target, String(q.value));
+                          return <td key={y} className="px-2 py-2 text-right text-xs tabular-nums" title={`คิดอัตโนมัติจากตัวชี้วัดที่หน่วยงานลงผล: ผ่าน ${q.passed} จาก ${q.judged} รายการ`}><span className={`block font-bold ${pass === false ? 'text-rose-600' : pass ? 'text-emerald-700' : 'text-gray-800'}`}>{fmtNum(q.value)}</span><span className="block text-[10px] font-normal text-gray-400">ผ่าน {q.passed}/{q.judged} รายการ</span></td>; } }
                         const us = rowsOf(k.code, y), dr = deptResult(k.name, us);
                         if (dr.value !== null) { const pass = meetsTarget(t ?? k.target, String(dr.value)), n = new Set(us.map((r) => r.department_id)).size;
                           return <td key={y} className="px-2 py-2 text-right text-xs tabular-nums" title={`${modeText[dr.mode]} · ${n} หน่วยงาน${t ? ` · เป้าหมายปี ${y}: ${t}` : ''}`}><span className={`block font-bold ${pass === false ? 'text-rose-600' : pass ? 'text-emerald-700' : 'text-gray-800'}`}>{fmtNum(dr.value)}</span><span className="block text-[10px] font-normal text-gray-400">{dr.mode === 'units' ? `ผ่าน ${dr.passed}/${dr.judged} หน่วยงาน` : `${n} หน่วยงาน`}</span></td>; }
@@ -115,7 +118,19 @@ export default function PlanKpiResults() {
                     {isOpen && <tr className="bg-emerald-50/30"><td /><td colSpan={2 + years.length} className="px-3 pb-3 pt-1"><div className="rounded-xl border border-emerald-100 bg-white p-3"><p className="mb-2 text-xs font-bold text-emerald-900">วิธีการเก็บข้อมูล</p><HowToCollect d={dictOf(k)} unit={k.unit} /></div>
                       <div className="mt-2 rounded-xl border border-indigo-100 bg-white p-3">
                         <div className="mb-2 flex flex-wrap items-center gap-1.5"><p className="mr-2 text-xs font-bold text-indigo-900">ผลรายหน่วยงาน ปี</p>{years.map((y) => <button key={y} type="button" onClick={() => setUnitYear(y)} className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${y === shownYear ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'}`}>{y}</button>)}</div>
-                        {(() => { const rows = [...rowsOf(k.code, shownYear)].sort((a, b) => a.department.localeCompare(b.department, 'th'));
+                        {k.code === QUALITY_ROLLUP ? (() => { const q = qualityRollup(yearRows(shownYear));
+                          if (!q.judged) return <p className="text-xs text-gray-400">ยังไม่มีหน่วยงานลงผลตัวชี้วัดปี {shownYear}</p>;
+                          return <div className="space-y-3 text-xs">
+                            <p className="text-gray-600">คิดอัตโนมัติจากตัวชี้วัดทุกตัวที่หน่วยงานลงผลในแผนปฏิบัติการ (1 ตัวชี้วัดของ 1 หน่วยงาน = 1 รายการ เทียบผลทั้งปีกับเป้าหมายของหน่วยงาน) · ผ่าน <b>{q.passed}</b> จาก <b>{q.judged}</b> รายการ = <b>{fmtNum(q.value ?? 0)}%</b></p>
+                            <div className="grid gap-3 lg:grid-cols-2">
+                              <table className="w-full"><thead className="text-gray-500"><tr><th className="py-1 text-left">ตัวชี้วัดที่นำมาคิด</th><th className="py-1 text-right">ผ่าน / หน่วยงานที่ลงผล</th></tr></thead><tbody className="divide-y divide-gray-50">
+                                {q.kpis.map((x) => <tr key={x.code ?? x.name}><td className="py-1">{x.code && <span className="mr-1 text-gray-400">{x.code}</span>}{x.name}</td><td className={`py-1 text-right font-semibold tabular-nums ${x.passed === x.judged ? 'text-emerald-700' : 'text-rose-600'}`}>{x.passed}/{x.judged}</td></tr>)}
+                              </tbody></table>
+                              <table className="w-full"><thead className="text-gray-500"><tr><th className="py-1 text-left">หน่วยงาน</th><th className="py-1 text-right">ผ่าน / ตัวชี้วัดที่ลงผล</th><th className="py-1 text-right">ร้อยละ</th></tr></thead><tbody className="divide-y divide-gray-50">
+                                {q.units.map((u) => <tr key={u.id} title={u.failed.length ? `ไม่ผ่าน: ${u.failed.join(' · ')}` : 'ผ่านทุกตัว'}><td className="py-1">{u.department || `หน่วยงาน ${u.id}`}</td><td className="py-1 text-right tabular-nums">{u.passed}/{u.judged}</td><td className={`py-1 text-right font-bold tabular-nums ${meetsTarget(k.target, String((u.passed / u.judged) * 100)) === false ? 'text-rose-600' : 'text-emerald-700'}`}>{fmtNum((u.passed / u.judged) * 100)}</td></tr>)}
+                              </tbody></table>
+                            </div>
+                          </div>; })() : (() => { const rows = [...rowsOf(k.code, shownYear)].sort((a, b) => a.department.localeCompare(b.department, 'th'));
                           if (!rows.length) return <p className="text-xs text-gray-400">ยังไม่มีหน่วยงานลงผลปี {shownYear} — หน่วยงานลงผลได้ที่ หน่วยงานของฉัน → แผนปฏิบัติการ → ผลตัวชี้วัดรายเดือน</p>;
                           const dr = deptResult(k.name, rows);
                           return <><p className="mb-1 text-[11px] text-gray-500">วิธีสรุปเป็นผลฝ่ายการ: {modeText[dr.mode]}</p><table className="w-full text-xs"><thead className="text-gray-500"><tr><th className="py-1 text-left">หน่วยงาน</th><th className="py-1 text-left">ตัวชี้วัดของหน่วยงาน</th><th className="py-1 text-center">เป้าหมาย</th><th className="py-1 text-right">ผลทั้งปี</th><th className="py-1 text-right">เดือนที่ลงผล</th></tr></thead><tbody className="divide-y divide-gray-50">

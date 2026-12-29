@@ -6,7 +6,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 // ผลตัวชี้วัดแผนยุทธศาสตร์ที่หน่วยงานลงไว้ในแผนปฏิบัติการ (unit_action_plans → ผลตัวชี้วัดรายเดือน)
-// ใช้สรุปเป็นผลของฝ่ายการพยาบาล · ส่งเฉพาะตัวชี้วัดที่มีรหัสแผน (planCode) และมีผลรายเดือน
+// ใช้สรุปเป็นผลของฝ่ายการพยาบาล · ส่งทุกตัวชี้วัดที่มีผลรายเดือน (code = รหัสแผน หรือ null สำหรับตัวชี้วัดเฉพาะหน่วยงาน)
 export async function GET() {
   try {
     if (!await currentUser()) return fail('กรุณาเข้าสู่ระบบ', 401);
@@ -20,8 +20,8 @@ export async function GET() {
     const name = new Map((depts ?? []).map((d: any) => [Number(d.id), String(d.Department ?? '')]));
     const rows = (data ?? []).flatMap((r: any) => {
       if (!validUnitPlan(r.content)) return [];
-      return (r.content as UnitPlan).sections.flatMap((s) => s.kpis.filter((k) => k.planCode && k.monthly?.some((v) => v.trim())).map((k) => ({
-        code: k.planCode as string, department_id: Number(r.department_id), department: name.get(Number(r.department_id)) ?? '', year: Number(r.fiscal_year),
+      return (r.content as UnitPlan).sections.flatMap((s) => s.kpis.filter((k) => k.monthly?.some((v) => v.trim())).map((k) => ({
+        code: k.planCode ?? null, department_id: Number(r.department_id), department: name.get(Number(r.department_id)) ?? '', year: Number(r.fiscal_year),
         name: k.name, target: k.target, monthly: k.monthly as string[],
       })));
     });

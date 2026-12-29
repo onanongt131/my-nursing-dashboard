@@ -211,12 +211,12 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
           <button type="button" onClick={() => setPreview(true)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">⬇️ Excel{picked.size ? ` (${picked.size} ตัว)` : ''}</button>
         </div>
       </div>
-      {edit && canEdit && !unit && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">
+      {canEdit && !unit && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">
         <span className="font-semibold text-amber-900">🏥 เทียบเคียงกับ</span>
         <input aria-label="ชื่อโรงพยาบาลที่เทียบเคียง" defaultValue={benchName} key={`n-${benchName}`} maxLength={80} onBlur={(e) => saveBench('_name', e.target.value === BENCH_NAME ? '' : e.target.value)} className="w-56 rounded-md border border-amber-200 bg-white px-2 py-1" />
         <span className="font-semibold text-amber-900">ปี</span>
         <input aria-label="ปีที่เทียบเคียง" defaultValue={benchYear} key={`y-${benchYear}`} maxLength={4} inputMode="numeric" onBlur={(e) => saveBench('_year', Number(e.target.value) === BENCH_YEARS[2] ? '' : e.target.value)} className="w-20 rounded-md border border-amber-200 bg-white px-2 py-1 text-center" />
-        <span className="text-xs text-amber-800">แก้ค่าเทียบเคียงรายข้อได้ในคอลัมน์ขวาสุด · เปลี่ยนโรงพยาบาลหรือปีแล้ว ค่าจากไฟล์ (รพ.ชุมพร) จะไม่แสดง</span>
+        <span className="text-xs text-amber-800">พิมพ์ชื่อ รพ. และปีในกล่อง แล้วคลิกนอกกล่องเพื่อบันทึก · ค่า C รายข้อแก้ที่ปุ่ม ✏️ ลงผล · เปลี่ยนโรงพยาบาลหรือปีแล้ว ค่าจากไฟล์ (รพ.ชุมพร) จะไม่แสดง</span>
       </div>}
       {!ready && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">ยังไม่มีตาราง nqa_kpi_results — รันไฟล์ supabase/nqa_kpi_results.sql ใน Supabase ก่อนลงผล</p>}
 

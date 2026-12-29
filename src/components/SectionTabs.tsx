@@ -20,9 +20,9 @@ const NSO: WorkItem[] = NSO_MENU.map(m => ({
   href: m.href,
 }));
 const KPIS: WorkItem[] = [
-  { label: 'KPI ตามหมวด', href: '/dashboard/category' },
-  { label: 'KPI ตามแผน', href: '/dashboard/strategy' },
-  { label: 'KPI RM', href: '/dashboard/rm' },
+  { label: 'ตัวชี้วัด 6 มิติ (NQA)', href: '/dashboard/category' },
+  { label: 'ตัวชี้วัดตามแผนยุทธศาสตร์', href: '/dashboard/strategy' },
+  { label: 'ตัวชี้วัดความเสี่ยง (RM)', href: '/dashboard/rm' },
 ];
 const MONTHLY: WorkItem[] = [
   { label: 'Productivity', href: '/dashboard/productivity' },
@@ -39,7 +39,7 @@ const MONTHLY: WorkItem[] = [
 
 /** แถบเมนู "รายงาน": แต่ละกลุ่มเป็นปุ่มเลื่อนลง */
 const REPORT_TABS: { label: string; children: WorkItem[] }[] = [
-  { label: 'ตัวชี้วัดตามแผน', children: KPIS },
+  { label: 'ตัวชี้วัดองค์กรพยาบาล', children: KPIS },
   { label: 'ตัวชี้วัดรายเดือน', children: MONTHLY },
   { label: 'รายงานประจำวัน', children: [{ label: 'รายงานเวรตรวจการ', href: '/dashboard/staffing/inspection-report' }] },
 ];

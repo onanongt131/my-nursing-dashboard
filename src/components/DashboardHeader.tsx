@@ -72,9 +72,9 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
   ];
 
   const kpiSubMenus = [
-    { name: 'category', label: 'KPI ตามหมวด', path: '/dashboard/category' },
-    { name: 'strategy', label: 'KPI ตามแผน', path: '/dashboard/strategy' },
-    { name: 'rm', label: 'KPI RM', path: '/dashboard/rm' },
+    { name: 'category', label: 'ตัวชี้วัด 6 มิติ (NQA)', path: '/dashboard/category' },
+    { name: 'strategy', label: 'ตัวชี้วัดตามแผนยุทธศาสตร์', path: '/dashboard/strategy' },
+    { name: 'rm', label: 'ตัวชี้วัดความเสี่ยง (RM)', path: '/dashboard/rm' },
   ];
 
   const monthlySubMenus = [
@@ -125,7 +125,7 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
     {title:'16 กลุ่มงาน', items: nursingBranches.map(b => ({label:b.name, href:b.path}))},
     {title:'คณะกรรมการ', items: withCommitteeNames(committeeList.map(c => ({label:c.name, href:c.path})), committeeNames)},
     {title:'อัตรากำลัง', items: staffingSubMenus.map(s => ({label:s.label, href:s.path}))},
-    {title:'ตัวชี้วัดตามแผน', items: kpiSubMenus.map(s => ({label:s.label, tab:s.name}))},
+    {title:'ตัวชี้วัดองค์กรพยาบาล', items: kpiSubMenus.map(s => ({label:s.label, tab:s.name}))},
     {title:'ตัวชี้วัดรายเดือน', items: monthlySubMenus.map(s => ({label:s.label, tab:s.name}))},
   ];
   const close = () => { setOpenMenu(null); setOpenSection(null); setMobileOpen(false); };
@@ -150,7 +150,7 @@ export const DashboardHeader = ({ departmentId,onNavigate,title, activeTab, onTa
     {id:'report', label:'รายงาน', items:[
       {label:'Executive Dashboard', href:'/dashboard/nursing-dashboard/executive'},
       {label:'Strategic Dashboard', href:'/dashboard/nursing-dashboard/strategic'},
-      {label:'KPI ตามหมวด',tab:'category'}, {label:'KPI ตามแผน',tab:'strategy'}, {label:'KPI RM',tab:'rm'},
+      {label:'ตัวชี้วัด 6 มิติ (NQA)',tab:'category'}, {label:'ตัวชี้วัดตามแผนยุทธศาสตร์',tab:'strategy'}, {label:'ตัวชี้วัดความเสี่ยง (RM)',tab:'rm'},
       {label:'รายงานเวรตรวจการ', href:'/dashboard/staffing/inspection-report'}
     ]},
   ];

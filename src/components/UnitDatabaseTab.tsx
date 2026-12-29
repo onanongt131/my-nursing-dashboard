@@ -1,5 +1,6 @@
 'use client';
 
+import NqaKpiBoard from '@/components/NqaKpiBoard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ThaiDateInput from '@/components/ThaiDateInput';
 import { formatThaiDate } from '@/lib/thaiDate';
@@ -14,6 +15,7 @@ const icon = (t: string) => (t.includes('pdf') ? '📕' : t.startsWith('image/')
 export default function UnitDatabaseTab({ departmentId, departmentName, kind: fixedKind, embedded = false, onOpenTab }: { departmentId: string; departmentName?: string; kind?: DbKind; embedded?: boolean; onOpenTab?: (tab: string) => void }) {
   const [ownKind, setKind] = useState<DbKind>('budget');
   const kind = fixedKind ?? ownKind;
+  const [qView, setQView] = useState<'nqa' | 'works'>('nqa'); // ฐานคุณภาพบริการ: ตัวชี้วัด 6 มิติ / ผลงานคุณภาพ
   const [rows, setRows] = useState<DbRow[]>([]);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [meta, setMeta] = useState<{ loaded: boolean; ready: boolean; canEdit: boolean; canFiles?: boolean; selfName?: string | null }>({ loaded: false, ready: true, canEdit: false });
@@ -113,7 +115,13 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
-      {!meta.loaded ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">กำลังโหลด…</p> : <>
+      {kind === 'quality' && <div role="tablist" aria-label="ฐานคุณภาพบริการ" className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        {([['nqa', '📊 ตัวชี้วัด 6 มิติของหน่วยงาน'], ['works', '🏅 ผลงานคุณภาพ (CQI / R2R / นวัตกรรม)']] as const).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={qView === k} onClick={() => setQView(k)} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${qView === k ? 'bg-purple-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{label}</button>
+        ))}
+      </div>}
+      {kind === 'quality' && qView === 'nqa' ? <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><NqaKpiBoard departmentId={Number(departmentId)} departmentName={departmentName} /></div>
+      : !meta.loaded ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">กำลังโหลด…</p> : <>
         <section className="space-y-2">
           <h4 className="text-sm font-bold text-slate-800">📋 ตารางข้อมูล <span className="font-normal text-slate-400">({rows.length} รายการ)</span></h4>
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">

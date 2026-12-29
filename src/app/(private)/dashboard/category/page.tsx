@@ -5,6 +5,7 @@ import CategoryClient from './CategoryClient';
 import { useState, useEffect, Fragment } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { checkStatus } from '@/utils/kpiCalculations';
+import NqaKpiBoard from '@/components/NqaKpiBoard';
 
 const categories = [
   { id: 1, prefix: "หมวด 1", name: "ผลลัพธ์ด้านการนำองค์กร", icon: "🏛️", borderColor: "hover:border-blue-400 group-hover:bg-blue-50/50" },
@@ -15,7 +16,7 @@ const categories = [
   { id: 6, prefix: "หมวด 6", name: "ผลลัพธ์ด้านบริการพยาบาล", icon: "📝", borderColor: "hover:border-rose-400 group-hover:bg-rose-50/50" },
 ];
 
-export default function CategoryPage() {
+function LegacyCategoryPage() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [kpis, setKpis] = useState<any[]>([]);
   const [showReportModal, setShowReportModal] = useState(false);
@@ -453,6 +454,21 @@ export default function CategoryPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** KPI ตามหมวด: ตัวชี้วัด 6 มิติตามไฟล์ตัวชี้วัดกลุ่มการ QA (ค่าเริ่มต้น) · ตัวชี้วัดเดิมในระบบยังเปิดดูได้ */
+export default function CategoryPage() {
+  const [view, setView] = useState<'nqa' | 'legacy'>('nqa');
+  return (
+    <div className="w-full min-w-0 max-w-full space-y-4">
+      <div role="tablist" aria-label="มุมมองตัวชี้วัดตามหมวด" className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        {([['nqa', '📊 ตัวชี้วัด 6 มิติ (NQA)'], ['legacy', '🗂️ ตัวชี้วัดเดิมในระบบ']] as const).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${view === k ? 'bg-purple-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{label}</button>
+        ))}
+      </div>
+      {view === 'nqa' ? <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5"><NqaKpiBoard /></div> : <LegacyCategoryPage />}
     </div>
   );
 }

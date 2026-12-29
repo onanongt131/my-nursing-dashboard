@@ -28,9 +28,9 @@ const nso: Item[] = [
   {label:'บันทึกและรับรองผล',href:'/dashboard/nso-strategy/monitoring'},
 ];
 const kpis: Item[] = [
-  {label:'KPI ตามหมวด',href:'/dashboard/category'},
-  {label:'KPI ตามแผน',href:'/dashboard/strategy'},
-  {label:'KPI RM',href:'/dashboard/rm'},
+  {label:'ตัวชี้วัด 6 มิติ (NQA)',href:'/dashboard/category'},
+  {label:'ตัวชี้วัดตามแผนยุทธศาสตร์',href:'/dashboard/strategy'},
+  {label:'ตัวชี้วัดความเสี่ยง (RM)',href:'/dashboard/rm'},
 ];
 const monthly: Item[] = [
   {label:'Productivity',href:'/dashboard/productivity'},
@@ -89,7 +89,7 @@ export default function UniversalDashboardSidebar({departmentId,departments=[],s
     {label:'คณะกรรมการ',items:withCommitteeNames(committees,committeeNames)},
     {label:'อัตรากำลัง',items:workforce},
     {label:'บันทึกข้อมูล',items:[{label:'บันทึก IV care',href:'/dashboard/iv-care-entry'},...(pressureSoreEntry?[{label:'บันทึก Pressure sore (ทุกหน่วยงาน)',href:'/dashboard/pressure-sore-entry'}]:[])]},
-    {label:'ตัวชี้วัดตามแผน',items:kpis},
+    {label:'ตัวชี้วัดองค์กรพยาบาล',items:kpis},
     {label:'ตัวชี้วัดรายเดือน',items:monthly},
     {label:'รายงานประจำวัน',items:dailyReports},
   ],[units,pressureSoreEntry,committeeNames]);

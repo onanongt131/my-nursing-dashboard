@@ -1,0 +1,225 @@
+'use client';
+
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { BASE_YEARS, BENCH_NAME, BENCH_YEARS, NQA_DIMS, NQA_ICONS, type NqaDim, type NqaKpi } from '@/lib/nqaKpis';
+import { currentFiscalYear, numOf, passOf, trendOf, type Trend } from '@/lib/nqaEval';
+
+type Values = Record<string, Record<number, string>>;
+type Row = NqaKpi & { values: Record<number, string>; latest: { year: number; value: string } | null; pass: boolean | null; trend: Trend };
+
+/** ตัวชี้วัดคุณภาพการพยาบาล 6 มิติ · ไม่ระบุหน่วยงาน = ระดับฝ่ายการพยาบาล · ระบุ = ตัวชี้วัดของหน่วยงาน (ไม่รวมตัวชี้วัดระดับฝ่ายการ) */
+export default function NqaKpiBoard({ departmentId, departmentName }: { departmentId?: number; departmentName?: string }) {
+  const unit = departmentId !== undefined;
+  const [stored, setStored] = useState<Values>({});
+  const [ready, setReady] = useState(true);
+  const [canEdit, setCanEdit] = useState(false);
+  const [edit, setEdit] = useState(false);
+  const [dim, setDim] = useState<number | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const years = useMemo(() => { const last = Math.max(2570, currentFiscalYear()); return Array.from({ length: last - 2567 + 1 }, (_, i) => 2567 + i); }, []);
+
+  const load = () => fetch(`/api/nqa-results?department_id=${departmentId ?? 0}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((b) => {
+    if (!b) return;
+    const v: Values = {};
+    for (const r of b.rows ?? []) (v[r.kpi_key] ??= {})[Number(r.year)] = String(r.value);
+    setStored(v); setReady(b.ready !== false); setCanEdit(!!b.canEdit);
+  }).catch(() => {});
+  useEffect(() => { load(); }, [departmentId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** ตัวชี้วัดที่แสดง: หน่วยงานไม่รวมตัวชี้วัดระดับฝ่ายการ และหัวข้อที่ไม่มีข้อย่อยเหลือ */
+  const dims: (NqaDim & { rows: Row[] })[] = useMemo(() => NQA_DIMS.map((d) => {
+    const list = unit ? d.kpis.filter((k, i) => k.unit && (!k.heading || d.kpis.slice(i + 1).find((x) => x.level === 1 || x.unit)?.level === 2)) : d.kpis;
+    const rows = list.map((k): Row => {
+      const values: Record<number, string> = {};
+      years.forEach((y) => { const s = stored[k.key]?.[y]; const b = !unit && (BASE_YEARS as readonly number[]).includes(y) ? k.base[y - 2567] : ''; const v = s ?? b; if (v) values[y] = v; });
+      const filled = years.filter((y) => numOf(values[y]) !== null);
+      const latestYear = [...years].reverse().find((y) => values[y] && values[y] !== 'NA');
+      const latest = latestYear ? { year: latestYear, value: values[latestYear] } : null;
+      return { ...k, values, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
+    });
+    return { ...d, rows };
+  }), [stored, unit, years]);
+
+  const summary = (rows: Row[]) => { const judged = rows.filter((r) => !r.heading && r.pass !== null); return { total: rows.filter((r) => !r.heading).length, passed: judged.filter((r) => r.pass).length, failed: judged.filter((r) => r.pass === false).length }; };
+  const shown = dim ? dims.filter((d) => d.no === dim) : dims;
+  /** ตัวชี้วัดที่เลือกไว้ (ไม่เลือก = ทั้งหมดที่แสดง) → ใช้กับ Excel */
+  const forExcel = picked.size ? dims.map((d) => ({ ...d, rows: d.rows.filter((r) => picked.has(r.key)) })).filter((d) => d.rows.length) : shown;
+  const toggle = (keys: string[], on: boolean) => setPicked((p) => { const n = new Set(p); keys.forEach((k) => (on ? n.add(k) : n.delete(k))); return n; });
+
+  const save = async (k: NqaKpi, y: number) => {
+    const id = `${k.key}|${y}`, v = draft[id];
+    if (v === undefined) return;
+    const before = stored[k.key]?.[y] ?? (!unit && (BASE_YEARS as readonly number[]).includes(y) ? k.base[y - 2567] : '');
+    if (v.trim() === (before ?? '')) return;
+    setMsg('กำลังบันทึก…');
+    const r = await fetch('/api/nqa-results', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ department_id: departmentId ?? 0, kpi_key: k.key, year: y, value: v }) });
+    const b = await r.json().catch(() => ({}));
+    setMsg(r.ok ? '✓ บันทึกแล้ว' : b?.error || 'บันทึกไม่สำเร็จ');
+    if (r.ok) { await load(); setDraft((d) => { const n = { ...d }; delete n[id]; return n; }); }
+  };
+
+  const title = unit ? `ตัวชี้วัดคุณภาพการพยาบาล 6 มิติ ของหน่วยงาน${departmentName ? ` ${departmentName}` : ''}` : 'ตัวชี้วัดคุณภาพการพยาบาลในภาพรวมขององค์กรพยาบาล 6 มิติ';
+
+  return (
+    <div className="min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-bold text-slate-800">{title}</p>
+          <p className="text-xs text-slate-500">{unit ? 'เฉพาะตัวชี้วัดที่หน่วยงานวัดได้เอง (ไม่รวมตัวชี้วัดระดับฝ่ายการ เช่น "ร้อยละของหน่วยงาน…")' : `ผลปี 2567–2569 จากไฟล์ตัวชี้วัดกลุ่มการ QA · ปี 2570 ขึ้นไปลงผลในระบบ · เทียบเคียง ${BENCH_NAME}`} · Trend คิดจากปี 2567 ถึงปีล่าสุดที่มีผล</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {msg && <span className={`text-xs ${msg.startsWith('✓') ? 'text-emerald-600' : msg.startsWith('กำลัง') ? 'text-slate-500' : 'text-rose-600'}`}>{msg}</span>}
+          {canEdit && <button type="button" onClick={() => setEdit((e) => !e)} className={`rounded-xl border px-4 py-2 text-sm font-bold ${edit ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}>{edit ? '✓ เสร็จสิ้นการลงผล' : '✏️ ลงผล'}</button>}
+          <button type="button" onClick={() => setPicking((v) => !v)} className={`rounded-xl border px-4 py-2 text-sm font-bold ${picking ? 'border-purple-300 bg-purple-50 text-purple-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}>☑️ เลือกตัวชี้วัด{picked.size ? ` (${picked.size})` : ''}</button>
+          {picked.size > 0 && <button type="button" onClick={() => setPicked(new Set())} className="text-xs font-semibold text-slate-500 underline">ล้างที่เลือก</button>}
+          <button type="button" onClick={() => setPreview(true)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">⬇️ Excel{picked.size ? ` (${picked.size} ตัว)` : ''}</button>
+        </div>
+      </div>
+      {!ready && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">ยังไม่มีตาราง nqa_kpi_results — รันไฟล์ supabase/nqa_kpi_results.sql ใน Supabase ก่อนลงผล</p>}
+
+      <div className="@container w-full min-w-0">
+        <div className="grid grid-cols-1 gap-3 @[620px]:grid-cols-2 @[1100px]:grid-cols-3">
+          {dims.map((d) => { const s = summary(d.rows), pct = s.total ? Math.round((s.passed / s.total) * 100) : 0;
+            return (
+              <button key={d.no} type="button" onClick={() => setDim(dim === d.no ? null : d.no)} className={`min-w-0 rounded-2xl border-2 bg-white p-4 text-left shadow-sm transition hover:border-purple-300 ${dim === d.no ? 'border-purple-500 ring-2 ring-purple-100' : 'border-slate-200/80'}`}>
+                <div className="flex items-start gap-3"><span className="rounded-xl bg-slate-50 p-2 text-2xl" aria-hidden>{NQA_ICONS[d.no]}</span><div className="min-w-0"><p className="text-xs font-bold text-purple-600">หมวด {d.no}</p><p className="text-sm font-bold text-slate-800">{d.name}</p></div></div>
+                <div className="mt-3 grid grid-cols-3 border-t border-slate-100 pt-3 text-center">
+                  <div><p className="text-[11px] text-slate-500">ทั้งหมด</p><p className="text-xl font-extrabold text-slate-700">{s.total}</p></div>
+                  <div><p className="text-[11px] text-emerald-600">ผ่าน</p><p className="text-xl font-extrabold text-emerald-600">{s.passed}</p></div>
+                  <div><p className="text-[11px] text-rose-600">ไม่ผ่าน</p><p className="text-xl font-extrabold text-rose-600">{s.failed}</p></div>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-purple-600 to-indigo-600" style={{ width: `${pct}%` }} /></div>
+              </button>
+            ); })}
+        </div>
+      </div>
+      <p className="text-xs text-slate-500">ผ่าน/ไม่ผ่าน คิดจากผลปีล่าสุดที่มีข้อมูล · ตัวชี้วัดที่ยังไม่มีผลไม่นับเป็นผ่านหรือไม่ผ่าน · กดการ์ดเพื่อดูเฉพาะหมวด{dim ? <button type="button" onClick={() => setDim(null)} className="ml-2 font-semibold text-purple-700 underline">แสดงทุกหมวด</button> : null}</p>
+
+      {picking && <p className="rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-900">ติ๊กเลือกตัวชี้วัดที่ต้องการ (ติ๊กที่หัวมิติ = เลือกทั้งมิติ) แล้วกด ⬇️ Excel — ในหน้าตัวอย่างใส่ชื่อโรงพยาบาลคู่เทียบได้ ไฟล์จะมีคอลัมน์ว่างให้กรอกผลของแต่ละโรงพยาบาล</p>}
+      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} />
+
+      {preview && <ExcelPreview title={title} dims={forExcel} years={years} unit={unit} onClose={() => setPreview(false)} fileName={unit ? `nqa6_unit_${departmentId}.xlsx` : 'nqa6_nursing.xlsx'} />}
+    </div>
+  );
+}
+
+function Spark({ t }: { t: Trend }) {
+  if (!t) return <span className="text-xs text-slate-300">—</span>;
+  const vs = t.points.map((p) => p.v), min = Math.min(...vs), max = Math.max(...vs), w = 64, h = 20;
+  const pts = t.points.map((p, i) => `${(i / (t.points.length - 1)) * w},${max === min ? h / 2 : h - 2 - ((p.v - min) / (max - min)) * (h - 4)}`).join(' ');
+  const color = t.good === null ? '#64748b' : t.good ? '#059669' : '#e11d48';
+  return (
+    <span className="inline-flex items-center gap-1.5" title={t.points.map((p) => `${p.year}: ${p.v}`).join(' · ')}>
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden><polyline points={pts} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" />{t.points.map((p, i) => <circle key={p.year} cx={(i / (t.points.length - 1)) * w} cy={max === min ? h / 2 : h - 2 - ((p.v - min) / (max - min)) * (h - 4)} r="1.8" fill={color} />)}</svg>
+      <span className="whitespace-nowrap text-[11px] font-bold" style={{ color }}>{t.dir === 'up' ? '▲' : t.dir === 'down' ? '▼' : '●'} {t.label}</span>
+    </span>
+  );
+}
+
+function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, onPick, extra = [] }: { dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; edit: boolean; draft: Record<string, string>; setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void; onSave: (k: NqaKpi, y: number) => void; picked?: Set<string>; onPick?: (keys: string[], on: boolean) => void; extra?: string[] }) {
+  const cols = 5 + years.length + (unit ? 0 : 1) + (picked ? 1 : 0) + extra.length;
+  return (
+    <div className="w-full min-w-0 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <table className="w-full min-w-[980px] text-sm">
+        <thead className="sticky top-0 bg-slate-50 text-xs text-slate-600">
+          <tr>{picked && <th className="w-8 px-2 py-2" />}<th className="w-14 px-2 py-2 text-left">ลำดับ</th><th className="px-2 py-2 text-left">ตัวชี้วัด</th><th className="w-24 px-2 py-2 text-center">เป้าหมาย</th>{years.map((y) => <th key={y} className="w-20 px-2 py-2 text-center">{y}</th>)}<th className="w-36 px-2 py-2 text-left">Trend</th><th className="w-24 px-2 py-2 text-center">ผล</th>{!unit && <th className="w-24 px-2 py-2 text-center">เทียบเคียง {BENCH_NAME} {BENCH_YEARS[2]}</th>}{extra.map((h) => <th key={h} className="w-24 bg-amber-50 px-2 py-2 text-center">{h}</th>)}</tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {dims.map((d) => (
+            <Fragment key={d.no}>
+              <tr className="bg-purple-50">{picked && onPick && <td className="px-2 py-2"><input type="checkbox" aria-label={`เลือกทั้งมิติที่ ${d.no}`} checked={d.rows.length > 0 && d.rows.every((r) => picked.has(r.key))} onChange={(e) => onPick(d.rows.map((r) => r.key), e.target.checked)} /></td>}<td colSpan={cols - (picked ? 1 : 0)} className="px-3 py-2 font-bold text-purple-900">{NQA_ICONS[d.no]} มิติที่ {d.no} {d.name}</td></tr>
+              {d.rows.length === 0 && <tr><td colSpan={cols} className="px-3 py-3 text-xs text-slate-400">ไม่มีตัวชี้วัดระดับหน่วยงานในมิตินี้</td></tr>}
+              {d.rows.map((k) => (
+                <tr key={k.key} className={k.heading ? 'bg-slate-50/60' : 'hover:bg-slate-50'}>
+                  {picked && onPick && <td className="px-2 py-1.5"><input type="checkbox" aria-label={`เลือก ${k.no} ${k.name}`} checked={picked.has(k.key)} onChange={(e) => onPick([k.key], e.target.checked)} /></td>}
+                  <td className={`px-2 py-1.5 text-xs text-slate-500 ${k.level === 2 ? 'pl-5' : ''}`}>{k.no}</td>
+                  <td className={`px-2 py-1.5 ${k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'} ${k.heading ? 'font-semibold' : ''}`} title={k.formula || undefined}>{k.name}</td>
+                  <td className="px-2 py-1.5 text-center text-xs font-semibold text-slate-700">{k.target || '—'}</td>
+                  {years.map((y) => {
+                    const v = k.values[y] ?? '', id = `${k.key}|${y}`;
+                    if (edit && !k.heading) return <td key={y} className="px-1 py-1"><input aria-label={`${k.no} ปี ${y}`} value={draft[id] ?? v} onChange={(e) => setDraft((x) => ({ ...x, [id]: e.target.value }))} onBlur={() => onSave(k, y)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} maxLength={40} className="w-full rounded-md border border-slate-200 px-1.5 py-1 text-center text-xs tabular-nums focus:border-purple-400 focus:outline-none" /></td>;
+                    const p = v ? passOf(k.target, v) : null;
+                    return <td key={y} className={`px-2 py-1.5 text-center text-xs tabular-nums ${p === true ? 'text-emerald-700' : p === false ? 'text-rose-600' : 'text-slate-500'}`}>{v || <span className="text-slate-300">—</span>}</td>;
+                  })}
+                  <td className="px-2 py-1.5">{k.heading ? null : <Spark t={k.trend} />}</td>
+                  <td className="px-2 py-1.5 text-center text-xs font-bold">{k.pass === true ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">✓ ผ่าน</span> : k.pass === false ? <span className="whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">✗ ไม่ผ่าน</span> : <span className="text-slate-300">—</span>}</td>
+                  {!unit && <td className="px-2 py-1.5 text-center text-xs text-slate-500">{k.bench[2] || '—'}</td>}
+                  {extra.map((h) => <td key={h} className="bg-amber-50/40 px-2 py-1.5" />)}
+                </tr>
+              ))}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** ดูตัวอย่างก่อนดาวน์โหลด Excel (สีเหมือนหน้าจอ) */
+function ExcelPreview({ title, dims, years, unit, fileName, onClose }: { title: string; dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; fileName: string; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [hospText, setHospText] = useState('');
+  const [hospYear, setHospYear] = useState(years[years.length - 1]);
+  const hospitals = [...new Set(hospText.split(/[,\n]/).map((h) => h.trim()).filter(Boolean))].slice(0, 15);
+  const extra = hospitals.map((h) => `${h} (${hospYear})`);
+  const download = async () => {
+    setBusy(true);
+    try {
+      const ExcelJS = (await import('exceljs')).default;
+      const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('KPI 6 มิติ', { views: [{ state: 'frozen', ySplit: 3 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+      const head = ['ลำดับ', 'ตัวชี้วัด', 'เป้าหมาย', 'สูตรการคำนวณ', ...years.map(String), 'Trend', 'ผล', ...(unit ? [] : [`เทียบเคียง ${BENCH_NAME} ${BENCH_YEARS[2]}`]), ...extra];
+      ws.columns = head.map((_, i) => ({ width: i === 1 ? 60 : i === 3 ? 40 : i === 0 ? 7 : i >= head.length - extra.length ? 16 : 11 }));
+      ws.mergeCells(1, 1, 1, head.length); ws.getCell(1, 1).value = title; ws.getCell(1, 1).font = { bold: true, size: 14 };
+      ws.mergeCells(2, 1, 2, head.length); ws.getCell(2, 1).value = `Trend คิดจากปี 2567 ถึงปีล่าสุดที่มีผล · ผล = ผลปีล่าสุดเทียบเป้าหมาย · พิมพ์เมื่อ ${new Date().toLocaleDateString('th-TH')}`; ws.getCell(2, 1).font = { size: 10, color: { argb: 'FF64748B' } };
+      const hr = ws.addRow(head);
+      hr.eachCell((c) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
+      const fill = (argb: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb } });
+      const border = { top: { style: 'thin' as const, color: { argb: 'FFE2E8F0' } }, bottom: { style: 'thin' as const, color: { argb: 'FFE2E8F0' } }, left: { style: 'thin' as const, color: { argb: 'FFE2E8F0' } }, right: { style: 'thin' as const, color: { argb: 'FFE2E8F0' } } };
+      for (const d of dims) {
+        const dr = ws.addRow([`มิติที่ ${d.no} ${d.name}`]); ws.mergeCells(dr.number, 1, dr.number, head.length);
+        dr.getCell(1).font = { bold: true, color: { argb: 'FF581C87' } }; dr.getCell(1).fill = fill('FFF3E8FF');
+        for (const k of d.rows) {
+          const t = k.trend, trend = k.heading || !t ? '' : `${t.dir === 'up' ? '▲' : t.dir === 'down' ? '▼' : '●'} ${t.label}`;
+          const r = ws.addRow([k.no, k.name, k.target, k.formula, ...years.map((y) => { const v = k.values[y] ?? ''; const n = numOf(v); return n !== null && !v.endsWith('%') ? n : v; }), trend, k.heading ? '' : k.pass === true ? 'ผ่าน' : k.pass === false ? 'ไม่ผ่าน' : '', ...(unit ? [] : [k.bench[2]]), ...extra.map(() => '')]);
+          r.eachCell({ includeEmpty: true }, (c, col) => { c.border = border; c.alignment = { vertical: 'top', wrapText: col === 2 || col === 4, horizontal: col === 2 || col === 4 ? 'left' : 'center' }; c.font = { size: 10, bold: k.level === 1 && col === 2 }; });
+          if (k.level === 2) r.getCell(2).alignment = { indent: 2, wrapText: true, vertical: 'top' };
+          years.forEach((y, i) => { const v = k.values[y]; const p = v ? passOf(k.target, v) : null; if (p !== null) r.getCell(5 + i).fill = fill(p ? 'FFD1FAE5' : 'FFFFE4E6'); });
+          if (t && !k.heading) r.getCell(5 + years.length).font = { size: 10, bold: true, color: { argb: t.good === null ? 'FF64748B' : t.good ? 'FF059669' : 'FFE11D48' } };
+          const pc = r.getCell(6 + years.length); if (k.pass !== null && !k.heading) { pc.fill = fill(k.pass ? 'FF059669' : 'FFE11D48'); pc.font = { size: 10, bold: true, color: { argb: 'FFFFFFFF' } }; }
+          extra.forEach((_, i) => { if (!k.heading) r.getCell(head.length - extra.length + 1 + i).fill = fill('FFFEF3C7'); });
+          if (k.heading) r.eachCell((c) => { c.fill = fill('FFF8FAFC'); });
+        }
+      }
+      const buf = await wb.xlsx.writeBuffer();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = fileName;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } finally { setBusy(false); }
+  };
+  return (
+    <div role="dialog" aria-modal="true" aria-label="ตัวอย่างก่อนดาวน์โหลด Excel" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-6">
+      <div className="flex h-[92vh] w-full max-w-[96vw] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-slate-50 px-4 py-3">
+          <div><p className="font-bold text-slate-800">ตัวอย่างก่อนดาวน์โหลด Excel</p><p className="text-xs text-slate-500">{title} · {dims.length === 6 ? 'ทุกหมวด' : `หมวด ${dims.map((d) => d.no).join(', ')}`}</p></div>
+          <div className="flex gap-2">
+            <button type="button" disabled={busy} onClick={download} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-60">{busy ? 'กำลังสร้างไฟล์…' : '⬇️ ดาวน์โหลด Excel'}</button>
+            <button type="button" onClick={onClose} className="rounded-xl bg-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-300">✕ ปิด</button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-b bg-amber-50/60 px-4 py-2 text-sm">
+          <label className="flex min-w-0 flex-1 items-center gap-2 font-semibold text-amber-900">🏥 โรงพยาบาลคู่เทียบ
+            <input value={hospText} onChange={(e) => setHospText(e.target.value.slice(0, 600))} placeholder="เช่น รพ.สุราษฎร์ธานี, รพ.หาดใหญ่, รพ.ตรัง (คั่นด้วยจุลภาค)" className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-3 py-1.5 font-normal" /></label>
+          <label className="flex items-center gap-2 font-semibold text-amber-900">ปีที่เทียบ
+            <select value={hospYear} onChange={(e) => setHospYear(Number(e.target.value))} className="rounded-lg border border-amber-200 bg-white px-2 py-1.5 font-normal">{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
+          <span className="text-xs text-amber-800">เพิ่มคอลัมน์ว่าง (สีเหลือง) ให้กรอกผลของแต่ละโรงพยาบาล · {dims.reduce((t, d) => t + d.rows.length, 0)} ตัวชี้วัด</span>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-5">
+          <NqaTable dims={dims} years={years} unit={unit} edit={false} draft={{}} setDraft={() => {}} onSave={() => {}} extra={extra} />
+        </div>
+      </div>
+    </div>
+  );
+}

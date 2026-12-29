@@ -166,5 +166,7 @@ export const NQA_DIMS: NqaDim[] = [
     K("6-62", "22.16", 2, "ร้อยละของผู้ป่วยหรือญาติที่มีความรู้และทักษะตามแผนจำหน่ายรายบุคคล : Ostomy and wound care", "", "", ["", "", ""], ["", "", ""], true, false),
   ] },
 ];
+// เลขข้อเรียงใหม่ในแต่ละมิติ (ไฟล์ต้นฉบับมีเลขซ้ำ/ข้าม): ข้อหลัก 1, 2, 3… · ข้อย่อย 1.1, 1.2…
+for (const d of NQA_DIMS) { let main = 0, sub = 0; for (const k of d.kpis) { if (k.level === 1) { main++; sub = 0; k.no = String(main); } else { sub++; k.no = `${main || 1}.${sub}`; } } }
 export const NQA_ICONS: Record<number, string> = { 1: '🏛️', 2: '🎯', 3: '👥', 4: '📊', 5: '👩‍⚕️', 6: '📝' };
 export const NQA_KEYS = new Set(NQA_DIMS.flatMap((d) => d.kpis.map((k) => k.key)));

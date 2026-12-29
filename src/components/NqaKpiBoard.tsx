@@ -176,13 +176,13 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
 
 function Spark({ t }: { t: Trend }) {
   if (!t) return <span className="text-xs text-slate-300">—</span>;
-  const vs = t.points.map((p) => p.v), min = Math.min(...vs), max = Math.max(...vs), w = 64, h = 20;
+  const vs = t.points.map((p) => p.v), min = Math.min(...vs), max = Math.max(...vs), w = 52, h = 16;
   const pts = t.points.map((p, i) => `${(i / (t.points.length - 1)) * w},${max === min ? h / 2 : h - 2 - ((p.v - min) / (max - min)) * (h - 4)}`).join(' ');
   const color = t.good === null ? '#64748b' : t.good ? '#059669' : '#e11d48';
   return (
-    <span className="inline-flex items-center gap-1.5" title={t.points.map((p) => `${p.year}: ${p.v}`).join(' · ')}>
+    <span className="inline-flex flex-col items-center gap-0.5" title={t.points.map((p) => `${p.year}: ${p.v}`).join(' · ')}>
+      <span className="whitespace-nowrap text-[10px] leading-none font-bold" style={{ color }}>{t.dir === 'up' ? '▲' : t.dir === 'down' ? '▼' : '●'} {t.label}</span>
       <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden><polyline points={pts} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" />{t.points.map((p, i) => <circle key={p.year} cx={(i / (t.points.length - 1)) * w} cy={max === min ? h / 2 : h - 2 - ((p.v - min) / (max - min)) * (h - 4)} r="1.8" fill={color} />)}</svg>
-      <span className="whitespace-nowrap text-[11px] font-bold" style={{ color }}>{t.dir === 'up' ? '▲' : t.dir === 'down' ? '▼' : '●'} {t.label}</span>
     </span>
   );
 }
@@ -196,7 +196,7 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
     <div className="w-full min-w-0 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
       <table className="w-full min-w-[980px] text-sm">
         <thead className="sticky top-0 bg-slate-50 text-xs text-slate-600">
-          <tr>{picked && <th className="w-8 px-2 py-2" />}<th className="w-14 px-2 py-2 text-left">ลำดับ</th><th className="px-2 py-2 text-left">ตัวชี้วัด (KPI)</th><th className="w-24 px-2 py-2 text-center">Goal</th>{years.map((y) => <th key={y} className="w-16 px-2 py-2 text-center">{y}</th>)}<th className="w-20 px-2 py-2 text-center" title="Level: ผลปีล่าสุดเทียบเป้าหมาย">Le</th><th className="w-32 px-2 py-2 text-left" title="Trend: แนวโน้มจากปีแรกถึงปีล่าสุดที่มีผล">T</th>{showBench && <th className="w-24 px-2 py-2 text-center" title="Comparison">C<span className="block text-[10px] font-normal">{benchLabel}</span></th>}<th className="w-44 px-2 py-2 text-left" title="Integration: การนำผลไปใช้ / แผนปรับปรุง">I</th>{onRow && <th className="w-20 px-2 py-2 text-center">ACTION</th>}</tr>
+          <tr>{picked && <th className="w-8 px-2 py-2" />}<th className="w-14 px-2 py-2 text-left">ลำดับ</th><th className="min-w-[22rem] px-2 py-2 text-left">ตัวชี้วัด (KPI)</th><th className="w-24 px-2 py-2 text-center">Goal</th>{years.map((y) => <th key={y} className="w-16 px-2 py-2 text-center">{y}</th>)}<th className="w-20 px-2 py-2 text-center" title="Level: ผลปีล่าสุดเทียบเป้าหมาย">Le</th><th className="w-16 px-1 py-2 text-center" title="Trend: แนวโน้มจากปีแรกถึงปีล่าสุดที่มีผล">T</th>{showBench && <th className="w-24 px-2 py-2 text-center" title="Comparison">C<span className="block text-[10px] font-normal">{benchLabel}</span></th>}<th className="w-10 px-1 py-2 text-center" title="Integration: การนำผลไปใช้ / แผนปรับปรุง (คลิกเพื่ออ่าน)">I</th>{onRow && <th className="w-20 px-2 py-2 text-center">ACTION</th>}</tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
           {dims.map((d) => (
@@ -217,9 +217,9 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
                     return <td key={y} className={`px-2 py-1.5 text-center text-xs tabular-nums ${p === true ? 'text-emerald-700' : p === false ? 'text-rose-600' : 'text-slate-500'}`}>{v || <span className="text-slate-300">—</span>}{k.detail[y] && <span className="mt-0.5 block whitespace-normal text-[10px] font-normal leading-tight text-slate-500">{k.detail[y].split(' · ').map((t) => <span key={t} className="block whitespace-nowrap">{t.replace(/ (หน่วยงาน|คะแนน)$/, '')}</span>)}</span>}</td>;
                   })}
                   <td className="px-2 py-1.5 text-center text-xs font-bold">{k.pass === true ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">✓ ผ่าน</span> : k.pass === false ? <span className="whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">✗ ไม่ผ่าน</span> : <span className="text-slate-300">—</span>}</td>
-                  <td className="px-2 py-1.5">{k.heading ? null : <Spark t={k.trend} />}</td>
+                  <td className="px-1 py-1.5 text-center">{k.heading ? null : <Spark t={k.trend} />}</td>
                   {showBench && <td className="px-2 py-1.5 text-center text-xs text-slate-500">{k.compare || '—'}</td>}
-                  <td className="max-w-[16rem] px-2 py-1.5 text-xs text-slate-600"><span className="line-clamp-2" title={k.note || undefined}>{k.note || <span className="text-slate-300">—</span>}</span></td>
+                  <td className="px-1 py-1.5 text-center">{k.note ? <NoteButton row={k} /> : <span className="text-xs text-slate-300">—</span>}</td>
                   {onRow && <td className="px-2 py-1.5 text-center">{k.heading ? null : <button type="button" onClick={() => onRow(k)} className="whitespace-nowrap rounded-lg border border-purple-200 px-2 py-1 text-[11px] font-bold text-purple-700 hover:bg-purple-50">✏️ ลงผล</button>}</td>}
                 </tr>
                 {folding && FOLDED.has(k.key) && (wards?.[k.key]?.length ? wards[k.key].map((w) => { const ys = years.filter((y) => numOf(w.values[y]) !== null), ly = ys[ys.length - 1], wp = ly ? passOf(k.target, w.values[ly]) : null; return (
@@ -227,7 +227,7 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
                     {picked && <td />}<td /><td className="py-1 pl-10 pr-2 text-slate-700">🏥 {w.name}</td><td className="text-center text-slate-400">{k.target}</td>
                     {years.map((y) => { const v = w.values[y], p = v ? passOf(k.target, v) : null; return <td key={y} className={`px-2 py-1 text-center tabular-nums ${p === true ? 'text-emerald-700' : p === false ? 'text-rose-600' : 'text-slate-400'}`}>{v ?? '—'}{w.details[y] && <span className="block whitespace-nowrap text-[10px] leading-tight text-slate-400">{w.details[y].split(' · ')[0].replace(/ คะแนน$/, '')}</span>}</td>; })}
                     <td className="px-2 py-1 text-center font-bold">{wp === true ? <span className="text-emerald-700">✓ ผ่าน</span> : wp === false ? <span className="whitespace-nowrap text-rose-700">✗ ไม่ผ่าน</span> : '—'}</td>
-                    <td className="px-2 py-1"><Spark t={trendOf(k.target, ys.map((y) => ({ year: y, v: numOf(w.values[y]) as number })))} /></td>{showBench && <td />}<td />{onRow && <td />}
+                    <td className="px-1 py-1 text-center"><Spark t={trendOf(k.target, ys.map((y) => ({ year: y, v: numOf(w.values[y]) as number })))} /></td>{showBench && <td />}<td />{onRow && <td />}
                   </tr>); }) : <tr><td colSpan={cols} className="py-2 pl-12 text-xs text-slate-400">ยังไม่มีผล Audit chart รายหอ</td></tr>)}
                 </Fragment>); })}
             </Fragment>
@@ -328,5 +328,17 @@ function RowModal({ row, years, unit, benchLabel, draft, setDraft, onSaveYear, o
         </div>
       </div>
     </div>
+  );
+}
+
+/** I: คลิกเพื่ออ่านข้อความ */
+function NoteButton({ row }: { row: Row }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-block">
+      <button type="button" aria-label={`อ่าน I ข้อ ${row.no}`} aria-expanded={open} onClick={() => setOpen((o) => !o)} className="rounded-md px-1.5 py-0.5 text-base hover:bg-purple-50">📝</button>
+      {open && <span role="dialog" className="absolute right-0 top-full z-30 mt-1 block w-72 whitespace-pre-wrap rounded-xl border border-purple-200 bg-white p-3 text-left text-xs font-normal text-slate-700 shadow-xl">
+        <span className="mb-1 flex items-center justify-between font-bold text-purple-700">I · ข้อ {row.no}<button type="button" onClick={() => setOpen(false)} className="text-slate-400 hover:text-slate-600" aria-label="ปิด">✕</button></span>{row.note}</span>}
+    </span>
   );
 }

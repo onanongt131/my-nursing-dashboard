@@ -8,10 +8,10 @@ import { PLAN_KPI_DICT, type PlanKpiDict } from '@/lib/planKpiDict';
 import { linkedKpiIds } from '@/lib/planKpiLinks';
 import { FISCAL_MONTHS, aggregate, passTarget, periodFor, type PlanEntry } from '@/lib/planKpiEntries';
 
-type Dept = { id: number; name: string; group: string };
+export type Dept = { id: number; name: string; group: string };
 
 const FREQ: Record<string, string> = { monthly: 'รายเดือน', quarterly: 'รายไตรมาส', 'half-yearly': 'ราย 6 เดือน', yearly: 'รายปี' };
-const dictOf = (k: PlanKpi): PlanKpiDict | undefined => k.dict ?? (k.code ? PLAN_KPI_DICT[k.code] : undefined);
+export const dictOf = (k: PlanKpi): PlanKpiDict | undefined => k.dict ?? (k.code ? PLAN_KPI_DICT[k.code] : undefined);
 
 /** วิธีเก็บข้อมูลของตัวชี้วัด จาก KPI Dictionary */
 function HowToCollect({ d, unit }: { d: PlanKpiDict | undefined; unit?: string }) {
@@ -155,8 +155,9 @@ export default function PlanKpiResults() {
 }
 
 /** หน่วยงานบันทึกผลตัวชี้วัดแผนใหม่ ตามรอบของแต่ละตัวชี้วัด (รายเดือน/ไตรมาส/ครึ่งปี/ปี) */
-function PlanKpiEntry({ strategy, years, depts, editable, entries, onSaved }: { strategy: PlanDoc['strategies'][number]; years: number[]; depts: Dept[]; editable: number[]; entries: PlanEntry[]; onSaved: () => Promise<void> | void }) {
-  const mine = depts.filter((d) => editable.includes(d.id));
+export function PlanKpiEntry({ strategy, years, depts, editable, entries, onSaved, lockDept }: { strategy: PlanDoc['strategies'][number]; years: number[]; depts: Dept[]; editable: number[]; entries: PlanEntry[]; onSaved: () => Promise<void> | void; lockDept?: number }) {
+  const locked = lockDept !== undefined, readOnly = locked && !editable.includes(lockDept);
+  const mine = locked ? [depts.find((d) => d.id === lockDept) ?? { id: lockDept, name: `หน่วยงาน ${lockDept}`, group: '' }] : depts.filter((d) => editable.includes(d.id));
   const [dept, setDept] = useState<number | null>(null);
   const [year, setYear] = useState(years[0]);
   const [month, setMonth] = useState(0);
@@ -182,8 +183,8 @@ function PlanKpiEntry({ strategy, years, depts, editable, entries, onSaved }: { 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/50 px-4 py-3 text-sm">
-        <label className="flex items-center gap-2 font-semibold text-indigo-900">หน่วยงาน
-          <select value={unit ?? ''} onChange={(e) => setDept(Number(e.target.value))} className="rounded-lg border border-gray-200 bg-white px-2 py-1 font-normal">{mine.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        {locked ? <span className="font-semibold text-indigo-900">หน่วยงาน: <span className="font-bold">{mine[0].name}</span>{readOnly && <span className="ml-2 rounded bg-gray-100 px-2 py-0.5 text-xs font-normal text-gray-600">ดูได้อย่างเดียว</span>}</span> : <label className="flex items-center gap-2 font-semibold text-indigo-900">หน่วยงาน
+          <select value={unit ?? ''} onChange={(e) => setDept(Number(e.target.value))} className="rounded-lg border border-gray-200 bg-white px-2 py-1 font-normal">{mine.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
         <label className="flex items-center gap-2 font-semibold text-indigo-900">ปีงบประมาณ
           <select value={year} onChange={(e) => setYear(Number(e.target.value))} className="rounded-lg border border-gray-200 bg-white px-2 py-1 font-normal">{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
         <div className="flex flex-wrap items-center gap-1"><span className="mr-1 font-semibold text-indigo-900">เดือน</span>{FISCAL_MONTHS.map(([, th], i) => <button key={th} type="button" onClick={() => setMonth(i)} className={`rounded-md px-2 py-0.5 text-xs font-semibold ${i === month ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-indigo-50'}`}>{th}</button>)}</div>
@@ -208,8 +209,8 @@ function PlanKpiEntry({ strategy, years, depts, editable, entries, onSaved }: { 
                       <td className="px-3 py-2 text-xs text-gray-500">{code}</td>
                       <td className="px-3 py-2 text-gray-800">{k.name}<span className="mt-0.5 block text-[11px] text-gray-500">A: {d?.numerator || '—'}{hasB ? ` · B: ${d?.denominator}` : ''}</span></td>
                       <td className="px-3 py-2 text-xs text-gray-600">{p.label}</td>
-                      <td className="px-2 py-2 text-right"><input aria-label={`ตัวตั้ง ${code}`} inputMode="decimal" value={dr.a} onChange={(e) => set('a', e.target.value)} onBlur={() => save(code, p.key, hasB)} onKeyDown={onKey} className={input} /></td>
-                      <td className="px-2 py-2 text-right">{hasB ? <input aria-label={`ตัวหาร ${code}`} inputMode="decimal" value={dr.b} onChange={(e) => set('b', e.target.value)} onBlur={() => save(code, p.key, hasB)} onKeyDown={onKey} className={input} /> : <span className="text-xs text-gray-400">นับจำนวน</span>}</td>
+                      <td className="px-2 py-2 text-right"><input aria-label={`ตัวตั้ง ${code}`} inputMode="decimal" value={dr.a} onChange={(e) => set('a', e.target.value)} disabled={readOnly} onBlur={() => save(code, p.key, hasB)} onKeyDown={onKey} className={input} /></td>
+                      <td className="px-2 py-2 text-right">{hasB ? <input aria-label={`ตัวหาร ${code}`} inputMode="decimal" value={dr.b} onChange={(e) => set('b', e.target.value)} disabled={readOnly} onBlur={() => save(code, p.key, hasB)} onKeyDown={onKey} className={input} /> : <span className="text-xs text-gray-400">นับจำนวน</span>}</td>
                       <td className="px-2 py-2 text-right font-bold tabular-nums text-gray-800">{v === null || !Number.isFinite(v) ? '—' : fmtNum(v)}</td>
                       <td className={`px-2 py-2 text-xs ${msg[key]?.startsWith('✓') ? 'text-emerald-600' : msg[key] === 'กำลังบันทึก…' ? 'text-gray-500' : 'text-rose-600'}`}>{msg[key] ?? ''}</td>
                     </tr>

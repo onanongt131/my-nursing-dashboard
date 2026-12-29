@@ -32,6 +32,7 @@ import { DB_DEFS, type DbKind } from '@/lib/unitDatabase';
 import dynamic from 'next/dynamic';
 const UnitDatabaseTab = dynamic(() => import('@/components/UnitDatabaseTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดฐานข้อมูล…</p>});
 const UnitBudgetTab = dynamic(() => import('@/components/UnitBudgetTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดแผนงบประมาณ…</p>});
+const UnitPlanKpiPanel = dynamic(() => import('@/components/UnitPlanKpiPanel'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดตัวชี้วัดตามแผน…</p>});
 const UnitActionPlanTab = dynamic(() => import('@/components/UnitActionPlanTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดแผนปฏิบัติการ…</p>});
 const SubmittedRecordsTab = dynamic(() => import('@/components/SubmittedRecordsTab'), {loading: () => <p className="p-4 text-sm text-slate-500">กำลังเปิดข้อมูลที่ส่งแล้ว…</p>});
 
@@ -64,6 +65,7 @@ function SingleDepartmentPage() {
   const params = useParams();
   const deptId = params?.id as string;
   const activeDepartment=useRef(deptId);activeDepartment.current=deptId;
+  const [planView,setPlanView]=useState<'plan'|'kpi'>('plan'); // แผนปฏิบัติการ / ตัวชี้วัดตามแผน
   const [pressureSoreOpen,setPressureSoreOpen]=useState(false);
   const [pressureSoreCounts,setPressureSoreCounts]=useState<{pending:number;total:number}|null>(null);
   // ยอดรออนุมัติจากเซิร์ฟเวอร์ (ใช้ก่อนที่ตาราง Pressure sore / Audit พิเศษจะเปิดและรายงานยอดเอง)
@@ -547,7 +549,14 @@ function SingleDepartmentPage() {
       ) : activeTab === 'budget' ? (
         <UnitBudgetTab key={deptId} departmentId={deptId} departmentName={departmentData?.Department} />
       ) : activeTab === 'action_plan' ? (
-        <UnitActionPlanTab key={deptId} departmentId={deptId} departmentName={departmentData?.Department} />
+        <div className="space-y-4">
+          <div role="tablist" className="inline-flex rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
+            {([['plan','📋 แผนปฏิบัติการหน่วยงาน'],['kpi','✍️ บันทึกตัวชี้วัดตามแผน 2570–2574']] as const).map(([k,label])=>(
+              <button key={k} type="button" role="tab" aria-selected={planView===k} onClick={()=>setPlanView(k)} className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${planView===k?'bg-emerald-700 text-white':'text-gray-600 hover:bg-gray-50'}`}>{label}</button>
+            ))}
+          </div>
+          {planView==='kpi' ? <UnitPlanKpiPanel key={deptId} departmentId={Number(deptId)} /> : <UnitActionPlanTab key={deptId} departmentId={deptId} departmentName={departmentData?.Department} />}
+        </div>
       ) : activeTab === 'submitted' ? (
         <SubmittedRecordsTab key={deptId} departmentId={deptId} pressureEnabled={departmentData?.pressure_sore_enabled === true} canApprove={canApprove} er={isEr(departmentData?.Department)} />
       ) : activeTab === 'daily_stats' ? (

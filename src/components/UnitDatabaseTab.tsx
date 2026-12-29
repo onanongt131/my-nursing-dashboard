@@ -16,6 +16,7 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
   const [ownKind, setKind] = useState<DbKind>('budget');
   const kind = fixedKind ?? ownKind;
   const [qView, setQView] = useState<'nqa' | 'works'>('nqa'); // ฐานคุณภาพบริการ: ตัวชี้วัด 6 มิติ / ผลงานคุณภาพ
+  const nqaView = kind === 'quality' && qView === 'nqa'; // หัวของตัวชี้วัด 6 มิติแทนหัวตารางฐานข้อมูล
   const [rows, setRows] = useState<DbRow[]>([]);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [meta, setMeta] = useState<{ loaded: boolean; ready: boolean; canEdit: boolean; canFiles?: boolean; selfName?: string | null }>({ loaded: false, ready: true, canEdit: false });
@@ -95,14 +96,14 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      {!nqaView && <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-bold text-slate-900">{fixedKind ? `${def.icon} ${def.label}` : 'ฐานข้อมูล'} {embedded ? <span className="text-sm font-semibold text-slate-500">· ตารางข้อมูลและไฟล์เอกสารเพิ่มเติม</span> : departmentName}</h3>
           <p className="text-xs text-slate-500">{def.hint}</p>
         </div>
         {rows.length > 0 && <button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button>}
         {edit && <button type="button" onClick={save} disabled={busy || !dirty} className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'กำลังบันทึก…' : dirty ? 'บันทึกตาราง' : 'บันทึกแล้ว'}</button>}
-      </div>
+      </div>}
 
       {!fixedKind && <div role="tablist" className="flex flex-wrap gap-1.5">
         {DB_DEFS.map((d) => <button key={d.kind} type="button" role="tab" aria-selected={kind === d.kind} onClick={() => go(d.kind)}
@@ -120,7 +121,7 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
           <button key={k} type="button" role="tab" aria-selected={qView === k} onClick={() => setQView(k)} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${qView === k ? 'bg-purple-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{label}</button>
         ))}
       </div>}
-      {kind === 'quality' && qView === 'nqa' ? <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><NqaKpiBoard departmentId={Number(departmentId)} departmentName={departmentName} /></div>
+      {nqaView ? <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><NqaKpiBoard departmentId={Number(departmentId)} departmentName={departmentName} /></div>
       : !meta.loaded ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-400 shadow-sm">กำลังโหลด…</p> : <>
         <section className="space-y-2">
           <h4 className="text-sm font-bold text-slate-800">📋 ตารางข้อมูล <span className="font-normal text-slate-400">({rows.length} รายการ)</span></h4>

@@ -7,18 +7,30 @@ import { productivityDepartmentName } from '@/lib/productivityReport';
 import { resolveAuditType } from '@/lib/auditFormType';
 
 /** หน่วยงานบริการผู้ป่วยนอก (ใช้ตัวชี้วัด OPD) · อื่น ๆ = ผู้ป่วยใน (IPD) */
+const isErUnit = (name = '') => resolveAuditType(name) === 'er';
 const isOpdUnit = (name = '') => /opd|ผู้ป่วยนอก|ตรวจโรค/i.test(name) || ['er', 'dialysis', 'hbot', 'anesthesia'].includes(resolveAuditType(name));
 /** หน่วยงาน: เก็บเฉพาะข้อ IPD หรือ OPD ตามประเภทหน่วยงาน · ข้อหลักที่เหลือข้อย่อยข้อเดียว → ยกข้อย่อยขึ้นเป็นข้อหลัก · เรียงเลขข้อใหม่ */
-function unitList(kpis: NqaKpi[], opd: boolean): NqaKpi[] {
+/** หน่วยงานกด + เลือกข้อย่อยที่ใช้เอง (มาตรฐานรายโรค / แผนจำหน่ายรายโรค) */
+export const NQA_CHOOSE = new Set(['4-17', '6-46']);
+/** เฉพาะ ER (Triage / EMS) */
+const ER_ONLY = new Set(['6-37', '6-38', '6-39', '6-40', '6-41', '6-42']);
+/** หน่วยงาน: ข้อหลักที่ไม่ต้องลงผล → ยกข้อย่อยขึ้นเป็นข้อหลัก */
+const PROMOTE_UNIT = new Set(['6-4']);
+function unitList(kpis: NqaKpi[], opd: boolean, er: boolean, chosen: Set<string>, full: NqaKpi[]): NqaKpi[] {
+  const parentOf = (k: NqaKpi) => { const i = full.findIndex((x) => x.key === k.key); for (let j = i - 1; j >= 0; j--) if (full[j].level === 1) return full[j].key; return ''; };
+  const keys = new Set(kpis.map((k) => k.key));
   const other = opd ? /\(IPD\)/ : /\(OPD\)/;
   const out: NqaKpi[] = [];
   for (let i = 0; i < kpis.length; i++) {
     const k = kpis[i];
-    if (other.test(k.name)) continue;
+    if (other.test(k.name) || (ER_ONLY.has(k.key) && !er)) continue;
+    if (k.level === 2 && !keys.has(parentOf(k))) { out.push({ ...k, level: 1 }); continue; } // ข้อหลักเป็นของฝ่ายการ → ข้อย่อยของหน่วยงานเป็นข้อหลัก
     if (k.level === 1) {
       let j = i + 1; while (j < kpis.length && kpis[j].level === 2) j++;
-      const kids = kpis.slice(i + 1, j), left = kids.filter((x) => !other.test(x.name));
+      const kids = kpis.slice(i + 1, j), left = kids.filter((x) => !other.test(x.name) && !(ER_ONLY.has(x.key) && !er));
+      if (NQA_CHOOSE.has(k.key)) { out.push(k, ...left.filter((x) => chosen.has(x.key))); i = j - 1; continue; }
       if (left.length === 1 && left.length < kids.length) { out.push({ ...left[0], level: 1 }); i = j - 1; continue; } // เช่น ความพึงพอใจ → (IPD) เป็นข้อหลัก
+      if (left.length && (PROMOTE_UNIT.has(k.key) || (k.heading && !NQA_ROLLUP.has(k.key)))) { out.push(...left.map((x) => ({ ...x, level: 1 as const }))); i = j - 1; continue; }
     }
     out.push(k);
   }
@@ -52,6 +64,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   const fileBench = (k: NqaKpi) => (benchName === BENCH_NAME && (BENCH_YEARS as readonly number[]).includes(benchYear) ? k.bench[benchYear - BENCH_YEARS[0]] : '');
   const benchLabel = `เทียบเคียง ${benchName} ${benchYear}`;
   const [notes, setNotes] = useState<Record<string, string>>({}); // I รายตัวชี้วัด
+  const [chosen, setChosen] = useState<Set<string>>(new Set()); // หน่วยงาน: ข้อย่อยที่เลือกใช้
   const [orgVals, setOrgVals] = useState<Values>({}); // หน่วยงาน: ผลฝ่ายการ ใช้เป็น C
   const [rowEdit, setRowEdit] = useState<Row | null>(null);
   const [picking, setPicking] = useState(false);
@@ -64,6 +77,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
     const nd: Nd = {};
     for (const r of b.rows ?? []) { (v[r.kpi_key] ??= {})[Number(r.year)] = String(r.value); if (r.numerator != null && r.denominator != null) (nd[r.kpi_key] ??= {})[Number(r.year)] = { n: Number(r.numerator), d: Number(r.denominator) }; }
     setStored(v); setStoredNd(nd); setReady(b.ready !== false); setCanEdit(!!b.canEdit);
+    if (Array.isArray(b.chosen)) setChosen(new Set(b.chosen.map(String)));
     if (Array.isArray(b.notes)) setNotes(Object.fromEntries(b.notes.map((r: { kpi_key: string; note: string }) => [r.kpi_key, String(r.note)])));
     if (Array.isArray(b.bench)) setBenchRaw(Object.fromEntries(b.bench.map((r: { item: string; value: string }) => [r.item, String(r.value)])));
   }).catch(() => {});
@@ -92,7 +106,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
 
   /** ตัวชี้วัดที่แสดง: หน่วยงานไม่รวมตัวชี้วัดระดับฝ่ายการ และหัวข้อที่ไม่มีข้อย่อยเหลือ */
   const dims: (NqaDim & { rows: Row[] })[] = useMemo(() => NQA_DIMS.map((d) => {
-    const list = unit ? unitList(d.kpis.filter((k, i) => k.unit && (!k.heading || d.kpis.slice(i + 1).find((x) => x.level === 1 || x.unit)?.level === 2)), isOpdUnit(departmentName)) : d.kpis;
+    const list = unit ? unitList(d.kpis.filter((k, i) => k.unit && (!k.heading || d.kpis.slice(i + 1).find((x) => x.level === 1 || x.unit)?.level === 2)), isOpdUnit(departmentName), isErUnit(departmentName), chosen, d.kpis) : d.kpis;
     const rows = list.map((k, i): Row => {
       const values: Record<number, string> = {}, detail: Record<number, string> = {};
       const at = d.kpis.findIndex((x) => x.key === k.key), end = d.kpis.findIndex((x, j) => j > at && x.level === 1);
@@ -110,7 +124,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       return { ...k, nd: storedNd[k.key] ?? {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
     });
     return { ...d, rows };
-  }), [departmentName, stored, storedNd, auto, autoDetail, benchRaw, notes, orgVals, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [departmentName, chosen, stored, storedNd, auto, autoDetail, benchRaw, notes, orgVals, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const summary = (rows: Row[]) => { const judged = rows.filter((r) => !r.heading && r.pass !== null); return { total: rows.filter((r) => !r.heading).length, passed: judged.filter((r) => r.pass).length, failed: judged.filter((r) => r.pass === false).length }; };
   const shown = dim ? dims.filter((d) => d.no === dim) : dims;
@@ -132,6 +146,12 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
     const b = await r.json().catch(() => ({}));
     if (!r.ok) setMsg(`${y}: ${b?.error || 'บันทึกไม่สำเร็จ'}`);
     return r.ok;
+  };
+  const choose = async (key: string, on: boolean) => {
+    const r = await fetch('/api/nqa-results', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ department_id: departmentId, choose: true, kpi_key: key, on }) });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) { setMsg(b?.error || 'บันทึกไม่สำเร็จ'); return; }
+    setChosen((c) => { const n = new Set(c); if (on) n.add(key); else n.delete(key); return n; });
   };
   const saveNote = async (k: NqaKpi, value: string) => {
     if ((notes[k.key] ?? '') === value.trim()) return true;
@@ -197,7 +217,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       <p className="text-xs text-slate-500">ผ่าน/ไม่ผ่าน คิดจากผลปีล่าสุดที่มีข้อมูล · ตัวชี้วัดที่ยังไม่มีผลไม่นับเป็นผ่านหรือไม่ผ่าน · กดการ์ดเพื่อดูเฉพาะหมวด{dim ? <button type="button" onClick={() => setDim(null)} className="ml-2 font-semibold text-purple-700 underline">แสดงทุกหมวด</button> : null}</p>
 
       {picking && <p className="rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-900">ติ๊กเลือกตัวชี้วัดที่ต้องการ (ติ๊กที่หัวมิติ = เลือกทั้งมิติ) แล้วกด ⬇️ Excel — ในหน้าตัวอย่างตรวจดูก่อนดาวน์โหลดเป็นไฟล์ส่งผลของโรงพยาบาล</p>}
-      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : benchLabel} onRow={canEdit ? setRowEdit : undefined} />
+      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : benchLabel} onRow={canEdit ? setRowEdit : undefined} chooser={unit && canEdit ? { chosen, toggle: choose } : undefined} />
 
       {rowEdit && <RowModal row={rowEdit} years={years} unit={unit} benchLabel={benchLabel} onEntry={saveEntry} onBench={saveBench} onNote={saveNote} onClose={async () => { setRowEdit(null); await load(); }} />}
       {preview && <ExcelPreview label={benchLabel} title={title} dims={forExcel} years={years} unit={unit} onClose={() => setPreview(false)} fileName={unit ? `nqa6_unit_${departmentId}.xlsx` : 'nqa6_nursing.xlsx'} />}
@@ -218,7 +238,7 @@ function Spark({ t }: { t: Trend }) {
   );
 }
 
-function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, onPick, noBench = false, wards, benchLabel = '', onRow }: { dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; edit: boolean; draft: Record<string, string>; setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void; onSave: (k: NqaKpi, y: number) => void; picked?: Set<string>; onPick?: (keys: string[], on: boolean) => void; noBench?: boolean; wards?: Record<string, Ward[]>; benchLabel?: string; onRow?: (r: Row) => void }) {
+function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, onPick, noBench = false, wards, benchLabel = '', onRow, chooser }: { dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; edit: boolean; draft: Record<string, string>; setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void; onSave: (k: NqaKpi, y: number) => void; picked?: Set<string>; onPick?: (keys: string[], on: boolean) => void; noBench?: boolean; wards?: Record<string, Ward[]>; benchLabel?: string; onRow?: (r: Row) => void; chooser?: { chosen: Set<string>; toggle: (key: string, on: boolean) => void } }) {
   const showBench = !noBench;
   const [open, setOpen] = useState<Set<string>>(new Set());
   const folding = !!wards;
@@ -239,7 +259,7 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
                 <tr className={k.heading ? 'bg-slate-100/80 text-slate-400' : folding && FOLDED.has(k.key) ? 'bg-sky-50/40' : 'hover:bg-slate-50'}>
                   {picked && onPick && <td className="px-2 py-1.5"><input type="checkbox" aria-label={`เลือก ${k.no} ${k.name}`} checked={picked.has(k.key)} onChange={(e) => onPick([k.key], e.target.checked)} /></td>}
                   <td className={`px-2 py-1.5 text-xs text-slate-500 ${k.level === 2 ? 'pl-5' : ''}`}>{k.no}</td>
-                  <td className={`px-2 py-1.5 ${k.heading ? 'font-semibold text-slate-500' : k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'}`} title={k.formula || undefined}>{k.name}{folding && child && <button type="button" onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(k.key)) n.delete(k.key); else n.add(k.key); return n; })} className="ml-2 whitespace-nowrap rounded-md border border-sky-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-50">{open.has(k.key) ? '▾ ซ่อนรายหอ' : `▸ ดูอัตรารายหอ${wards?.[child]?.length ? ` (${wards[child].length})` : ''}`}</button>}{NQA_AUTO[k.key]?.[unit ? 'unit' : 'org'] && <span className="mt-0.5 block text-[11px] font-normal text-sky-700">⚙️ {NQA_AUTO[k.key].note}</span>}</td>
+                  <td className={`px-2 py-1.5 ${k.heading ? 'font-semibold text-slate-500' : k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'}`} title={k.formula || undefined}>{k.name}{folding && child && <button type="button" onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(k.key)) n.delete(k.key); else n.add(k.key); return n; })} className="ml-2 whitespace-nowrap rounded-md border border-sky-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-50">{open.has(k.key) ? '▾ ซ่อนรายหอ' : `▸ ดูอัตรารายหอ${wards?.[child]?.length ? ` (${wards[child].length})` : ''}`}</button>}{chooser && NQA_CHOOSE.has(k.key) && <ChoosePicker parent={k} chooser={chooser} />}{NQA_AUTO[k.key]?.[unit ? 'unit' : 'org'] && <span className="mt-0.5 block text-[11px] font-normal text-sky-700">⚙️ {NQA_AUTO[k.key].note}</span>}</td>
                   <td className={`px-2 py-1.5 text-center text-xs font-semibold ${k.heading ? 'text-slate-400' : 'text-slate-700'}`}>{k.target || '—'}{k.heading && <span className="block whitespace-nowrap text-[10px] font-normal">ไม่ต้องลงผล</span>}</td>
                   {years.map((y) => {
                     const v = k.values[y] ?? '', id = `${k.key}|${y}`;
@@ -393,6 +413,24 @@ function NoteButton({ row }: { row: Row }) {
       <button type="button" aria-label={`อ่าน I ข้อ ${row.no}`} aria-expanded={open} onClick={() => setOpen((o) => !o)} className="rounded-md px-1.5 py-0.5 text-base hover:bg-purple-50">📝</button>
       {open && <span role="dialog" className="absolute right-0 top-full z-30 mt-1 block w-72 whitespace-pre-wrap rounded-xl border border-purple-200 bg-white p-3 text-left text-xs font-normal text-slate-700 shadow-xl">
         <span className="mb-1 flex items-center justify-between font-bold text-purple-700">I · ข้อ {row.no}<button type="button" onClick={() => setOpen(false)} className="text-slate-400 hover:text-slate-600" aria-label="ปิด">✕</button></span>{row.note}</span>}
+    </span>
+  );
+}
+
+/** หน่วยงาน: + เลือกข้อย่อยที่ใช้ */
+function ChoosePicker({ parent, chooser }: { parent: NqaKpi; chooser: { chosen: Set<string>; toggle: (key: string, on: boolean) => void } }) {
+  const [open, setOpen] = useState(false);
+  const dim = NQA_DIMS.find((d) => d.kpis.some((k) => k.key === parent.key))!;
+  const at = dim.kpis.findIndex((k) => k.key === parent.key), end = dim.kpis.findIndex((k, j) => j > at && k.level === 1);
+  const kids = dim.kpis.slice(at + 1, end < 0 ? undefined : end);
+  const short = (n: string) => (n.includes(':') ? n.split(':').pop()!.trim() : n.replace(/^ร้อยละการปฏิบัติตามมาตรฐานการพยาบาล\s*/, '')) || n;
+  return (
+    <span className="relative ml-2 inline-block">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="whitespace-nowrap rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100">＋ เลือกข้อที่หน่วยงานใช้ ({kids.filter((k) => chooser.chosen.has(k.key)).length})</button>
+      {open && <span role="dialog" className="absolute left-0 top-full z-30 mt-1 block max-h-80 w-80 overflow-auto rounded-xl border border-emerald-200 bg-white p-3 text-xs font-normal text-slate-700 shadow-xl">
+        <span className="mb-2 flex items-center justify-between font-bold text-emerald-800">เลือกข้อย่อยที่หน่วยงานใช้<button type="button" onClick={() => setOpen(false)} aria-label="ปิด" className="text-slate-400">✕</button></span>
+        {kids.map((k) => <label key={k.key} className="flex items-center gap-2 py-1"><input type="checkbox" checked={chooser.chosen.has(k.key)} onChange={(e) => chooser.toggle(k.key, e.target.checked)} />{short(k.name)}</label>)}
+      </span>}
     </span>
   );
 }

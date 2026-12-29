@@ -36,3 +36,12 @@ alter table public.nqa_kpi_notes enable row level security;
 -- ตัวตั้ง/ตัวหาร (ตัวชี้วัดแบบสัดส่วน: value = ตัวตั้ง ÷ ตัวหาร × ตัวคูณในสูตร) · หน่วยงานต้องลงตัวตั้ง/ตัวหาร
 alter table public.nqa_kpi_results add column if not exists numerator numeric;
 alter table public.nqa_kpi_results add column if not exists denominator numeric;
+
+-- ข้อย่อยที่หน่วยงานเลือกใช้ (เช่น มาตรฐานรายโรค / แผนจำหน่ายรายโรค) · กด + เพิ่มในหน้าหน่วยงาน
+create table if not exists public.nqa_unit_kpis (
+  department_id bigint not null,
+  kpi_key text not null check (kpi_key ~ '^[1-6]-[0-9]+$'),
+  created_at timestamptz not null default now(),
+  primary key (department_id, kpi_key)
+);
+alter table public.nqa_unit_kpis enable row level security;

@@ -33,8 +33,9 @@ export async function GET(request: NextRequest) {
     if (error) return unexpected(error);
     let bench: { item: string; value: string }[] = [];
     if (s.id === 0) { const b = await db().from('nqa_benchmark').select('item,value').limit(1000); if (!b.error) bench = b.data ?? []; }
+    const ch = s.id > 0 ? await db().from('nqa_unit_kpis').select('kpi_key').eq('department_id', s.id).limit(500) : null;
     const n = await db().from('nqa_kpi_notes').select('kpi_key,note').eq('department_id', s.id).limit(1000);
-    return NextResponse.json({ rows: data ?? [], bench, notes: n.error ? [] : n.data ?? [], ready: true, canEdit: s.canEdit }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json({ rows: data ?? [], bench, notes: n.error ? [] : n.data ?? [], chosen: ch && !ch.error ? (ch.data ?? []).map((r) => r.kpi_key) : [], ready: true, canEdit: s.canEdit }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }
 }
 
@@ -46,6 +47,15 @@ export async function PUT(request: NextRequest) {
     const s = await scope(b.department_id);
     if (s.error) return s.error;
     if (!s.canEdit) return fail('ไม่มีสิทธิ์ลงผลตัวชี้วัดนี้', 403);
+    if (b.choose === true) { // หน่วยงานเลือก/ยกเลิกข้อย่อยที่ใช้
+      const key = String(b.kpi_key ?? '');
+      if (s.id === 0 || !NQA_KEYS.has(key)) return fail('ข้อมูลไม่ถูกต้อง');
+      const t = db().from('nqa_unit_kpis');
+      const { error } = b.on === true ? await t.upsert({ department_id: s.id, kpi_key: key }) : await t.delete().eq('department_id', s.id).eq('kpi_key', key);
+      if (error && missingTable(error)) return fail('ยังไม่มีตาราง nqa_unit_kpis — รันไฟล์ supabase/nqa_kpi_results.sql ใน Supabase อีกครั้ง', 503);
+      if (error) return unexpected(error);
+      return NextResponse.json({ ok: true });
+    }
     if (b.note === true) { // I: ข้อความรายตัวชี้วัด
       const key = String(b.kpi_key ?? ''), v = typeof b.value === 'string' ? b.value.trim() : '';
       if (!NQA_KEYS.has(key) || v.length > 1000) return fail('ข้อมูลไม่ถูกต้อง');

@@ -3,6 +3,8 @@ import { canRead, currentUser, db, fail, unexpected } from '@/lib/audits/chartSe
 import { aggregateNursingAudits } from '@/lib/audits/report';
 import { NQA_DIMS } from '@/lib/nqaKpis';
 import { currentFiscalYear, passOf } from '@/lib/nqaEval';
+import { readmitAttributor } from '@/lib/readmitAttribution';
+import { isRevisitReportUnit } from '@/lib/revisitUnits';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -46,7 +48,7 @@ export async function GET(request: NextRequest) {
     const putWard = (key: string, id: string, year: number, v: number | null, detail: string) => { if (v === null) return; const w = ((wards[key] ??= {})[id] ??= { id: Number(id), name: names[id] || `หน่วยงาน ${id}`, values: {}, details: {} }); w.values[year] = fmt(v); w.details[year] = detail; };
     const values: Record<string, Record<number, string>> = {}, details: Record<string, Record<number, string>> = {};
     const put = (key: string, year: number, v: number | null, detail: string) => { if (v !== null) { (values[key] ??= {})[year] = fmt(v); (details[key] ??= {})[year] = detail; } };
-    const nd = (rows: Record<string, number>[], groups: string[]) => { const { s, m } = sums(rows, groups); return `${s.toLocaleString('en-US')}/${m.toLocaleString('en-US')} คะแนน · ${rows.reduce((t, r) => t + (Number(r.chart_count) || 0), 0)} ฉบับ`; };
+    const nd = (rows: Record<string, number>[], groups: string[]) => { const { s, m } = sums(rows, groups); return `${s.toLocaleString('en-US')}/${m.toLocaleString('en-US')}`; };
     for (const year of [...new Set(items.map((r) => Number(r.fiscal_year)))]) {
       const rows = items.filter((r) => Number(r.fiscal_year) === year);
       put('5-2', year, pct(rows, ALL), nd(rows, ALL));
@@ -59,6 +61,25 @@ export async function GET(request: NextRequest) {
         put('5-3', year, ...share('5-4', APIE));
       }
     }
+    // 6-2 Re-admit 28 วัน: ราย ÷ จำหน่ายเดือนก่อน × 100 (สูตรเดียวกับรายงาน Re-admit · นับให้หอที่จำหน่ายครั้งก่อน · ไม่รวม Revisit ICU/ER)
+    try {
+      const all = async (table: string, cols: string, f: (q: any) => any) => { const out: Record<string, any>[] = []; for (let o = 0; ; o += 1000) { const { data, error } = await f(db().from(table).select(cols)).order('id').range(o, o + 999); if (error) throw error; out.push(...(data ?? [])); if ((data?.length ?? 0) < 1000) return out; } };
+      const [depts, sums, inc] = await Promise.all([
+        all('departments', 'id,Department', (q) => q),
+        all('readmit_monthly_summary', 'id,department_id,fiscal_year,month,prev_month_discharges', (q) => q.eq('status', 'approved').gte('fiscal_year', 2569)),
+        all('readmit_incident_records', 'id,department_id,admit_date,discharge_ward', (q) => q.eq('status', 'approved').gte('admit_date', `${2570 - 544}-10-01`)),
+      ]);
+      const revisit = new Set(depts.filter((d) => isRevisitReportUnit(d.Department)).map((d) => String(d.id)));
+      const attribute = readmitAttributor(depts as { id: number; Department: string }[]);
+      const fyOf = (p: string) => Number(p.slice(0, 4)) + 543 + (Number(p.slice(5, 7)) >= 10 ? 1 : 0);
+      const den = new Map<string, number>();
+      for (const r of sums) { const id = String(r.department_id); if (revisit.has(id) || (dept > 0 && id !== String(dept))) continue; const p = `${Number(r.fiscal_year) - 543}-${String(r.month).padStart(2, '0')}`; if (Number(r.prev_month_discharges) > 0) den.set(`${id}|${p}`, Number(r.prev_month_discharges)); }
+      const caseKeys = inc.map((r) => `${attribute(r as never).department_id}|${String(r.admit_date).slice(0, 7)}`).filter((k) => den.has(k));
+      for (let y = 2570; y <= last; y++) {
+        const keys = [...den.keys()].filter((k) => fyOf(k.split('|')[1]) === y), d = keys.reduce((t, k) => t + den.get(k)!, 0), c = caseKeys.filter((k) => keys.includes(k)).length;
+        if (d > 0) put('6-2', y, (c / d) * 100, `${c}/${d}`);
+      }
+    } catch (e) { console.error('NQA readmit auto failed', (e as { code?: string })?.code ?? e); }
     return NextResponse.json({ values, details, wards: Object.fromEntries(Object.entries(wards).map(([k, w]) => [k, Object.values(w).sort((a, b) => a.name.localeCompare(b.name, 'th'))])) }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }
 }

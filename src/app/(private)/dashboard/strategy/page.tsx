@@ -1,5 +1,6 @@
 'use client';
 import { fetchKpis } from '@/lib/kpiReportClient';
+import PlanKpiResults from '@/components/PlanKpiResults';
 import { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
@@ -8,6 +9,7 @@ import { calculateYearlySummary, checkStatus, getYearlyTrend, getButtonStyle } f
 
 export default function Strategic() {
   const [supabase] = useState(() => createClient());
+  const [edition, setEdition] = useState<'old' | 'new'>('old'); // แผนเดิม / แผนใหม่
   const [selectedStrategic, setSelectedStrategic] = useState<string | null>('1');
   const [selectedDisease, setSelectedDisease] = useState("ทั้งหมด");
   const [selectedKpi, setSelectedKpi] = useState<any>(null);
@@ -106,6 +108,12 @@ export default function Strategic() {
 
   return (
     <div className="w-full min-w-0 max-w-full space-y-5 overflow-x-clip animate-in fade-in duration-500">
+      <div role="tablist" aria-label="ฉบับของแผน" className="inline-flex rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
+        {([['old', 'แผนเดิม 2565–2569'], ['new', 'แผนใหม่ 2570–2574']] as const).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={edition === k} onClick={() => setEdition(k)} className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${edition === k ? 'bg-emerald-700 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>{label}</button>
+        ))}
+      </div>
+      {edition === 'new' ? <PlanKpiResults /> : <>
       {/* แถบเลือกยุทธศาสตร์: จัดกลุ่มอยู่ตรงกลาง */}
 <div className="flex w-full min-w-0 gap-2 overflow-x-auto overscroll-x-contain pb-2">
   {strategicGoals.map((goal) => (
@@ -343,6 +351,7 @@ export default function Strategic() {
           </div>
         </div>
       )}
+      </>}
     </div>
   );
 }

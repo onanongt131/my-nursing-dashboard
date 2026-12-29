@@ -78,6 +78,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   const [storedNd, setStoredNd] = useState<Nd>({}); // ตัวตั้ง/ตัวหารที่ลงไว้
   const [ready, setReady] = useState(true);
   const [canEdit, setCanEdit] = useState(false);
+  const [canBench, setCanBench] = useState(false); // แก้ค่าเทียบเคียง: admin เท่านั้น
   const [edit, setEdit] = useState(false);
   const [dim, setDim] = useState<number | null>(null);
   const [preview, setPreview] = useState(false);
@@ -101,7 +102,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
     const v: Values = {};
     const nd: Nd = {};
     for (const r of b.rows ?? []) { (v[r.kpi_key] ??= {})[Number(r.year)] = String(r.value); if (r.numerator != null && r.denominator != null) (nd[r.kpi_key] ??= {})[Number(r.year)] = { n: Number(r.numerator), d: Number(r.denominator) }; }
-    setStored(v); setStoredNd(nd); setReady(b.ready !== false); setCanEdit(!!b.canEdit);
+    setStored(v); setStoredNd(nd); setReady(b.ready !== false); setCanEdit(!!b.canEdit); setCanBench(!!b.canBench);
     if (Array.isArray(b.chosen)) setChosen(new Set(b.chosen.map(String)));
     if (Array.isArray(b.notes)) setNotes(Object.fromEntries(b.notes.map((r: { kpi_key: string; note: string }) => [r.kpi_key, String(r.note)])));
     if (Array.isArray(b.bench)) setBenchRaw(Object.fromEntries(b.bench.map((r: { item: string; value: string }) => [r.item, String(r.value)])));
@@ -228,7 +229,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
           <button type="button" onClick={() => setPreview(true)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">⬇️ Excel{picked.size ? ` (${picked.size} ตัว)` : ''}</button>
         </div>
       </div>
-      {canEdit && !unit && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">
+      {canBench && !unit && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">
         <span className="font-semibold text-amber-900">🏥 เทียบเคียงกับ</span>
         <input aria-label="ชื่อโรงพยาบาลที่เทียบเคียง" defaultValue={benchName} key={`n-${benchName}`} maxLength={80} onBlur={(e) => saveBench('_name', e.target.value === BENCH_NAME ? '' : e.target.value)} className="w-56 rounded-md border border-amber-200 bg-white px-2 py-1" />
         <span className="font-semibold text-amber-900">ปี</span>
@@ -256,9 +257,9 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       <p className="text-xs text-slate-500">ผ่าน/ไม่ผ่าน คิดจากผลปีล่าสุดที่มีข้อมูล · ตัวชี้วัดที่ยังไม่มีผลไม่นับเป็นผ่านหรือไม่ผ่าน · กดการ์ดเพื่อดูเฉพาะหมวด{dim ? <button type="button" onClick={() => setDim(null)} className="ml-2 font-semibold text-purple-700 underline">แสดงทุกหมวด</button> : null}</p>
 
       {picking && <p className="rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-900">ติ๊กเลือกตัวชี้วัดที่ต้องการ (ติ๊กที่หัวมิติ = เลือกทั้งมิติ) แล้วกด ⬇️ Excel — ในหน้าตัวอย่างตรวจดูก่อนดาวน์โหลดเป็นไฟล์ส่งผลของโรงพยาบาล</p>}
-      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : benchLabel} onRow={canEdit ? setRowEdit : undefined} chooser={unit && canEdit ? { chosen, toggle: choose } : undefined} onBench={!unit && canEdit ? saveBench : undefined} />
+      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : benchLabel} onRow={canEdit ? setRowEdit : undefined} chooser={unit && canEdit ? { chosen, toggle: choose } : undefined} onBench={!unit && canBench ? saveBench : undefined} />
 
-      {rowEdit && <RowModal row={rowEdit} years={years} unit={unit} benchLabel={benchLabel} onEntry={saveEntry} onBench={saveBench} onNote={saveNote} onClose={async () => { setRowEdit(null); await load(); }} />}
+      {rowEdit && <RowModal row={rowEdit} years={years} unit={unit} canBench={canBench} benchLabel={benchLabel} onEntry={saveEntry} onBench={saveBench} onNote={saveNote} onClose={async () => { setRowEdit(null); await load(); }} />}
       {preview && <ExcelPreview label={benchLabel} title={title} dims={forExcel} years={years} unit={unit} onClose={() => setPreview(false)} fileName={unit ? `nqa6_unit_${departmentId}.xlsx` : 'nqa6_nursing.xlsx'} />}
     </div>
   );
@@ -389,7 +390,7 @@ function ExcelPreview({ label, title, dims, years, unit, fileName, onClose }: { 
 }
 
 /** ACTION: ลงผลรายปี (สัดส่วน = ตัวตั้ง/ตัวหาร) ค่าเทียบเคียง (C) และ I ของตัวชี้วัด 1 ข้อ */
-function RowModal({ row, years, unit, benchLabel, onEntry, onBench, onNote, onClose }: { row: Row; years: number[]; unit: boolean; benchLabel: string; onEntry: (k: NqaKpi, y: number, e: { value?: string; n?: string; d?: string }) => Promise<boolean>; onBench: (item: string, value: string) => Promise<void>; onNote: (k: NqaKpi, value: string) => Promise<boolean>; onClose: () => void }) {
+function RowModal({ row, years, unit, canBench = false, benchLabel, onEntry, onBench, onNote, onClose }: { row: Row; years: number[]; unit: boolean; canBench?: boolean; benchLabel: string; onEntry: (k: NqaKpi, y: number, e: { value?: string; n?: string; d?: string }) => Promise<boolean>; onBench: (item: string, value: string) => Promise<void>; onNote: (k: NqaKpi, value: string) => Promise<boolean>; onClose: () => void }) {
   const ratio = ratioOf(row);
   const init = Object.fromEntries(years.map((y) => [y, { n: row.nd[y] ? String(row.nd[y].n) : '', d: row.nd[y] ? String(row.nd[y].d) : '', v: row.values[y] ?? '' }])) as Record<number, { n: string; d: string; v: string }>;
   if (row.numAuto) for (const y of years) if (row.numAuto[y] !== undefined) init[y] = { ...init[y], n: row.numAuto[y] };
@@ -408,7 +409,7 @@ function RowModal({ row, years, unit, benchLabel, onEntry, onBench, onNote, onCl
         if (row.numAuto && a.d === '') continue;
         ok = (await onEntry(row, y, ratio && a.n !== '' ? { n: a.n, d: a.d } : { value: a.v })) && ok;
       }
-      if (!unit && c.trim() !== row.benchValue) await onBench(row.key, c);
+      if (canBench && !unit && c.trim() !== row.benchValue) await onBench(row.key, c);
       if ((await onNote(row, note)) && ok) onClose();
     } finally { setBusy(false); }
   };
@@ -435,7 +436,7 @@ function RowModal({ row, years, unit, benchLabel, onEntry, onBench, onNote, onCl
           </div>
         )}
         {ratio && <p className="mt-1 text-[11px] text-slate-500">{unit ? 'หน่วยงานลงตัวตั้งและตัวหาร ระบบคำนวณผลให้' : 'ลงตัวตั้ง/ตัวหาร ระบบคำนวณผลให้ หรือกรอกผลโดยตรงเมื่อไม่มีตัวตั้ง/ตัวหาร'}</p>}
-        {!unit && <label className="mt-4 block text-xs font-semibold text-slate-600">C · {benchLabel}<input value={c} onChange={(e) => setC(e.target.value)} maxLength={40} className="mt-1 block w-40 rounded-lg border border-amber-200 px-2 py-1.5 text-sm" /></label>}
+        {!unit && canBench && <label className="mt-4 block text-xs font-semibold text-slate-600">C · {benchLabel}<input value={c} onChange={(e) => setC(e.target.value)} maxLength={40} className="mt-1 block w-40 rounded-lg border border-amber-200 px-2 py-1.5 text-sm" /></label>}
         <label className="mt-4 block text-xs font-semibold text-slate-600">I · การนำผลไปใช้ / แผนปรับปรุง<textarea value={note} onChange={(e) => setNote(e.target.value.slice(0, 1000))} rows={4} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-purple-400 focus:outline-none" /></label>
         {err && <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{err}</p>}
         <div className="mt-4 flex justify-end gap-2">

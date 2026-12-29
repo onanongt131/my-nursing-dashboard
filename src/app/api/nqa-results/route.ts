@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     if (s.id === 0) { const b = await db().from('nqa_benchmark').select('item,value').limit(1000); if (!b.error) bench = b.data ?? []; }
     const ch = s.id > 0 ? await db().from('nqa_unit_kpis').select('kpi_key').eq('department_id', s.id).limit(500) : null;
     const n = await db().from('nqa_kpi_notes').select('kpi_key,note').eq('department_id', s.id).limit(1000);
-    return NextResponse.json({ rows: data ?? [], bench, notes: n.error ? [] : n.data ?? [], chosen: ch && !ch.error ? (ch.data ?? []).map((r) => r.kpi_key) : [], ready: true, canEdit: s.canEdit }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json({ rows: data ?? [], bench, notes: n.error ? [] : n.data ?? [], chosen: ch && !ch.error ? (ch.data ?? []).map((r) => r.kpi_key) : [], ready: true, canEdit: s.canEdit, canBench: s.id === 0 && s.user.role === 'admin' }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }
 }
 
@@ -65,7 +65,8 @@ export async function PUT(request: NextRequest) {
       if (error) return unexpected(error);
       return NextResponse.json({ ok: true });
     }
-    if (b.bench === true) { // ค่าเทียบเคียง (เฉพาะฝ่ายการ)
+    if (b.bench === true) { // ค่าเทียบเคียง (เฉพาะฝ่ายการ · admin เท่านั้น)
+      if (s.user.role !== 'admin') return fail('แก้ค่าเทียบเคียงได้เฉพาะผู้ดูแลระบบ (admin)', 403);
       const item = String(b.item ?? ''), v = typeof b.value === 'string' ? b.value.trim() : '';
       if (s.id !== 0 || !(NQA_KEYS.has(item) || item === '_name' || item === '_year') || v.length > 80 || (item === '_year' && v && !/^25\d{2}$/.test(v))) return fail('ข้อมูลไม่ถูกต้อง');
       const t = db().from('nqa_benchmark');

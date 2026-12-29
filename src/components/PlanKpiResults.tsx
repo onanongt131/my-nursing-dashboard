@@ -5,6 +5,7 @@ import { fetchKpis } from '@/lib/kpiReportClient';
 import { fmtNum, kpiResult } from '@/lib/kpiPerformance';
 import { PLAN_SEED, type PlanDoc, type PlanKpi } from '@/lib/planSeed';
 import { PLAN_KPI_DICT, type PlanKpiDict } from '@/lib/planKpiDict';
+import { linkedKpiIds } from '@/lib/planKpiLinks';
 
 const FREQ: Record<string, string> = { monthly: 'รายเดือน', quarterly: 'รายไตรมาส', 'half-yearly': 'ราย 6 เดือน', yearly: 'รายปี' };
 const dictOf = (k: PlanKpi): PlanKpiDict | undefined => k.dict ?? (k.code ? PLAN_KPI_DICT[k.code] : undefined);
@@ -48,6 +49,7 @@ export default function PlanKpiResults() {
   const years = useMemo(() => { const m = String(doc?.period ?? '').match(/(25\d\d)\D+(25\d\d)/); const a = m ? Number(m[1]) : 2570, b = m ? Number(m[2]) : 2574; return Array.from({ length: Math.max(1, b - a + 1) }, (_, i) => a + i); }, [doc]);
   if (loading) return <p className="p-8 text-center text-sm text-gray-500">กำลังโหลดแผนฉบับใหม่…</p>;
   if (!doc) return null;
+  const allKpis = [...kpis.values()];
   const strategy = doc.strategies.find((s) => s.no === no) ?? doc.strategies[0];
   const count = (s: typeof strategy) => s.subs.reduce((t, u) => t + u.kpis.length, 0);
 
@@ -66,7 +68,7 @@ export default function PlanKpiResults() {
         <p className="text-lg font-bold text-emerald-900">ยุทธศาสตร์ที่ {strategy.no}: {strategy.name}</p>
         {strategy.nurseTitle && <p className="mt-0.5 text-base font-semibold text-emerald-800">{strategy.nurseTitle}</p>}
         {strategy.nurseGoal && <p className="mt-1 text-sm text-emerald-800">เป้าประสงค์: {strategy.nurseGoal}</p>}
-        <p className="mt-1 text-xs text-gray-500">{doc.title} · {doc.period}{status !== 'approved' ? ' · ฉบับร่าง (ยังไม่รับรอง)' : ''}</p>
+        <p className="mt-1 text-xs text-gray-500">{doc.title} · {doc.period}{status !== 'approved' ? ' · ฉบับร่าง (ยังไม่รับรอง)' : ''} · เชื่อมกับตัวชี้วัดเดิมแล้ว {strategy.subs.reduce((t, u) => t + u.kpis.filter((k) => linkedKpiIds(k, allKpis).length).length, 0)} จาก {count(strategy)} ตัว</p>
       </div>
       <div className="flex justify-end">
         {(() => { const ids = strategy.subs.flatMap((u) => u.kpis.map((k, i) => k.code ?? `${u.code}-${i}`)); const all = ids.length > 0 && ids.every((x) => open.has(x));
@@ -82,13 +84,13 @@ export default function PlanKpiResults() {
               <Fragment key={u.code}>
                 <tr className="bg-emerald-50/40"><td colSpan={3 + years.length} className="px-3 py-2 font-bold text-emerald-900">กลยุทธ์ {u.code} {u.name}</td></tr>
                 {u.kpis.map((k, i) => {
-                  const linked = (k.kpiIds ?? []).map((id) => kpis.get(id)).filter(Boolean);
+                  const linked = linkedKpiIds(k, allKpis).map((id) => kpis.get(id)).filter(Boolean);
                   const id = k.code ?? `${u.code}-${i}`, isOpen = open.has(id);
                   return (
                     <Fragment key={`${u.code}-${i}`}>
                     <tr className="hover:bg-gray-50">
                       <td className="px-3 py-2 text-xs text-gray-500">{k.code ?? ''}</td>
-                      <td className="px-3 py-2 text-gray-800"><button type="button" aria-expanded={isOpen} onClick={() => setOpen((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; })} className="text-left hover:text-emerald-800"><span className="mr-1 text-xs text-emerald-700">{isOpen ? '▾' : '▸'}</span>{k.name}</button>{!linked.length && <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">ตัวชี้วัดใหม่ · ยังไม่มีข้อมูล</span>}</td>
+                      <td className="px-3 py-2 text-gray-800"><button type="button" aria-expanded={isOpen} onClick={() => setOpen((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; })} className="text-left hover:text-emerald-800"><span className="mr-1 text-xs text-emerald-700">{isOpen ? '▾' : '▸'}</span>{k.name}</button>{linked.length > 0 && <span className="mt-0.5 block text-[11px] text-indigo-700">🔗 ใช้ข้อมูลจากตัวชี้วัดเดิม: {linked.map((x: any) => x.name).join(' · ')}</span>}{!linked.length && <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">ตัวชี้วัดใหม่ · ยังไม่มีข้อมูล</span>}</td>
                       <td className="px-3 py-2 text-center text-xs font-semibold text-gray-700">{k.target}{k.unit && !String(k.target).includes(k.unit) ? ` ${k.unit}` : ''}</td>
                       {years.map((y, yi) => {
                         const rs = linked.map((x) => kpiResult(x, y)).filter(Boolean) as { value: number; pass: boolean }[];

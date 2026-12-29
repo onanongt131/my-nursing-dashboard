@@ -12,3 +12,23 @@ create table if not exists public.nqa_kpi_results (
   primary key (department_id, kpi_key, year)
 );
 alter table public.nqa_kpi_results enable row level security; -- อ่าน/เขียนผ่าน API ฝั่งเซิร์ฟเวอร์เท่านั้น
+
+-- ค่าเทียบเคียง (ฝ่ายการ): item = kpi_key ของตัวชี้วัด หรือ _name (ชื่อโรงพยาบาล) / _year (ปีที่เทียบ)
+create table if not exists public.nqa_benchmark (
+  item text primary key check (item ~ '^([1-6]-[0-9]+|_name|_year)$'),
+  value text not null check (char_length(value) between 1 and 80),
+  updated_by text,
+  updated_at timestamptz not null default now()
+);
+alter table public.nqa_benchmark enable row level security;
+
+-- I (Integration / การนำไปใช้ / แผนปรับปรุง) รายตัวชี้วัด · department_id 0 = ฝ่ายการ
+create table if not exists public.nqa_kpi_notes (
+  department_id bigint not null default 0,
+  kpi_key text not null check (kpi_key ~ '^[1-6]-[0-9]+$'),
+  note text not null check (char_length(note) between 1 and 1000),
+  updated_by text,
+  updated_at timestamptz not null default now(),
+  primary key (department_id, kpi_key)
+);
+alter table public.nqa_kpi_notes enable row level security;

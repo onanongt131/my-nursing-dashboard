@@ -622,7 +622,7 @@ function SingleDepartmentPage() {
               </div>
             )}
 
-            {!activeKpi ? (
+            {activeTab === 'kpi' ? null : !activeKpi ? ( // ฐานคุณภาพบริการ: ใช้ตัวชี้วัด 6 มิติด้านล่างแทนตารางตัวชี้วัดเดิม
               <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6 print:p-0 print:border-none print:shadow-none">
                 {Object.entries(
                   (departmentData?.kpis || []).reduce((acc: any, kpi: any) => {
@@ -770,7 +770,7 @@ function SingleDepartmentPage() {
           </div>
         </div>
       )}
-      {(activeTab === 'budget' || activeTab === 'kpi' || activeTab === 'daily_stats') && <div className="mt-6 border-t border-dashed border-slate-300 pt-5 print:hidden">
+      {(activeTab === 'budget' || activeTab === 'kpi' || activeTab === 'daily_stats') && <div className={`print:hidden ${activeTab === 'kpi' ? '' : 'mt-6 border-t border-dashed border-slate-300 pt-5'}`}>
         <UnitDatabaseTab key={deptId + shownDbKind} kind={shownDbKind} embedded departmentId={deptId} departmentName={departmentData?.Department} />
       </div>}
 

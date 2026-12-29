@@ -27,7 +27,10 @@ export async function GET(request: NextRequest) {
     const { data, error } = await db().from('nqa_kpi_results').select('kpi_key,year,value').eq('department_id', s.id).limit(5000);
     if (error && missingTable(error)) return NextResponse.json({ rows: [], ready: false, canEdit: false });
     if (error) return unexpected(error);
-    return NextResponse.json({ rows: data ?? [], ready: true, canEdit: s.canEdit }, { headers: { 'Cache-Control': 'private, no-store' } });
+    let bench: { item: string; value: string }[] = [];
+    if (s.id === 0) { const b = await db().from('nqa_benchmark').select('item,value').limit(1000); if (!b.error) bench = b.data ?? []; }
+    const n = await db().from('nqa_kpi_notes').select('kpi_key,note').eq('department_id', s.id).limit(1000);
+    return NextResponse.json({ rows: data ?? [], bench, notes: n.error ? [] : n.data ?? [], ready: true, canEdit: s.canEdit }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }
 }
 
@@ -39,6 +42,24 @@ export async function PUT(request: NextRequest) {
     const s = await scope(b.department_id);
     if (s.error) return s.error;
     if (!s.canEdit) return fail('ไม่มีสิทธิ์ลงผลตัวชี้วัดนี้', 403);
+    if (b.note === true) { // I: ข้อความรายตัวชี้วัด
+      const key = String(b.kpi_key ?? ''), v = typeof b.value === 'string' ? b.value.trim() : '';
+      if (!NQA_KEYS.has(key) || v.length > 1000) return fail('ข้อมูลไม่ถูกต้อง');
+      const t = db().from('nqa_kpi_notes');
+      const { error } = v === '' ? await t.delete().eq('department_id', s.id).eq('kpi_key', key) : await t.upsert({ department_id: s.id, kpi_key: key, note: v, updated_by: s.user.id, updated_at: new Date().toISOString() });
+      if (error && missingTable(error)) return fail('ยังไม่มีตาราง nqa_kpi_notes — รันไฟล์ supabase/nqa_kpi_results.sql ใน Supabase อีกครั้ง', 503);
+      if (error) return unexpected(error);
+      return NextResponse.json({ ok: true });
+    }
+    if (b.bench === true) { // ค่าเทียบเคียง (เฉพาะฝ่ายการ)
+      const item = String(b.item ?? ''), v = typeof b.value === 'string' ? b.value.trim() : '';
+      if (s.id !== 0 || !(NQA_KEYS.has(item) || item === '_name' || item === '_year') || v.length > 80 || (item === '_year' && v && !/^25\d{2}$/.test(v))) return fail('ข้อมูลไม่ถูกต้อง');
+      const t = db().from('nqa_benchmark');
+      const { error } = v === '' ? await t.delete().eq('item', item) : await t.upsert({ item, value: v, updated_by: s.user.id, updated_at: new Date().toISOString() });
+      if (error && missingTable(error)) return fail('ยังไม่มีตาราง nqa_benchmark — รันไฟล์ supabase/nqa_kpi_results.sql ใน Supabase อีกครั้ง', 503);
+      if (error) return unexpected(error);
+      return NextResponse.json({ ok: true });
+    }
     const key = String(b.kpi_key ?? ''), year = Number(b.year), value = typeof b.value === 'string' ? b.value.trim() : '';
     if (!NQA_KEYS.has(key) || !Number.isInteger(year) || year < 2560 || year > 2600 || value.length > 40) return fail('ข้อมูลไม่ถูกต้อง');
     const table = db().from('nqa_kpi_results');

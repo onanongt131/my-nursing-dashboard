@@ -144,17 +144,17 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       const calc = kids.length > 0 || !!share || !!(unit && NQA_AUTO[k.key]?.unit);
       years.forEach((y) => {
         const s = stored[k.key]?.[y];
-        if (s === undefined && kids.length) { const ns = kids.map((c) => numOf(stored[c.key]?.[y] ?? fallback(c, y))).filter((n): n is number => n !== null); if (ns.length) { values[y] = String(Math.round((ns.reduce((a, b) => a + b, 0) / ns.length) * 100) / 100); detail[y] = `เฉลี่ย ${ns.length} ข้อย่อย`; } return; }
+        if (s === undefined && kids.length) { const ns = kids.map((c) => numOf(stored[c.key]?.[y] ?? fallback(c, y))).filter((n): n is number => n !== null); if (ns.length) { values[y] = String(Math.round((ns.reduce((a, b) => a + b, 0) / ns.length) * 100) / 100); } return; }
         if (s === undefined && share) {
           const [a, b] = share.map((c) => storedNd[c]?.[y]);
           const [va, vb] = share.map((c) => numOf(stored[c]?.[y] ?? fallback(full(c), y)));
           const [x, z] = a && b ? [b.n, a.n + b.n] : va !== null && vb !== null ? [vb, va + vb] : [null, null];
-          if (x !== null && z !== null) { values[y] = z > 0 ? String(Math.round((x / z) * 10000) / 100) : '0'; detail[y] = a && b ? `${x}/${z}` : 'E-I ÷ (A-D + E-I)'; }
+          if (x !== null && z !== null) { values[y] = z > 0 ? String(Math.round((x / z) * 10000) / 100) : '0'; if (a && b) detail[y] = `${x.toLocaleString('en-US')}/${z.toLocaleString('en-US')}`; }
           return;
         }
         const v = s ?? fallback(k, y); if (v) values[y] = v; const d = autoDetail[k.key]?.[y]; if (s === undefined && d && auto[k.key]?.[y] !== undefined) detail[y] = d; const nd = storedNd[k.key]?.[y]; if (s !== undefined && nd) detail[y] = `${nd.n.toLocaleString('en-US')}/${nd.d.toLocaleString('en-US')}`; });
       const nk = NUM_FROM_KIDS[k.key], numAuto = nk ? Object.fromEntries(years.flatMap((y) => { const ns = nk.map((c) => numOf(stored[c]?.[y] ?? '')).filter((n): n is number => n !== null); return ns.length ? [[y, String(ns.reduce((a, b) => a + b, 0))]] : []; })) : undefined;
-      if (nk && unit) years.forEach((y) => { const n = numAuto?.[y], pd = patientDays[y]; if (stored[k.key]?.[y] === undefined && n !== undefined && pd > 0) { values[y] = ratioValue(Number(n), pd, 100); detail[y] = `${Number(n).toLocaleString('en-US')}/${pd.toLocaleString('en-US')} วันนอน`; } });
+      if (nk && unit) years.forEach((y) => { const n = numAuto?.[y], pd = patientDays[y]; if (stored[k.key]?.[y] === undefined && n !== undefined && pd > 0) { values[y] = ratioValue(Number(n), pd, 100); detail[y] = `${Number(n).toLocaleString('en-US')}/${pd.toLocaleString('en-US')}`; } });
       const filled = years.filter((y) => numOf(values[y]) !== null);
       const latestYear = [...years].reverse().find((y) => values[y] && values[y] !== 'NA');
       const latest = latestYear ? { year: latestYear, value: values[latestYear] } : null;

@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
       if (dept === 0) {
         const ids = [...new Set(rows.map((r) => String(r.department_id)))], units = ids.map((id) => rows.filter((r) => String(r.department_id) === id));
         ids.forEach((id, i) => { putWard('5-2', id, year, pct(units[i], ALL), nd(units[i], ALL)); putWard('5-4', id, year, pct(units[i], APIE), nd(units[i], APIE)); });
-        const share = (key: string, groups: string[]) => { const judged = units.map((u) => pct(u, groups)).filter((v): v is number => v !== null); const ok = judged.filter((v) => passOf(target(key), fmt(v))).length; return [judged.length ? (ok / judged.length) * 100 : null, `${ok}/${judged.length} หน่วยงาน`] as const; };
+        const share = (key: string, groups: string[]) => { const judged = units.map((u) => pct(u, groups)).filter((v): v is number => v !== null); const ok = judged.filter((v) => passOf(target(key), fmt(v))).length; return [judged.length ? (ok / judged.length) * 100 : null, `${ok}/${judged.length}`] as const; };
         put('5-1', year, ...share('5-2', ALL));
         put('5-3', year, ...share('5-4', APIE));
       }

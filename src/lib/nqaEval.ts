@@ -60,7 +60,7 @@ export function npInRangePercent(items: { department_name?: string; month?: unkn
   const annual = [...byDept.values()].map((m) => [...m.values()]).filter((v) => v.length).map((v) => v.reduce((a, b) => a + b, 0) / v.length);
   if (!annual.length) return null;
   const ok = annual.filter((a) => Math.round(a * 10) / 10 >= 90 && Math.round(a * 10) / 10 <= 110).length;
-  return { value: String(Math.round((ok / annual.length) * 1000) / 10), detail: `${ok}/${annual.length} หน่วยงาน` };
+  return { value: String(Math.round((ok / annual.length) * 1000) / 10), detail: `${ok}/${annual.length}` };
 }
 
 /** ตัวชี้วัดแบบสัดส่วน (สูตรมีตัวหาร): ตัวคูณ และคำอธิบายตัวตั้ง/ตัวหารจากสูตร · null = ไม่ใช่สัดส่วน (นับจำนวน ฯลฯ) */

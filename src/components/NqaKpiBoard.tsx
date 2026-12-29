@@ -239,7 +239,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       <p className="text-xs text-slate-500">ผ่าน/ไม่ผ่าน คิดจากผลปีล่าสุดที่มีข้อมูล · ตัวชี้วัดที่ยังไม่มีผลไม่นับเป็นผ่านหรือไม่ผ่าน · กดการ์ดเพื่อดูเฉพาะหมวด{dim ? <button type="button" onClick={() => setDim(null)} className="ml-2 font-semibold text-purple-700 underline">แสดงทุกหมวด</button> : null}</p>
 
       {picking && <p className="rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-900">ติ๊กเลือกตัวชี้วัดที่ต้องการ (ติ๊กที่หัวมิติ = เลือกทั้งมิติ) แล้วกด ⬇️ Excel — ในหน้าตัวอย่างตรวจดูก่อนดาวน์โหลดเป็นไฟล์ส่งผลของโรงพยาบาล</p>}
-      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : benchLabel} onRow={canEdit ? setRowEdit : undefined} chooser={unit && canEdit ? { chosen, toggle: choose } : undefined} />
+      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : benchLabel} onRow={canEdit ? setRowEdit : undefined} chooser={unit && canEdit ? { chosen, toggle: choose } : undefined} onBench={!unit && canEdit ? saveBench : undefined} />
 
       {rowEdit && <RowModal row={rowEdit} years={years} unit={unit} benchLabel={benchLabel} onEntry={saveEntry} onBench={saveBench} onNote={saveNote} onClose={async () => { setRowEdit(null); await load(); }} />}
       {preview && <ExcelPreview label={benchLabel} title={title} dims={forExcel} years={years} unit={unit} onClose={() => setPreview(false)} fileName={unit ? `nqa6_unit_${departmentId}.xlsx` : 'nqa6_nursing.xlsx'} />}
@@ -260,7 +260,7 @@ function Spark({ t }: { t: Trend }) {
   );
 }
 
-function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, onPick, noBench = false, wards, benchLabel = '', onRow, chooser }: { dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; edit: boolean; draft: Record<string, string>; setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void; onSave: (k: NqaKpi, y: number) => void; picked?: Set<string>; onPick?: (keys: string[], on: boolean) => void; noBench?: boolean; wards?: Record<string, Ward[]>; benchLabel?: string; onRow?: (r: Row) => void; chooser?: { chosen: Set<string>; toggle: (key: string, on: boolean) => void } }) {
+function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, onPick, noBench = false, wards, benchLabel = '', onRow, chooser, onBench }: { dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; edit: boolean; draft: Record<string, string>; setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void; onSave: (k: NqaKpi, y: number) => void; picked?: Set<string>; onPick?: (keys: string[], on: boolean) => void; noBench?: boolean; wards?: Record<string, Ward[]>; benchLabel?: string; onRow?: (r: Row) => void; chooser?: { chosen: Set<string>; toggle: (key: string, on: boolean) => void }; onBench?: (item: string, value: string) => void }) {
   const showBench = !noBench;
   const [open, setOpen] = useState<Set<string>>(new Set());
   const folding = !!wards;
@@ -291,7 +291,7 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
                   })}
                   <td className="px-2 py-1.5 text-center text-xs font-bold">{k.pass === true ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">✓ ผ่าน</span> : k.pass === false ? <span className="whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">✗ ไม่ผ่าน</span> : <span className="text-slate-300">—</span>}</td>
                   <td className="px-1 py-1.5 text-center">{k.heading ? null : <Spark t={k.trend} />}</td>
-                  {showBench && <td className="px-2 py-1.5 text-center text-xs text-slate-500">{k.compare || '—'}</td>}
+                  {showBench && <td className="px-2 py-1.5 text-center text-xs text-slate-500">{onBench && !k.heading ? <input aria-label={`C ${k.no}`} defaultValue={k.benchValue} key={`c-${k.key}-${k.benchValue}`} maxLength={40} placeholder="—" onBlur={(e) => { const v = e.target.value.trim(); if (v !== k.benchValue) onBench(k.key, v); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} className="w-20 rounded-md border border-amber-200 bg-amber-50/40 px-1.5 py-1 text-center text-xs tabular-nums text-slate-700 focus:border-amber-400 focus:bg-white focus:outline-none" /> : k.compare || '—'}</td>}
                   <td className="px-1 py-1.5 text-center">{k.note ? <NoteButton row={k} /> : <span className="text-xs text-slate-300">—</span>}</td>
                   {onRow && <td className="px-2 py-1.5 text-center">{k.heading ? null : unit && k.calc ? <span className="whitespace-nowrap text-[10px] text-slate-400">คำนวณอัตโนมัติ</span> : <button type="button" onClick={() => onRow(k)} className="whitespace-nowrap rounded-lg border border-purple-200 px-2 py-1 text-[11px] font-bold text-purple-700 hover:bg-purple-50">✏️ ลงผล</button>}</td>}
                 </tr>

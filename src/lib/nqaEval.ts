@@ -30,3 +30,20 @@ export function trendOf(target: string, points: { year: number; v: number }[]): 
 }
 /** ปีงบประมาณปัจจุบัน (พ.ศ.) */
 export function currentFiscalYear(d = new Date()) { return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); }
+
+/** ตัวชี้วัดที่คำนวณอัตโนมัติจากข้อมูลในระบบ (ระดับฝ่ายการ) */
+export const NQA_AUTO: Record<string, string> = { '2-1': 'คำนวณจากหน้า Nursing Productivity: หน่วยงานที่ค่าเฉลี่ยทั้งปีอยู่ในเกณฑ์ 90–110 ÷ หน่วยงานทั้งหมดที่มีข้อมูล × 100' };
+/** ร้อยละของหน่วยงานที่ Productivity เฉลี่ยทั้งปีอยู่ในช่วง 90–110 (ค่าเฉลี่ยรายเดือนเหมือนหน้า Productivity) */
+export function npInRangePercent(items: { department_name?: string; month?: unknown; np_value?: unknown }[], year: number, nameOf: (n: string, y: string) => string): string | null {
+  const byDept = new Map<string, Map<number, number>>();
+  for (const e of items) {
+    if (typeof e.np_value !== 'number' || !Number.isFinite(e.np_value)) continue;
+    const name = nameOf(e.department_name || 'ไม่ระบุหน่วยงาน', String(year));
+    if (!byDept.has(name)) byDept.set(name, new Map());
+    byDept.get(name)!.set(Number(e.month), e.np_value);
+  }
+  const annual = [...byDept.values()].map((m) => [...m.values()]).filter((v) => v.length).map((v) => v.reduce((a, b) => a + b, 0) / v.length);
+  if (!annual.length) return null;
+  const ok = annual.filter((a) => Math.round(a * 10) / 10 >= 90 && Math.round(a * 10) / 10 <= 110).length;
+  return String(Math.round((ok / annual.length) * 1000) / 10);
+}

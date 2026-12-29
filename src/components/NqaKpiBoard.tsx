@@ -2,7 +2,8 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { BASE_YEARS, BENCH_NAME, BENCH_YEARS, NQA_DIMS, NQA_ICONS, type NqaDim, type NqaKpi } from '@/lib/nqaKpis';
-import { currentFiscalYear, numOf, passOf, trendOf, type Trend } from '@/lib/nqaEval';
+import { currentFiscalYear, NQA_AUTO, npInRangePercent, numOf, passOf, trendOf, type Trend } from '@/lib/nqaEval';
+import { productivityDepartmentName } from '@/lib/productivityReport';
 
 type Values = Record<string, Record<number, string>>;
 type Row = NqaKpi & { values: Record<number, string>; latest: { year: number; value: string } | null; pass: boolean | null; trend: Trend };
@@ -29,20 +30,33 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
     setStored(v); setReady(b.ready !== false); setCanEdit(!!b.canEdit);
   }).catch(() => {});
   useEffect(() => { load(); }, [departmentId]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** ค่าอัตโนมัติจากข้อมูลในระบบ (ฝ่ายการ): 2-1 Nursing Productivity · ค่าที่ลงผลเองใช้ก่อน */
+  const [auto, setAuto] = useState<Values>({});
+  useEffect(() => {
+    if (unit) return;
+    let live = true;
+    Promise.all(years.filter((y) => y <= 2570).map(async (y) => {
+      const r = await fetch(`/api/productivity-report?fiscal_year=${y}`, { cache: 'no-store' }).catch(() => null);
+      const b = r?.ok ? await r.json().catch(() => null) : null;
+      return [y, Array.isArray(b?.items) ? npInRangePercent(b.items, y, productivityDepartmentName) : null] as const;
+    })).then((res) => { if (!live) return; const v: Record<number, string> = {}; res.forEach(([y, p]) => { if (p !== null) v[y] = p; }); setAuto({ '2-1': v }); });
+    return () => { live = false; };
+  }, [unit, years]);
+  const fallback = (k: NqaKpi, y: number) => auto[k.key]?.[y] ?? (!unit && (BASE_YEARS as readonly number[]).includes(y) ? k.base[y - 2567] : '');
 
   /** ตัวชี้วัดที่แสดง: หน่วยงานไม่รวมตัวชี้วัดระดับฝ่ายการ และหัวข้อที่ไม่มีข้อย่อยเหลือ */
   const dims: (NqaDim & { rows: Row[] })[] = useMemo(() => NQA_DIMS.map((d) => {
     const list = unit ? d.kpis.filter((k, i) => k.unit && (!k.heading || d.kpis.slice(i + 1).find((x) => x.level === 1 || x.unit)?.level === 2)) : d.kpis;
     const rows = list.map((k): Row => {
       const values: Record<number, string> = {};
-      years.forEach((y) => { const s = stored[k.key]?.[y]; const b = !unit && (BASE_YEARS as readonly number[]).includes(y) ? k.base[y - 2567] : ''; const v = s ?? b; if (v) values[y] = v; });
+      years.forEach((y) => { const v = stored[k.key]?.[y] ?? fallback(k, y); if (v) values[y] = v; });
       const filled = years.filter((y) => numOf(values[y]) !== null);
       const latestYear = [...years].reverse().find((y) => values[y] && values[y] !== 'NA');
       const latest = latestYear ? { year: latestYear, value: values[latestYear] } : null;
       return { ...k, values, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
     });
     return { ...d, rows };
-  }), [stored, unit, years]);
+  }), [stored, auto, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const summary = (rows: Row[]) => { const judged = rows.filter((r) => !r.heading && r.pass !== null); return { total: rows.filter((r) => !r.heading).length, passed: judged.filter((r) => r.pass).length, failed: judged.filter((r) => r.pass === false).length }; };
   const shown = dim ? dims.filter((d) => d.no === dim) : dims;
@@ -53,7 +67,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   const save = async (k: NqaKpi, y: number) => {
     const id = `${k.key}|${y}`, v = draft[id];
     if (v === undefined) return;
-    const before = stored[k.key]?.[y] ?? (!unit && (BASE_YEARS as readonly number[]).includes(y) ? k.base[y - 2567] : '');
+    const before = stored[k.key]?.[y] ?? fallback(k, y);
     if (v.trim() === (before ?? '')) return;
     setMsg('กำลังบันทึก…');
     const r = await fetch('/api/nqa-results', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ department_id: departmentId ?? 0, kpi_key: k.key, year: y, value: v }) });
@@ -138,7 +152,7 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
                 <tr key={k.key} className={k.heading ? 'bg-slate-50/60' : 'hover:bg-slate-50'}>
                   {picked && onPick && <td className="px-2 py-1.5"><input type="checkbox" aria-label={`เลือก ${k.no} ${k.name}`} checked={picked.has(k.key)} onChange={(e) => onPick([k.key], e.target.checked)} /></td>}
                   <td className={`px-2 py-1.5 text-xs text-slate-500 ${k.level === 2 ? 'pl-5' : ''}`}>{k.no}</td>
-                  <td className={`px-2 py-1.5 ${k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'} ${k.heading ? 'font-semibold' : ''}`} title={k.formula || undefined}>{k.name}</td>
+                  <td className={`px-2 py-1.5 ${k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'} ${k.heading ? 'font-semibold' : ''}`} title={k.formula || undefined}>{k.name}{NQA_AUTO[k.key] && !unit && <span className="mt-0.5 block text-[11px] font-normal text-sky-700">⚙️ {NQA_AUTO[k.key]}</span>}</td>
                   <td className="px-2 py-1.5 text-center text-xs font-semibold text-slate-700">{k.target || '—'}</td>
                   {years.map((y) => {
                     const v = k.values[y] ?? '', id = `${k.key}|${y}`;

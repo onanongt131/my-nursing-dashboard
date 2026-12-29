@@ -32,3 +32,7 @@ create table if not exists public.nqa_kpi_notes (
   primary key (department_id, kpi_key)
 );
 alter table public.nqa_kpi_notes enable row level security;
+
+-- ตัวตั้ง/ตัวหาร (ตัวชี้วัดแบบสัดส่วน: value = ตัวตั้ง ÷ ตัวหาร × ตัวคูณในสูตร) · หน่วยงานต้องลงตัวตั้ง/ตัวหาร
+alter table public.nqa_kpi_results add column if not exists numerator numeric;
+alter table public.nqa_kpi_results add column if not exists denominator numeric;

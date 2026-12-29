@@ -60,3 +60,17 @@ export function npInRangePercent(items: { department_name?: string; month?: unkn
   const ok = annual.filter((a) => Math.round(a * 10) / 10 >= 90 && Math.round(a * 10) / 10 <= 110).length;
   return { value: String(Math.round((ok / annual.length) * 1000) / 10), detail: `${ok}/${annual.length} หน่วยงาน` };
 }
+
+/** ตัวชี้วัดแบบสัดส่วน (สูตรมีตัวหาร): ตัวคูณ และคำอธิบายตัวตั้ง/ตัวหารจากสูตร · null = ไม่ใช่สัดส่วน (นับจำนวน ฯลฯ) */
+export function ratioOf(k: { formula: string }): { mult: number; num: string; den: string } | null {
+  const f = k.formula.replace(/\s+/g, ' ').trim();
+  const m = f.match(/[x×]\s*([\d,]+)/i);
+  const from = m ? (m.index ?? 0) + m[0].length : 0;
+  let i = f.slice(from).search(/[/÷]/);
+  if (i < 0 && from) i = f.search(/[/÷]/); else if (i >= 0) i += from;
+  if (i < 0) return null;
+  const mult = m ? Number(m[1].replace(/,/g, '')) || 100 : 100;
+  const clean = (t: string) => t.replace(/[x×]\s*[\d,]+/i, '').replace(/^[\s(]+|[\s)]+$/g, '').trim();
+  return { mult, num: clean(f.slice(0, i)), den: clean(f.slice(i + 1)) };
+}
+export const ratioValue = (n: number, d: number, mult: number) => String(Math.round((n / d) * mult * 100) / 100);

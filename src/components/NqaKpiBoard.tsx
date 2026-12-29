@@ -99,7 +99,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       </div>
       <p className="text-xs text-slate-500">ผ่าน/ไม่ผ่าน คิดจากผลปีล่าสุดที่มีข้อมูล · ตัวชี้วัดที่ยังไม่มีผลไม่นับเป็นผ่านหรือไม่ผ่าน · กดการ์ดเพื่อดูเฉพาะหมวด{dim ? <button type="button" onClick={() => setDim(null)} className="ml-2 font-semibold text-purple-700 underline">แสดงทุกหมวด</button> : null}</p>
 
-      {picking && <p className="rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-900">ติ๊กเลือกตัวชี้วัดที่ต้องการ (ติ๊กที่หัวมิติ = เลือกทั้งมิติ) แล้วกด ⬇️ Excel — ในหน้าตัวอย่างใส่ชื่อโรงพยาบาลคู่เทียบได้ ไฟล์จะมีคอลัมน์ว่างให้กรอกผลของแต่ละโรงพยาบาล</p>}
+      {picking && <p className="rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-900">ติ๊กเลือกตัวชี้วัดที่ต้องการ (ติ๊กที่หัวมิติ = เลือกทั้งมิติ) แล้วกด ⬇️ Excel — ในหน้าตัวอย่างตรวจดูก่อนดาวน์โหลดเป็นไฟล์ส่งผลของโรงพยาบาล</p>}
       <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} />
 
       {preview && <ExcelPreview title={title} dims={forExcel} years={years} unit={unit} onClose={() => setPreview(false)} fileName={unit ? `nqa6_unit_${departmentId}.xlsx` : 'nqa6_nursing.xlsx'} />}
@@ -120,13 +120,14 @@ function Spark({ t }: { t: Trend }) {
   );
 }
 
-function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, onPick, extra = [] }: { dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; edit: boolean; draft: Record<string, string>; setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void; onSave: (k: NqaKpi, y: number) => void; picked?: Set<string>; onPick?: (keys: string[], on: boolean) => void; extra?: string[] }) {
-  const cols = 5 + years.length + (unit ? 0 : 1) + (picked ? 1 : 0) + extra.length;
+function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, onPick, noBench = false }: { dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; edit: boolean; draft: Record<string, string>; setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void; onSave: (k: NqaKpi, y: number) => void; picked?: Set<string>; onPick?: (keys: string[], on: boolean) => void; noBench?: boolean }) {
+  const showBench = !unit && !noBench;
+  const cols = 5 + years.length + (showBench ? 1 : 0) + (picked ? 1 : 0);
   return (
     <div className="w-full min-w-0 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
       <table className="w-full min-w-[980px] text-sm">
         <thead className="sticky top-0 bg-slate-50 text-xs text-slate-600">
-          <tr>{picked && <th className="w-8 px-2 py-2" />}<th className="w-14 px-2 py-2 text-left">ลำดับ</th><th className="px-2 py-2 text-left">ตัวชี้วัด</th><th className="w-24 px-2 py-2 text-center">เป้าหมาย</th>{years.map((y) => <th key={y} className="w-20 px-2 py-2 text-center">{y}</th>)}<th className="w-36 px-2 py-2 text-left">Trend</th><th className="w-24 px-2 py-2 text-center">ผล</th>{!unit && <th className="w-24 px-2 py-2 text-center">เทียบเคียง {BENCH_NAME} {BENCH_YEARS[2]}</th>}{extra.map((h) => <th key={h} className="w-24 bg-amber-50 px-2 py-2 text-center">{h}</th>)}</tr>
+          <tr>{picked && <th className="w-8 px-2 py-2" />}<th className="w-14 px-2 py-2 text-left">ลำดับ</th><th className="px-2 py-2 text-left">ตัวชี้วัด</th><th className="w-24 px-2 py-2 text-center">เป้าหมาย</th>{years.map((y) => <th key={y} className="w-20 px-2 py-2 text-center">{y}</th>)}<th className="w-36 px-2 py-2 text-left">Trend</th><th className="w-24 px-2 py-2 text-center">ผล</th>{showBench && <th className="w-24 px-2 py-2 text-center">เทียบเคียง {BENCH_NAME} {BENCH_YEARS[2]}</th>}</tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
           {dims.map((d) => (
@@ -147,8 +148,7 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
                   })}
                   <td className="px-2 py-1.5">{k.heading ? null : <Spark t={k.trend} />}</td>
                   <td className="px-2 py-1.5 text-center text-xs font-bold">{k.pass === true ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">✓ ผ่าน</span> : k.pass === false ? <span className="whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">✗ ไม่ผ่าน</span> : <span className="text-slate-300">—</span>}</td>
-                  {!unit && <td className="px-2 py-1.5 text-center text-xs text-slate-500">{k.bench[2] || '—'}</td>}
-                  {extra.map((h) => <td key={h} className="bg-amber-50/40 px-2 py-1.5" />)}
+                  {showBench && <td className="px-2 py-1.5 text-center text-xs text-slate-500">{k.bench[2] || '—'}</td>}
                 </tr>
               ))}
             </Fragment>
@@ -162,17 +162,15 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
 /** ดูตัวอย่างก่อนดาวน์โหลด Excel (สีเหมือนหน้าจอ) */
 function ExcelPreview({ title, dims, years, unit, fileName, onClose }: { title: string; dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; fileName: string; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [hospText, setHospText] = useState('');
-  const [hospYear, setHospYear] = useState(years[years.length - 1]);
-  const hospitals = [...new Set(hospText.split(/[,\n]/).map((h) => h.trim()).filter(Boolean))].slice(0, 15);
-  const extra = hospitals.map((h) => `${h} (${hospYear})`);
+  const [withBench, setWithBench] = useState(false); // ไฟล์สำหรับส่งผลของโรงพยาบาลให้ รพ.อื่น: ค่าเริ่มต้นไม่ใส่ผลเทียบเคียง
+  const bench = !unit && withBench;
   const download = async () => {
     setBusy(true);
     try {
       const ExcelJS = (await import('exceljs')).default;
       const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('KPI 6 มิติ', { views: [{ state: 'frozen', ySplit: 3 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-      const head = ['ลำดับ', 'ตัวชี้วัด', 'เป้าหมาย', 'สูตรการคำนวณ', ...years.map(String), 'Trend', 'ผล', ...(unit ? [] : [`เทียบเคียง ${BENCH_NAME} ${BENCH_YEARS[2]}`]), ...extra];
-      ws.columns = head.map((_, i) => ({ width: i === 1 ? 60 : i === 3 ? 40 : i === 0 ? 7 : i >= head.length - extra.length ? 16 : 11 }));
+      const head = ['ลำดับ', 'ตัวชี้วัด', 'เป้าหมาย', 'สูตรการคำนวณ', ...years.map(String), 'Trend', 'ผล', ...(bench ? [`เทียบเคียง ${BENCH_NAME} ${BENCH_YEARS[2]}`] : [])];
+      ws.columns = head.map((_, i) => ({ width: i === 1 ? 60 : i === 3 ? 40 : i === 0 ? 7 : 11 }));
       ws.mergeCells(1, 1, 1, head.length); ws.getCell(1, 1).value = title; ws.getCell(1, 1).font = { bold: true, size: 14 };
       ws.mergeCells(2, 1, 2, head.length); ws.getCell(2, 1).value = `Trend คิดจากปี 2567 ถึงปีล่าสุดที่มีผล · ผล = ผลปีล่าสุดเทียบเป้าหมาย · พิมพ์เมื่อ ${new Date().toLocaleDateString('th-TH')}`; ws.getCell(2, 1).font = { size: 10, color: { argb: 'FF64748B' } };
       const hr = ws.addRow(head);
@@ -184,13 +182,12 @@ function ExcelPreview({ title, dims, years, unit, fileName, onClose }: { title: 
         dr.getCell(1).font = { bold: true, color: { argb: 'FF581C87' } }; dr.getCell(1).fill = fill('FFF3E8FF');
         for (const k of d.rows) {
           const t = k.trend, trend = k.heading || !t ? '' : `${t.dir === 'up' ? '▲' : t.dir === 'down' ? '▼' : '●'} ${t.label}`;
-          const r = ws.addRow([k.no, k.name, k.target, k.formula, ...years.map((y) => { const v = k.values[y] ?? ''; const n = numOf(v); return n !== null && !v.endsWith('%') ? n : v; }), trend, k.heading ? '' : k.pass === true ? 'ผ่าน' : k.pass === false ? 'ไม่ผ่าน' : '', ...(unit ? [] : [k.bench[2]]), ...extra.map(() => '')]);
+          const r = ws.addRow([k.no, k.name, k.target, k.formula, ...years.map((y) => { const v = k.values[y] ?? ''; const n = numOf(v); return n !== null && !v.endsWith('%') ? n : v; }), trend, k.heading ? '' : k.pass === true ? 'ผ่าน' : k.pass === false ? 'ไม่ผ่าน' : '', ...(bench ? [k.bench[2]] : [])]);
           r.eachCell({ includeEmpty: true }, (c, col) => { c.border = border; c.alignment = { vertical: 'top', wrapText: col === 2 || col === 4, horizontal: col === 2 || col === 4 ? 'left' : 'center' }; c.font = { size: 10, bold: k.level === 1 && col === 2 }; });
           if (k.level === 2) r.getCell(2).alignment = { indent: 2, wrapText: true, vertical: 'top' };
           years.forEach((y, i) => { const v = k.values[y]; const p = v ? passOf(k.target, v) : null; if (p !== null) r.getCell(5 + i).fill = fill(p ? 'FFD1FAE5' : 'FFFFE4E6'); });
           if (t && !k.heading) r.getCell(5 + years.length).font = { size: 10, bold: true, color: { argb: t.good === null ? 'FF64748B' : t.good ? 'FF059669' : 'FFE11D48' } };
           const pc = r.getCell(6 + years.length); if (k.pass !== null && !k.heading) { pc.fill = fill(k.pass ? 'FF059669' : 'FFE11D48'); pc.font = { size: 10, bold: true, color: { argb: 'FFFFFFFF' } }; }
-          extra.forEach((_, i) => { if (!k.heading) r.getCell(head.length - extra.length + 1 + i).fill = fill('FFFEF3C7'); });
           if (k.heading) r.eachCell((c) => { c.fill = fill('FFF8FAFC'); });
         }
       }
@@ -209,15 +206,12 @@ function ExcelPreview({ title, dims, years, unit, fileName, onClose }: { title: 
             <button type="button" onClick={onClose} className="rounded-xl bg-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-300">✕ ปิด</button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-b bg-amber-50/60 px-4 py-2 text-sm">
-          <label className="flex min-w-0 flex-1 items-center gap-2 font-semibold text-amber-900">🏥 โรงพยาบาลคู่เทียบ
-            <input value={hospText} onChange={(e) => setHospText(e.target.value.slice(0, 600))} placeholder="เช่น รพ.สุราษฎร์ธานี, รพ.หาดใหญ่, รพ.ตรัง (คั่นด้วยจุลภาค)" className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-3 py-1.5 font-normal" /></label>
-          <label className="flex items-center gap-2 font-semibold text-amber-900">ปีที่เทียบ
-            <select value={hospYear} onChange={(e) => setHospYear(Number(e.target.value))} className="rounded-lg border border-amber-200 bg-white px-2 py-1.5 font-normal">{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
-          <span className="text-xs text-amber-800">เพิ่มคอลัมน์ว่าง (สีเหลือง) ให้กรอกผลของแต่ละโรงพยาบาล · {dims.reduce((t, d) => t + d.rows.length, 0)} ตัวชี้วัด</span>
+        <div className="flex flex-wrap items-center gap-3 border-b bg-slate-50/60 px-4 py-2 text-xs text-slate-600">
+          <span>ไฟล์สำหรับส่งผลตัวชี้วัดของโรงพยาบาลให้โรงพยาบาลอื่น · {dims.reduce((t, d) => t + d.rows.length, 0)} ตัวชี้วัด</span>
+          {!unit && <label className="flex items-center gap-1.5 font-semibold text-slate-700"><input type="checkbox" checked={withBench} onChange={(e) => setWithBench(e.target.checked)} /> ใส่คอลัมน์เทียบเคียง {BENCH_NAME}</label>}
         </div>
         <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-5">
-          <NqaTable dims={dims} years={years} unit={unit} edit={false} draft={{}} setDraft={() => {}} onSave={() => {}} extra={extra} />
+          <NqaTable dims={dims} years={years} unit={unit} edit={false} draft={{}} setDraft={() => {}} onSave={() => {}} noBench={!bench} />
         </div>
       </div>
     </div>

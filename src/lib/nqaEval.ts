@@ -63,13 +63,20 @@ export function npInRangePercent(items: { department_name?: string; month?: unkn
 }
 
 /** ตัวชี้วัดแบบสัดส่วน (สูตรมีตัวหาร): ตัวคูณ และคำอธิบายตัวตั้ง/ตัวหารจากสูตร · null = ไม่ใช่สัดส่วน (นับจำนวน ฯลฯ) */
-export function ratioOf(k: { formula: string }): { mult: number; num: string; den: string } | null {
-  const f = k.formula.replace(/\s+/g, ' ').trim();
+/** ตัวชี้วัดที่ต้องลงตัวตั้ง/ตัวหาร: ชื่อขึ้นต้น ร้อยละ / อัตรา (ชื่อขึ้นต้น จำนวน = ลงค่าเดียว) */
+export function ratioOf(k: { formula: string; name?: string }): { mult: number; num: string; den: string } | null {
+  const name = (k.name ?? '').trim();
+  if (/^(จำนวน|ระยะเวลา|ค่าเฉลี่ย|คะแนน)/.test(name)) return null;
+  const rate = /^(ร้อยละ|อัตรา)/.test(name);
+  const per = name.match(/ต่อ\s*([\d,]+)/);
+  const generic = rate ? { mult: per ? Number(per[1].replace(/,/g, '')) : /^ร้อยละ/.test(name) ? 100 : 100, num: 'ตัวตั้ง', den: 'ตัวหาร' } : null;
+  const f = k.formula.replace(/\s+/g, ' ').replace(/และ\/หรือ/g, 'และหรือ').trim();
+  if (!rate && k.name !== undefined) return null;
   const m = f.match(/[x×]\s*([\d,]+)/i);
   const from = m ? (m.index ?? 0) + m[0].length : 0;
   let i = f.slice(from).search(/[/÷]/);
   if (i < 0 && from) i = f.search(/[/÷]/); else if (i >= 0) i += from;
-  if (i < 0) return null;
+  if (i < 0) return generic;
   const mult = m ? Number(m[1].replace(/,/g, '')) || 100 : 100;
   const clean = (t: string) => t.replace(/[x×]\s*[\d,]+/i, '').replace(/^[\s(]+|[\s)]+$/g, '').trim();
   return { mult, num: clean(f.slice(0, i)), den: clean(f.slice(i + 1)) };

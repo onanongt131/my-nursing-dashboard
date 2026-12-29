@@ -8,6 +8,13 @@ import { resolveAuditType } from '@/lib/auditFormType';
 
 /** หน่วยงานบริการผู้ป่วยนอก (ใช้ตัวชี้วัด OPD) · อื่น ๆ = ผู้ป่วยใน (IPD) */
 const isErUnit = (name = '') => resolveAuditType(name) === 'er';
+/** หอผู้ป่วยเด็ก (PALS) · อื่น ๆ = ผู้ใหญ่ (ACLS) */
+const isPedUnit = (name = '') => /กุมาร|เด็ก|ทารก|nicu|picu|sick ?newborn|snb/i.test(name);
+/** ข้อหลักคิดจากข้อย่อย: ระดับ E-I ÷ (A-D + E-I) × 100 · [A-D, E-I] */
+export const shareKids = (key: string, unit: boolean, opd: boolean): [string, string] | null =>
+  key === '6-19' ? ['6-20', '6-21'] : unit && key === '6-14' ? (opd ? ['6-17', '6-18'] : ['6-15', '6-16']) : null;
+/** ตัวตั้ง = ผลรวมข้อย่อย (จำนวนครั้ง) · ลงเฉพาะตัวหาร */
+const NUM_FROM_KIDS: Record<string, string[]> = { '6-22': ['6-23', '6-24', '6-25'] };
 const isOpdUnit = (name = '') => /opd|ผู้ป่วยนอก|ตรวจโรค/i.test(name) || ['er', 'dialysis', 'hbot', 'anesthesia'].includes(resolveAuditType(name));
 /** หน่วยงาน: เก็บเฉพาะข้อ IPD หรือ OPD ตามประเภทหน่วยงาน · ข้อหลักที่เหลือข้อย่อยข้อเดียว → ยกข้อย่อยขึ้นเป็นข้อหลัก · เรียงเลขข้อใหม่ */
 /** หน่วยงานกด + เลือกข้อย่อยที่ใช้เอง (มาตรฐานรายโรค / แผนจำหน่ายรายโรค) */
@@ -16,7 +23,7 @@ export const NQA_CHOOSE = new Set(['4-17', '6-46']);
 const ER_ONLY = new Set(['6-37', '6-38', '6-39', '6-40', '6-41', '6-42']);
 /** หน่วยงาน: ข้อหลักที่ไม่ต้องลงผล → ยกข้อย่อยขึ้นเป็นข้อหลัก */
 const PROMOTE_UNIT = new Set(['6-4']);
-function unitList(kpis: NqaKpi[], opd: boolean, er: boolean, chosen: Set<string>, full: NqaKpi[]): NqaKpi[] {
+function unitList(kpis: NqaKpi[], opd: boolean, er: boolean, chosen: Set<string>, full: NqaKpi[], ped = false): NqaKpi[] {
   const parentOf = (k: NqaKpi) => { const i = full.findIndex((x) => x.key === k.key); for (let j = i - 1; j >= 0; j--) if (full[j].level === 1) return full[j].key; return ''; };
   const keys = new Set(kpis.map((k) => k.key));
   const other = opd ? /\(IPD\)/ : /\(OPD\)/;
@@ -28,6 +35,8 @@ function unitList(kpis: NqaKpi[], opd: boolean, er: boolean, chosen: Set<string>
     if (k.level === 1) {
       let j = i + 1; while (j < kpis.length && kpis[j].level === 2) j++;
       const kids = kpis.slice(i + 1, j), left = kids.filter((x) => !other.test(x.name) && !(ER_ONLY.has(x.key) && !er));
+      if (k.key === '4-7') { const pick = left.find((x) => (ped ? /PALS/ : /ACLS/).test(x.name)); if (pick) out.push({ ...pick, level: 1 }); i = j - 1; continue; } // ผู้ใหญ่ ACLS · เด็ก PALS
+      if (k.key === '6-13') { const [ei, ...rest] = left; if (ei) out.push({ ...ei, level: 1 }, ...rest); i = j - 1; continue; } // E-I เป็นข้อหลัก · A-D, E-I (IPD/OPD) เป็นข้อย่อย
       if (NQA_CHOOSE.has(k.key)) { out.push(k, ...left.filter((x) => chosen.has(x.key))); i = j - 1; continue; }
       if (left.length === 1 && left.length < kids.length) { out.push({ ...left[0], level: 1 }); i = j - 1; continue; } // เช่น ความพึงพอใจ → (IPD) เป็นข้อหลัก
       if (left.length && (PROMOTE_UNIT.has(k.key) || (k.heading && !NQA_ROLLUP.has(k.key)))) { out.push(...left.map((x) => ({ ...x, level: 1 as const }))); i = j - 1; continue; }
@@ -44,7 +53,7 @@ type Ward = { id: number; name: string; values: Record<number, string>; details:
 const FOLD: Record<string, string> = { '5-1': '5-2', '5-3': '5-4' };
 const FOLDED = new Set(Object.values(FOLD));
 type Nd = Record<string, Record<number, { n: number; d: number }>>;
-type Row = NqaKpi & { nd: Record<number, { n: number; d: number }>; benchValue: string; note: string; compare: string; values: Record<number, string>; detail: Record<number, string>; latest: { year: number; value: string } | null; pass: boolean | null; trend: Trend };
+type Row = NqaKpi & { calc?: boolean; numAuto?: Record<number, string>; nd: Record<number, { n: number; d: number }>; benchValue: string; note: string; compare: string; values: Record<number, string>; detail: Record<number, string>; latest: { year: number; value: string } | null; pass: boolean | null; trend: Trend };
 
 /** ตัวชี้วัดคุณภาพการพยาบาล 6 มิติ · ไม่ระบุหน่วยงาน = ระดับฝ่ายการพยาบาล · ระบุ = ตัวชี้วัดของหน่วยงาน (ไม่รวมตัวชี้วัดระดับฝ่ายการ) */
 export default function NqaKpiBoard({ departmentId, departmentName }: { departmentId?: number; departmentName?: string }) {
@@ -102,26 +111,37 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
     Promise.all([audit, np]).then(([a, res]) => { if (!live) return; const v: Record<number, string> = {}, d: Record<number, string> = {}; res.forEach(([y, p]) => { if (p) { v[y] = p.value; d[y] = p.detail; } }); setAuto(unit ? a.values : { ...a.values, '2-1': v }); setAutoDetail(unit ? a.details : { ...a.details, '2-1': d }); });
     return () => { live = false; };
   }, [unit, years, departmentId]);
+  const full = (key: string) => NQA_DIMS.flatMap((d) => d.kpis).find((x) => x.key === key)!;
   const fallback = (k: NqaKpi, y: number) => auto[k.key]?.[y] ?? (!unit && (BASE_YEARS as readonly number[]).includes(y) ? k.base[y - 2567] : '');
 
   /** ตัวชี้วัดที่แสดง: หน่วยงานไม่รวมตัวชี้วัดระดับฝ่ายการ และหัวข้อที่ไม่มีข้อย่อยเหลือ */
   const dims: (NqaDim & { rows: Row[] })[] = useMemo(() => NQA_DIMS.map((d) => {
-    const list = unit ? unitList(d.kpis.filter((k, i) => k.unit && (!k.heading || d.kpis.slice(i + 1).find((x) => x.level === 1 || x.unit)?.level === 2)), isOpdUnit(departmentName), isErUnit(departmentName), chosen, d.kpis) : d.kpis;
+    const list = unit ? unitList(d.kpis.filter((k, i) => k.unit && (!k.heading || d.kpis.slice(i + 1).find((x) => x.level === 1 || x.unit)?.level === 2)), isOpdUnit(departmentName), isErUnit(departmentName), chosen, d.kpis, isPedUnit(departmentName)) : d.kpis;
     const rows = list.map((k, i): Row => {
       const values: Record<number, string> = {}, detail: Record<number, string> = {};
       const at = d.kpis.findIndex((x) => x.key === k.key), end = d.kpis.findIndex((x, j) => j > at && x.level === 1);
       const kids = NQA_ROLLUP.has(k.key) ? d.kpis.slice(at + 1, end < 0 ? undefined : end) : [];
       if (kids.length) k = { ...k, heading: false, target: k.target || kids[0].target };
+      const share = shareKids(k.key, unit, isOpdUnit(departmentName));
+      const calc = kids.length > 0 || !!share || !!(unit && NQA_AUTO[k.key]?.unit);
       years.forEach((y) => {
         const s = stored[k.key]?.[y];
         if (s === undefined && kids.length) { const ns = kids.map((c) => numOf(stored[c.key]?.[y] ?? fallback(c, y))).filter((n): n is number => n !== null); if (ns.length) { values[y] = String(Math.round((ns.reduce((a, b) => a + b, 0) / ns.length) * 100) / 100); detail[y] = `เฉลี่ย ${ns.length} ข้อย่อย`; } return; }
+        if (s === undefined && share) {
+          const [a, b] = share.map((c) => storedNd[c]?.[y]);
+          const [va, vb] = share.map((c) => numOf(stored[c]?.[y] ?? fallback(full(c), y)));
+          const [x, z] = a && b ? [b.n, a.n + b.n] : va !== null && vb !== null ? [vb, va + vb] : [null, null];
+          if (x !== null && z !== null) { values[y] = z > 0 ? String(Math.round((x / z) * 10000) / 100) : '0'; detail[y] = a && b ? `${x}/${z}` : 'E-I ÷ (A-D + E-I)'; }
+          return;
+        }
         const v = s ?? fallback(k, y); if (v) values[y] = v; const d = autoDetail[k.key]?.[y]; if (s === undefined && d && auto[k.key]?.[y] !== undefined) detail[y] = d; const nd = storedNd[k.key]?.[y]; if (s !== undefined && nd) detail[y] = `${nd.n.toLocaleString('en-US')}/${nd.d.toLocaleString('en-US')}`; });
       const filled = years.filter((y) => numOf(values[y]) !== null);
       const latestYear = [...years].reverse().find((y) => values[y] && values[y] !== 'NA');
       const latest = latestYear ? { year: latestYear, value: values[latestYear] } : null;
       // ข้อหลักที่มีข้อย่อย ไม่มีผลของตัวเอง และไม่ได้คำนวณอัตโนมัติ = ไม่ต้องลงผล (แสดงสีเทา)
       if (!k.heading && k.level === 1 && list[i + 1]?.level === 2 && !Object.keys(values).length && !NQA_AUTO[k.key] && !ratioOf(k)) return { ...k, heading: true, nd: {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest: null, pass: null, trend: null };
-      return { ...k, nd: storedNd[k.key] ?? {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
+      const nk = NUM_FROM_KIDS[k.key], numAuto = nk ? Object.fromEntries(years.flatMap((y) => { const ns = nk.map((c) => numOf(stored[c]?.[y] ?? '')).filter((n): n is number => n !== null); return ns.length ? [[y, String(ns.reduce((a, b) => a + b, 0))]] : []; })) : undefined;
+      return { ...k, calc, numAuto, nd: storedNd[k.key] ?? {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
     });
     return { ...d, rows };
   }), [departmentName, chosen, stored, storedNd, auto, autoDetail, benchRaw, notes, orgVals, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -271,7 +291,7 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
                   <td className="px-1 py-1.5 text-center">{k.heading ? null : <Spark t={k.trend} />}</td>
                   {showBench && <td className="px-2 py-1.5 text-center text-xs text-slate-500">{k.compare || '—'}</td>}
                   <td className="px-1 py-1.5 text-center">{k.note ? <NoteButton row={k} /> : <span className="text-xs text-slate-300">—</span>}</td>
-                  {onRow && <td className="px-2 py-1.5 text-center">{k.heading ? null : <button type="button" onClick={() => onRow(k)} className="whitespace-nowrap rounded-lg border border-purple-200 px-2 py-1 text-[11px] font-bold text-purple-700 hover:bg-purple-50">✏️ ลงผล</button>}</td>}
+                  {onRow && <td className="px-2 py-1.5 text-center">{k.heading ? null : unit && k.calc ? <span className="whitespace-nowrap text-[10px] text-slate-400">คำนวณอัตโนมัติ</span> : <button type="button" onClick={() => onRow(k)} className="whitespace-nowrap rounded-lg border border-purple-200 px-2 py-1 text-[11px] font-bold text-purple-700 hover:bg-purple-50">✏️ ลงผล</button>}</td>}
                 </tr>
                 {folding && FOLDED.has(k.key) && (wards?.[k.key]?.length ? wards[k.key].map((w) => { const ys = years.filter((y) => numOf(w.values[y]) !== null), ly = ys[ys.length - 1], wp = ly ? passOf(k.target, w.values[ly]) : null; return (
                   <tr key={`${k.key}-${w.id}`} className="bg-sky-50/20 text-xs">
@@ -353,18 +373,20 @@ function ExcelPreview({ label, title, dims, years, unit, fileName, onClose }: { 
 function RowModal({ row, years, unit, benchLabel, onEntry, onBench, onNote, onClose }: { row: Row; years: number[]; unit: boolean; benchLabel: string; onEntry: (k: NqaKpi, y: number, e: { value?: string; n?: string; d?: string }) => Promise<boolean>; onBench: (item: string, value: string) => Promise<void>; onNote: (k: NqaKpi, value: string) => Promise<boolean>; onClose: () => void }) {
   const ratio = ratioOf(row);
   const init = Object.fromEntries(years.map((y) => [y, { n: row.nd[y] ? String(row.nd[y].n) : '', d: row.nd[y] ? String(row.nd[y].d) : '', v: row.values[y] ?? '' }])) as Record<number, { n: string; d: string; v: string }>;
+  if (row.numAuto) for (const y of years) if (row.numAuto[y] !== undefined) init[y] = { ...init[y], n: row.numAuto[y] };
   const [vals, setVals] = useState(init), [c, setC] = useState(row.benchValue), [note, setNote] = useState(row.note), [busy, setBusy] = useState(false), [err, setErr] = useState('');
   const set = (y: number, f: 'n' | 'd' | 'v', v: string) => setVals((x) => ({ ...x, [y]: { ...x[y], [f]: v } }));
   const calc = (y: number) => { const n = Number(vals[y].n), d = Number(vals[y].d); return ratio && vals[y].n !== '' && vals[y].d !== '' && Number.isFinite(n) && d > 0 ? String(Math.round((n / d) * ratio.mult * 100) / 100) : ''; };
   const submit = async () => {
     setErr('');
-    for (const y of years) { const a = vals[y], o = init[y]; if (ratio && (a.n === '') !== (a.d === '')) { setErr(`ปี ${y}: กรอกทั้งตัวตั้งและตัวหาร`); return; } if (unit && ratio && a.n === '' && a.v !== o.v && a.v !== '' && a.v.toUpperCase() !== 'NA') { setErr(`ปี ${y}: หน่วยงานต้องลงตัวตั้งและตัวหาร`); return; } }
+    for (const y of years) { const a = vals[y], o = init[y]; if (ratio && !(row.numAuto && a.d === '') && (a.n === '') !== (a.d === '')) { setErr(`ปี ${y}: กรอกทั้งตัวตั้งและตัวหาร`); return; } if (unit && ratio && a.n === '' && a.v !== o.v && a.v !== '' && a.v.toUpperCase() !== 'NA') { setErr(`ปี ${y}: หน่วยงานต้องลงตัวตั้งและตัวหาร`); return; } }
     setBusy(true);
     try {
       let ok = true;
       for (const y of years) {
         const a = vals[y], o = init[y];
-        if (a.n === o.n && a.d === o.d && a.v === o.v) continue;
+        if (a.n === o.n && a.d === o.d && a.v === o.v && (!row.numAuto?.[y] || String(row.nd[y]?.n ?? '') === a.n)) continue;
+        if (row.numAuto && a.d === '') continue;
         ok = (await onEntry(row, y, ratio && a.n !== '' ? { n: a.n, d: a.d } : { value: a.v })) && ok;
       }
       if (!unit && c.trim() !== row.benchValue) await onBench(row.key, c);
@@ -378,12 +400,13 @@ function RowModal({ row, years, unit, benchLabel, onEntry, onBench, onNote, onCl
         <p className="text-xs font-bold text-purple-600">ข้อ {row.no} · Goal {row.target || '—'}</p>
         <p className="font-bold text-slate-800">{row.name}</p>
         {row.formula && <p className="mt-1 text-xs text-slate-500">สูตร: {row.formula}</p>}
+        {row.numAuto && <p className="mt-2 rounded-lg bg-sky-50 px-3 py-1.5 text-xs text-sky-800">ตัวตั้ง = จำนวนครั้งทุกระดับรวมจากข้อย่อย (ลงผลข้อย่อยก่อน) · ลงเฉพาะตัวหาร (จำนวนวันนอน)</p>}
         {ratio ? (
           <table className="mt-4 w-full text-sm">
             <thead className="text-xs text-slate-600"><tr><th className="w-16 py-1 text-left">ปี</th><th className="px-1 py-1 text-left">ตัวตั้ง<span className="block text-[10px] font-normal text-slate-400">{ratio.num}</span></th><th className="px-1 py-1 text-left">ตัวหาร<span className="block text-[10px] font-normal text-slate-400">{ratio.den}</span></th><th className="w-24 px-1 py-1 text-center">ผล (× {ratio.mult.toLocaleString('en-US')})</th></tr></thead>
             <tbody>{years.map((y) => { const r = calc(y); return (
               <tr key={y}><td className="py-1 text-xs font-semibold text-slate-600">{y}</td>
-                <td className="px-1 py-1"><input aria-label={`ตัวตั้ง ${y}`} inputMode="decimal" value={vals[y].n} onChange={(e) => set(y, 'n', e.target.value.replace(/[^\d.]/g, ''))} className={inp} /></td>
+                <td className="px-1 py-1"><input aria-label={`ตัวตั้ง ${y}`} inputMode="decimal" readOnly={!!row.numAuto} title={row.numAuto ? 'รวมจากข้อย่อย' : undefined} value={vals[y].n} onChange={(e) => set(y, 'n', e.target.value.replace(/[^\d.]/g, ''))} className={inp} /></td>
                 <td className="px-1 py-1"><input aria-label={`ตัวหาร ${y}`} inputMode="decimal" value={vals[y].d} onChange={(e) => set(y, 'd', e.target.value.replace(/[^\d.]/g, ''))} className={inp} /></td>
                 <td className="px-1 py-1 text-center">{r ? <span className="font-bold text-purple-700">{r}</span> : unit ? <span className="text-slate-400">{vals[y].v || '—'}</span> : <input aria-label={`ผล ${y}`} value={vals[y].v} onChange={(e) => set(y, 'v', e.target.value)} maxLength={40} placeholder="หรือกรอกผล" className={inp} />}</td></tr>); })}</tbody>
           </table>

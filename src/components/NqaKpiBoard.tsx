@@ -6,7 +6,11 @@ import { currentFiscalYear, NQA_AUTO, npInRangePercent, numOf, passOf, trendOf, 
 import { productivityDepartmentName } from '@/lib/productivityReport';
 
 type Values = Record<string, Record<number, string>>;
-type Row = NqaKpi & { values: Record<number, string>; latest: { year: number; value: string } | null; pass: boolean | null; trend: Trend };
+type Ward = { id: number; name: string; values: Record<number, string>; details: Record<number, string> };
+/** หัวข้อฝ่ายการ → ข้อย่อยที่พับไว้ (เปิดดูภาพรวมและรายหอ) */
+const FOLD: Record<string, string> = { '5-1': '5-2', '5-3': '5-4' };
+const FOLDED = new Set(Object.values(FOLD));
+type Row = NqaKpi & { values: Record<number, string>; detail: Record<number, string>; latest: { year: number; value: string } | null; pass: boolean | null; trend: Trend };
 
 /** ตัวชี้วัดคุณภาพการพยาบาล 6 มิติ · ไม่ระบุหน่วยงาน = ระดับฝ่ายการพยาบาล · ระบุ = ตัวชี้วัดของหน่วยงาน (ไม่รวมตัวชี้วัดระดับฝ่ายการ) */
 export default function NqaKpiBoard({ departmentId, departmentName }: { departmentId?: number; departmentName?: string }) {
@@ -32,15 +36,17 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   useEffect(() => { load(); }, [departmentId]); // eslint-disable-line react-hooks/exhaustive-deps
   /** ค่าอัตโนมัติจากข้อมูลในระบบ (ฝ่ายการ): 2-1 Nursing Productivity · ค่าที่ลงผลเองใช้ก่อน */
   const [auto, setAuto] = useState<Values>({});
+  const [autoDetail, setAutoDetail] = useState<Values>({}); // ตัวตั้ง/ตัวหารของค่าอัตโนมัติ
+  const [wards, setWards] = useState<Record<string, Ward[]>>({});
   useEffect(() => {
     let live = true;
-    const audit = fetch(`/api/nqa-auto?department_id=${departmentId ?? 0}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((b) => (b?.values ?? {}) as Values).catch(() => ({} as Values));
-    const np = unit ? Promise.resolve([] as (readonly [number, string | null])[]) : Promise.all(years.filter((y) => y <= 2570).map(async (y) => {
+    const audit = fetch(`/api/nqa-auto?department_id=${departmentId ?? 0}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((b) => { if (b?.wards && live) setWards(b.wards); return { values: (b?.values ?? {}) as Values, details: (b?.details ?? {}) as Values }; }).catch(() => ({ values: {} as Values, details: {} as Values }));
+    const np = unit ? Promise.resolve([] as (readonly [number, { value: string; detail: string } | null])[]) : Promise.all(years.filter((y) => y <= 2570).map(async (y) => {
       const r = await fetch(`/api/productivity-report?fiscal_year=${y}`, { cache: 'no-store' }).catch(() => null);
       const b = r?.ok ? await r.json().catch(() => null) : null;
       return [y, Array.isArray(b?.items) ? npInRangePercent(b.items, y, productivityDepartmentName) : null] as const;
     }));
-    Promise.all([audit, np]).then(([a, res]) => { if (!live) return; const v: Record<number, string> = {}; res.forEach(([y, p]) => { if (p !== null) v[y] = p; }); setAuto(unit ? a : { ...a, '2-1': v }); });
+    Promise.all([audit, np]).then(([a, res]) => { if (!live) return; const v: Record<number, string> = {}, d: Record<number, string> = {}; res.forEach(([y, p]) => { if (p) { v[y] = p.value; d[y] = p.detail; } }); setAuto(unit ? a.values : { ...a.values, '2-1': v }); setAutoDetail(unit ? a.details : { ...a.details, '2-1': d }); });
     return () => { live = false; };
   }, [unit, years, departmentId]);
   const fallback = (k: NqaKpi, y: number) => auto[k.key]?.[y] ?? (!unit && (BASE_YEARS as readonly number[]).includes(y) ? k.base[y - 2567] : '');
@@ -49,15 +55,15 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   const dims: (NqaDim & { rows: Row[] })[] = useMemo(() => NQA_DIMS.map((d) => {
     const list = unit ? d.kpis.filter((k, i) => k.unit && (!k.heading || d.kpis.slice(i + 1).find((x) => x.level === 1 || x.unit)?.level === 2)) : d.kpis;
     const rows = list.map((k): Row => {
-      const values: Record<number, string> = {};
-      years.forEach((y) => { const v = stored[k.key]?.[y] ?? fallback(k, y); if (v) values[y] = v; });
+      const values: Record<number, string> = {}, detail: Record<number, string> = {};
+      years.forEach((y) => { const s = stored[k.key]?.[y], v = s ?? fallback(k, y); if (v) values[y] = v; const d = autoDetail[k.key]?.[y]; if (s === undefined && d && auto[k.key]?.[y] !== undefined) detail[y] = d; });
       const filled = years.filter((y) => numOf(values[y]) !== null);
       const latestYear = [...years].reverse().find((y) => values[y] && values[y] !== 'NA');
       const latest = latestYear ? { year: latestYear, value: values[latestYear] } : null;
-      return { ...k, values, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
+      return { ...k, values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
     });
     return { ...d, rows };
-  }), [stored, auto, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [stored, auto, autoDetail, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const summary = (rows: Row[]) => { const judged = rows.filter((r) => !r.heading && r.pass !== null); return { total: rows.filter((r) => !r.heading).length, passed: judged.filter((r) => r.pass).length, failed: judged.filter((r) => r.pass === false).length }; };
   const shown = dim ? dims.filter((d) => d.no === dim) : dims;
@@ -115,7 +121,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       <p className="text-xs text-slate-500">ผ่าน/ไม่ผ่าน คิดจากผลปีล่าสุดที่มีข้อมูล · ตัวชี้วัดที่ยังไม่มีผลไม่นับเป็นผ่านหรือไม่ผ่าน · กดการ์ดเพื่อดูเฉพาะหมวด{dim ? <button type="button" onClick={() => setDim(null)} className="ml-2 font-semibold text-purple-700 underline">แสดงทุกหมวด</button> : null}</p>
 
       {picking && <p className="rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-900">ติ๊กเลือกตัวชี้วัดที่ต้องการ (ติ๊กที่หัวมิติ = เลือกทั้งมิติ) แล้วกด ⬇️ Excel — ในหน้าตัวอย่างตรวจดูก่อนดาวน์โหลดเป็นไฟล์ส่งผลของโรงพยาบาล</p>}
-      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} />
+      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} />
 
       {preview && <ExcelPreview title={title} dims={forExcel} years={years} unit={unit} onClose={() => setPreview(false)} fileName={unit ? `nqa6_unit_${departmentId}.xlsx` : 'nqa6_nursing.xlsx'} />}
     </div>
@@ -135,8 +141,10 @@ function Spark({ t }: { t: Trend }) {
   );
 }
 
-function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, onPick, noBench = false }: { dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; edit: boolean; draft: Record<string, string>; setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void; onSave: (k: NqaKpi, y: number) => void; picked?: Set<string>; onPick?: (keys: string[], on: boolean) => void; noBench?: boolean }) {
+function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, onPick, noBench = false, wards }: { dims: (NqaDim & { rows: Row[] })[]; years: number[]; unit: boolean; edit: boolean; draft: Record<string, string>; setDraft: (f: (d: Record<string, string>) => Record<string, string>) => void; onSave: (k: NqaKpi, y: number) => void; picked?: Set<string>; onPick?: (keys: string[], on: boolean) => void; noBench?: boolean; wards?: Record<string, Ward[]> }) {
   const showBench = !unit && !noBench;
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const folding = !!wards;
   const cols = 5 + years.length + (showBench ? 1 : 0) + (picked ? 1 : 0);
   return (
     <div className="w-full min-w-0 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -149,23 +157,31 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
             <Fragment key={d.no}>
               <tr className="bg-purple-50">{picked && onPick && <td className="px-2 py-2"><input type="checkbox" aria-label={`เลือกทั้งมิติที่ ${d.no}`} checked={d.rows.length > 0 && d.rows.every((r) => picked.has(r.key))} onChange={(e) => onPick(d.rows.map((r) => r.key), e.target.checked)} /></td>}<td colSpan={cols - (picked ? 1 : 0)} className="px-3 py-2 font-bold text-purple-900">{NQA_ICONS[d.no]} มิติที่ {d.no} {d.name}</td></tr>
               {d.rows.length === 0 && <tr><td colSpan={cols} className="px-3 py-3 text-xs text-slate-400">ไม่มีตัวชี้วัดระดับหน่วยงานในมิตินี้</td></tr>}
-              {d.rows.map((k) => (
-                <tr key={k.key} className={k.heading ? 'bg-slate-50/60' : 'hover:bg-slate-50'}>
+              {d.rows.map((k) => { const parent = Object.keys(FOLD).find((p) => FOLD[p] === k.key); if (folding && FOLDED.has(k.key) && parent && !open.has(parent)) return null; const child = FOLD[k.key]; return (
+                <Fragment key={k.key}>
+                <tr className={k.heading ? 'bg-slate-50/60' : folding && FOLDED.has(k.key) ? 'bg-sky-50/40' : 'hover:bg-slate-50'}>
                   {picked && onPick && <td className="px-2 py-1.5"><input type="checkbox" aria-label={`เลือก ${k.no} ${k.name}`} checked={picked.has(k.key)} onChange={(e) => onPick([k.key], e.target.checked)} /></td>}
                   <td className={`px-2 py-1.5 text-xs text-slate-500 ${k.level === 2 ? 'pl-5' : ''}`}>{k.no}</td>
-                  <td className={`px-2 py-1.5 ${k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'} ${k.heading ? 'font-semibold' : ''}`} title={k.formula || undefined}>{k.name}{NQA_AUTO[k.key]?.[unit ? 'unit' : 'org'] && <span className="mt-0.5 block text-[11px] font-normal text-sky-700">⚙️ {NQA_AUTO[k.key].note}</span>}</td>
+                  <td className={`px-2 py-1.5 ${k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'} ${k.heading ? 'font-semibold' : ''}`} title={k.formula || undefined}>{k.name}{folding && child && <button type="button" onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(k.key)) n.delete(k.key); else n.add(k.key); return n; })} className="ml-2 whitespace-nowrap rounded-md border border-sky-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-50">{open.has(k.key) ? '▾ ซ่อนรายหอ' : `▸ ดูอัตรารายหอ${wards?.[child]?.length ? ` (${wards[child].length})` : ''}`}</button>}{NQA_AUTO[k.key]?.[unit ? 'unit' : 'org'] && <span className="mt-0.5 block text-[11px] font-normal text-sky-700">⚙️ {NQA_AUTO[k.key].note}</span>}</td>
                   <td className="px-2 py-1.5 text-center text-xs font-semibold text-slate-700">{k.target || '—'}</td>
                   {years.map((y) => {
                     const v = k.values[y] ?? '', id = `${k.key}|${y}`;
                     if (edit && !k.heading) return <td key={y} className="px-1 py-1"><input aria-label={`${k.no} ปี ${y}`} value={draft[id] ?? v} onChange={(e) => setDraft((x) => ({ ...x, [id]: e.target.value }))} onBlur={() => onSave(k, y)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} maxLength={40} className="w-full rounded-md border border-slate-200 px-1.5 py-1 text-center text-xs tabular-nums focus:border-purple-400 focus:outline-none" /></td>;
                     const p = v ? passOf(k.target, v) : null;
-                    return <td key={y} className={`px-2 py-1.5 text-center text-xs tabular-nums ${p === true ? 'text-emerald-700' : p === false ? 'text-rose-600' : 'text-slate-500'}`}>{v || <span className="text-slate-300">—</span>}</td>;
+                    return <td key={y} className={`px-2 py-1.5 text-center text-xs tabular-nums ${p === true ? 'text-emerald-700' : p === false ? 'text-rose-600' : 'text-slate-500'}`}>{v || <span className="text-slate-300">—</span>}{k.detail[y] && <span className="mt-0.5 block whitespace-normal text-[10px] font-normal leading-tight text-slate-500">{k.detail[y].split(' · ').map((t) => <span key={t} className="block">{t}</span>)}</span>}</td>;
                   })}
                   <td className="px-2 py-1.5">{k.heading ? null : <Spark t={k.trend} />}</td>
                   <td className="px-2 py-1.5 text-center text-xs font-bold">{k.pass === true ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">✓ ผ่าน</span> : k.pass === false ? <span className="whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">✗ ไม่ผ่าน</span> : <span className="text-slate-300">—</span>}</td>
                   {showBench && <td className="px-2 py-1.5 text-center text-xs text-slate-500">{k.bench[2] || '—'}</td>}
                 </tr>
-              ))}
+                {folding && FOLDED.has(k.key) && (wards?.[k.key]?.length ? wards[k.key].map((w) => { const ys = years.filter((y) => numOf(w.values[y]) !== null), ly = ys[ys.length - 1], wp = ly ? passOf(k.target, w.values[ly]) : null; return (
+                  <tr key={`${k.key}-${w.id}`} className="bg-sky-50/20 text-xs">
+                    {picked && <td />}<td /><td className="py-1 pl-10 pr-2 text-slate-700">🏥 {w.name}</td><td className="text-center text-slate-400">{k.target}</td>
+                    {years.map((y) => { const v = w.values[y], p = v ? passOf(k.target, v) : null; return <td key={y} className={`px-2 py-1 text-center tabular-nums ${p === true ? 'text-emerald-700' : p === false ? 'text-rose-600' : 'text-slate-400'}`}>{v ?? '—'}{w.details[y] && <span className="block text-[10px] leading-tight text-slate-400">{w.details[y].split(' · ')[0]}</span>}</td>; })}
+                    <td className="px-2 py-1"><Spark t={trendOf(k.target, ys.map((y) => ({ year: y, v: numOf(w.values[y]) as number })))} /></td>
+                    <td className="px-2 py-1 text-center font-bold">{wp === true ? <span className="text-emerald-700">✓ ผ่าน</span> : wp === false ? <span className="whitespace-nowrap text-rose-700">✗ ไม่ผ่าน</span> : '—'}</td>{showBench && <td />}
+                  </tr>); }) : <tr><td colSpan={cols} className="py-2 pl-12 text-xs text-slate-400">ยังไม่มีผล Audit chart รายหอ</td></tr>)}
+                </Fragment>); })}
             </Fragment>
           ))}
         </tbody>
@@ -201,6 +217,7 @@ function ExcelPreview({ title, dims, years, unit, fileName, onClose }: { title: 
           r.eachCell({ includeEmpty: true }, (c, col) => { c.border = border; c.alignment = { vertical: 'top', wrapText: col === 2 || col === 4, horizontal: col === 2 || col === 4 ? 'left' : 'center' }; c.font = { size: 10, bold: k.level === 1 && col === 2 }; });
           if (k.level === 2) r.getCell(2).alignment = { indent: 2, wrapText: true, vertical: 'top' };
           years.forEach((y, i) => { const v = k.values[y]; const p = v ? passOf(k.target, v) : null; if (p !== null) r.getCell(5 + i).fill = fill(p ? 'FFD1FAE5' : 'FFFFE4E6'); });
+          years.forEach((y, i) => { if (k.detail[y]) r.getCell(5 + i).note = `ตัวตั้ง/ตัวหาร: ${k.detail[y]}`; });
           if (t && !k.heading) r.getCell(5 + years.length).font = { size: 10, bold: true, color: { argb: t.good === null ? 'FF64748B' : t.good ? 'FF059669' : 'FFE11D48' } };
           const pc = r.getCell(6 + years.length); if (k.pass !== null && !k.heading) { pc.fill = fill(k.pass ? 'FF059669' : 'FFE11D48'); pc.font = { size: 10, bold: true, color: { argb: 'FFFFFFFF' } }; }
           if (k.heading) r.eachCell((c) => { c.fill = fill('FFF8FAFC'); });

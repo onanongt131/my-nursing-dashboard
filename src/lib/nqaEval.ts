@@ -41,7 +41,7 @@ export const NQA_AUTO: Record<string, { note: string; org: boolean; unit: boolea
   '5-4': { note: 'คำนวณจาก Audit chart: คะแนนเฉพาะ A+P+I+E ÷ คะแนนเต็ม × 100', org: true, unit: true },
 };
 /** ร้อยละของหน่วยงานที่ Productivity เฉลี่ยทั้งปีอยู่ในช่วง 90–110 (ค่าเฉลี่ยรายเดือนเหมือนหน้า Productivity) */
-export function npInRangePercent(items: { department_name?: string; month?: unknown; np_value?: unknown }[], year: number, nameOf: (n: string, y: string) => string): string | null {
+export function npInRangePercent(items: { department_name?: string; month?: unknown; np_value?: unknown }[], year: number, nameOf: (n: string, y: string) => string): { value: string; detail: string } | null {
   const byDept = new Map<string, Map<number, number>>();
   for (const e of items) {
     if (typeof e.np_value !== 'number' || !Number.isFinite(e.np_value)) continue;
@@ -52,5 +52,5 @@ export function npInRangePercent(items: { department_name?: string; month?: unkn
   const annual = [...byDept.values()].map((m) => [...m.values()]).filter((v) => v.length).map((v) => v.reduce((a, b) => a + b, 0) / v.length);
   if (!annual.length) return null;
   const ok = annual.filter((a) => Math.round(a * 10) / 10 >= 90 && Math.round(a * 10) / 10 <= 110).length;
-  return String(Math.round((ok / annual.length) * 1000) / 10);
+  return { value: String(Math.round((ok / annual.length) * 1000) / 10), detail: `${ok}/${annual.length} หน่วยงาน` };
 }

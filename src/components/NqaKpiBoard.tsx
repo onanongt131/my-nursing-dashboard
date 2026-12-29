@@ -54,12 +54,14 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   /** ตัวชี้วัดที่แสดง: หน่วยงานไม่รวมตัวชี้วัดระดับฝ่ายการ และหัวข้อที่ไม่มีข้อย่อยเหลือ */
   const dims: (NqaDim & { rows: Row[] })[] = useMemo(() => NQA_DIMS.map((d) => {
     const list = unit ? d.kpis.filter((k, i) => k.unit && (!k.heading || d.kpis.slice(i + 1).find((x) => x.level === 1 || x.unit)?.level === 2)) : d.kpis;
-    const rows = list.map((k): Row => {
+    const rows = list.map((k, i): Row => {
       const values: Record<number, string> = {}, detail: Record<number, string> = {};
       years.forEach((y) => { const s = stored[k.key]?.[y], v = s ?? fallback(k, y); if (v) values[y] = v; const d = autoDetail[k.key]?.[y]; if (s === undefined && d && auto[k.key]?.[y] !== undefined) detail[y] = d; });
       const filled = years.filter((y) => numOf(values[y]) !== null);
       const latestYear = [...years].reverse().find((y) => values[y] && values[y] !== 'NA');
       const latest = latestYear ? { year: latestYear, value: values[latestYear] } : null;
+      // ข้อหลักที่มีข้อย่อย ไม่มีผลของตัวเอง และไม่ได้คำนวณอัตโนมัติ = ไม่ต้องลงผล (แสดงสีเทา)
+      if (!k.heading && k.level === 1 && list[i + 1]?.level === 2 && !Object.keys(values).length && !NQA_AUTO[k.key]) return { ...k, heading: true, values, detail, latest: null, pass: null, trend: null };
       return { ...k, values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
     });
     return { ...d, rows };
@@ -159,11 +161,11 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
               {d.rows.length === 0 && <tr><td colSpan={cols} className="px-3 py-3 text-xs text-slate-400">ไม่มีตัวชี้วัดระดับหน่วยงานในมิตินี้</td></tr>}
               {d.rows.map((k) => { const parent = Object.keys(FOLD).find((p) => FOLD[p] === k.key); if (folding && FOLDED.has(k.key) && parent && !open.has(parent)) return null; const child = FOLD[k.key]; return (
                 <Fragment key={k.key}>
-                <tr className={k.heading ? 'bg-slate-50/60' : folding && FOLDED.has(k.key) ? 'bg-sky-50/40' : 'hover:bg-slate-50'}>
+                <tr className={k.heading ? 'bg-slate-100/80 text-slate-400' : folding && FOLDED.has(k.key) ? 'bg-sky-50/40' : 'hover:bg-slate-50'}>
                   {picked && onPick && <td className="px-2 py-1.5"><input type="checkbox" aria-label={`เลือก ${k.no} ${k.name}`} checked={picked.has(k.key)} onChange={(e) => onPick([k.key], e.target.checked)} /></td>}
                   <td className={`px-2 py-1.5 text-xs text-slate-500 ${k.level === 2 ? 'pl-5' : ''}`}>{k.no}</td>
-                  <td className={`px-2 py-1.5 ${k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'} ${k.heading ? 'font-semibold' : ''}`} title={k.formula || undefined}>{k.name}{folding && child && <button type="button" onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(k.key)) n.delete(k.key); else n.add(k.key); return n; })} className="ml-2 whitespace-nowrap rounded-md border border-sky-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-50">{open.has(k.key) ? '▾ ซ่อนรายหอ' : `▸ ดูอัตรารายหอ${wards?.[child]?.length ? ` (${wards[child].length})` : ''}`}</button>}{NQA_AUTO[k.key]?.[unit ? 'unit' : 'org'] && <span className="mt-0.5 block text-[11px] font-normal text-sky-700">⚙️ {NQA_AUTO[k.key].note}</span>}</td>
-                  <td className="px-2 py-1.5 text-center text-xs font-semibold text-slate-700">{k.target || '—'}</td>
+                  <td className={`px-2 py-1.5 ${k.heading ? 'font-semibold text-slate-500' : k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'}`} title={k.formula || undefined}>{k.name}{folding && child && <button type="button" onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(k.key)) n.delete(k.key); else n.add(k.key); return n; })} className="ml-2 whitespace-nowrap rounded-md border border-sky-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-50">{open.has(k.key) ? '▾ ซ่อนรายหอ' : `▸ ดูอัตรารายหอ${wards?.[child]?.length ? ` (${wards[child].length})` : ''}`}</button>}{NQA_AUTO[k.key]?.[unit ? 'unit' : 'org'] && <span className="mt-0.5 block text-[11px] font-normal text-sky-700">⚙️ {NQA_AUTO[k.key].note}</span>}</td>
+                  <td className={`px-2 py-1.5 text-center text-xs font-semibold ${k.heading ? 'text-slate-400' : 'text-slate-700'}`}>{k.target || '—'}{k.heading && <span className="block whitespace-nowrap text-[10px] font-normal">ไม่ต้องลงผล</span>}</td>
                   {years.map((y) => {
                     const v = k.values[y] ?? '', id = `${k.key}|${y}`;
                     if (edit && !k.heading) return <td key={y} className="px-1 py-1"><input aria-label={`${k.no} ปี ${y}`} value={draft[id] ?? v} onChange={(e) => setDraft((x) => ({ ...x, [id]: e.target.value }))} onBlur={() => onSave(k, y)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} maxLength={40} className="w-full rounded-md border border-slate-200 px-1.5 py-1 text-center text-xs tabular-nums focus:border-purple-400 focus:outline-none" /></td>;

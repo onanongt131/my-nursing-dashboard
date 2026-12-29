@@ -80,6 +80,17 @@ export async function GET(request: NextRequest) {
         if (d > 0) put('6-2', y, (c / d) * 100, `${c}/${d}`);
       }
     } catch (e) { console.error('NQA readmit auto failed', (e as { code?: string })?.code ?? e); }
-    return NextResponse.json({ values, details, wards: Object.fromEntries(Object.entries(wards).map(([k, w]) => [k, Object.values(w).sort((a, b) => a.name.localeCompare(b.name, 'th'))])) }, { headers: { 'Cache-Control': 'private, no-store' } });
+    // วันนอนของหน่วยงาน (ผลรวมจำนวนผู้ป่วยเวรบ่ายรายวัน จากอัตรากำลังรายวัน) ต่อปีงบ · ตัวหารข้อระบุตัวผู้ป่วยผิดคน
+    const patientDays: Record<number, number> = {};
+    if (dept > 0) try {
+      const seen = new Set<string>();
+      for (let o = 0; ; o += 1000) {
+        const { data, error } = await db().from('daily_staffing').select('id,date,shift,nursing_count').eq('department_id', String(dept)).in('shift', ['เวรบ่าย', 'บ่าย']).gte('date', `${2570 - 544}-10-01`).order('id').range(o, o + 999);
+        if (error) throw error;
+        for (const r of data ?? []) { const d = String(r.date ?? '').slice(0, 10), n = Number(r.nursing_count); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || seen.has(d) || !Number.isFinite(n) || n < 0) continue; seen.add(d); const y = Number(d.slice(0, 4)) + 543 + (Number(d.slice(5, 7)) >= 10 ? 1 : 0); patientDays[y] = (patientDays[y] ?? 0) + n; }
+        if ((data?.length ?? 0) < 1000) break;
+      }
+    } catch (e) { console.error('NQA patient days failed', (e as { code?: string })?.code ?? e); }
+    return NextResponse.json({ patientDays, values, details, wards: Object.fromEntries(Object.entries(wards).map(([k, w]) => [k, Object.values(w).sort((a, b) => a.name.localeCompare(b.name, 'th'))])) }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }
 }

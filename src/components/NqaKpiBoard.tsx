@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { BASE_YEARS, BENCH_NAME, BENCH_YEARS, NQA_DIMS, NQA_ICONS, type NqaDim, type NqaKpi } from '@/lib/nqaKpis';
-import { currentFiscalYear, NQA_AUTO, NQA_ROLLUP, ratioOf, npInRangePercent, numOf, passOf, trendOf, type Trend } from '@/lib/nqaEval';
+import { currentFiscalYear, NQA_AUTO, NQA_ROLLUP, ratioOf, ratioValue, npInRangePercent, numOf, passOf, trendOf, type Trend } from '@/lib/nqaEval';
 import { productivityDepartmentName } from '@/lib/productivityReport';
 import { resolveAuditType } from '@/lib/auditFormType';
 
@@ -98,11 +98,12 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   const orgLatest = (k: NqaKpi) => { for (const y of [...years].reverse()) { const v = orgVals[k.key]?.[y] ?? ((BASE_YEARS as readonly number[]).includes(y) ? k.base[y - 2567] : ''); if (v && v !== 'NA') return `${v} (${y})`; } return ''; };
   /** ค่าอัตโนมัติจากข้อมูลในระบบ (ฝ่ายการ): 2-1 Nursing Productivity · ค่าที่ลงผลเองใช้ก่อน */
   const [auto, setAuto] = useState<Values>({});
+  const [patientDays, setPatientDays] = useState<Record<number, number>>({}); // วันนอนหน่วยงานรายปีงบ
   const [autoDetail, setAutoDetail] = useState<Values>({}); // ตัวตั้ง/ตัวหารของค่าอัตโนมัติ
   const [wards, setWards] = useState<Record<string, Ward[]>>({});
   useEffect(() => {
     let live = true;
-    const audit = fetch(`/api/nqa-auto?department_id=${departmentId ?? 0}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((b) => { if (b?.wards && live) setWards(b.wards); return { values: (b?.values ?? {}) as Values, details: (b?.details ?? {}) as Values }; }).catch(() => ({ values: {} as Values, details: {} as Values }));
+    const audit = fetch(`/api/nqa-auto?department_id=${departmentId ?? 0}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((b) => { if (b?.wards && live) setWards(b.wards); if (b?.patientDays && live) setPatientDays(b.patientDays); return { values: (b?.values ?? {}) as Values, details: (b?.details ?? {}) as Values }; }).catch(() => ({ values: {} as Values, details: {} as Values }));
     const np = unit ? Promise.resolve([] as (readonly [number, { value: string; detail: string } | null])[]) : Promise.all(years.filter((y) => y <= 2570).map(async (y) => {
       const r = await fetch(`/api/productivity-report?fiscal_year=${y}`, { cache: 'no-store' }).catch(() => null);
       const b = r?.ok ? await r.json().catch(() => null) : null;
@@ -135,16 +136,17 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
           return;
         }
         const v = s ?? fallback(k, y); if (v) values[y] = v; const d = autoDetail[k.key]?.[y]; if (s === undefined && d && auto[k.key]?.[y] !== undefined) detail[y] = d; const nd = storedNd[k.key]?.[y]; if (s !== undefined && nd) detail[y] = `${nd.n.toLocaleString('en-US')}/${nd.d.toLocaleString('en-US')}`; });
+      const nk = NUM_FROM_KIDS[k.key], numAuto = nk ? Object.fromEntries(years.flatMap((y) => { const ns = nk.map((c) => numOf(stored[c]?.[y] ?? '')).filter((n): n is number => n !== null); return ns.length ? [[y, String(ns.reduce((a, b) => a + b, 0))]] : []; })) : undefined;
+      if (nk && unit) years.forEach((y) => { const n = numAuto?.[y], pd = patientDays[y]; if (stored[k.key]?.[y] === undefined && n !== undefined && pd > 0) { values[y] = ratioValue(Number(n), pd, 100); detail[y] = `${Number(n).toLocaleString('en-US')}/${pd.toLocaleString('en-US')} วันนอน`; } });
       const filled = years.filter((y) => numOf(values[y]) !== null);
       const latestYear = [...years].reverse().find((y) => values[y] && values[y] !== 'NA');
       const latest = latestYear ? { year: latestYear, value: values[latestYear] } : null;
       // ข้อหลักที่มีข้อย่อย ไม่มีผลของตัวเอง และไม่ได้คำนวณอัตโนมัติ = ไม่ต้องลงผล (แสดงสีเทา)
       if (!k.heading && k.level === 1 && list[i + 1]?.level === 2 && !Object.keys(values).length && !NQA_AUTO[k.key] && !ratioOf(k)) return { ...k, heading: true, nd: {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest: null, pass: null, trend: null };
-      const nk = NUM_FROM_KIDS[k.key], numAuto = nk ? Object.fromEntries(years.flatMap((y) => { const ns = nk.map((c) => numOf(stored[c]?.[y] ?? '')).filter((n): n is number => n !== null); return ns.length ? [[y, String(ns.reduce((a, b) => a + b, 0))]] : []; })) : undefined;
-      return { ...k, calc, numAuto, nd: storedNd[k.key] ?? {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
+            return { ...k, calc: calc || !!(nk && unit), numAuto, nd: storedNd[k.key] ?? {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
     });
     return { ...d, rows };
-  }), [departmentName, chosen, stored, storedNd, auto, autoDetail, benchRaw, notes, orgVals, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [departmentName, chosen, patientDays, stored, storedNd, auto, autoDetail, benchRaw, notes, orgVals, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const summary = (rows: Row[]) => { const judged = rows.filter((r) => !r.heading && r.pass !== null); return { total: rows.filter((r) => !r.heading).length, passed: judged.filter((r) => r.pass).length, failed: judged.filter((r) => r.pass === false).length }; };
   const shown = dim ? dims.filter((d) => d.no === dim) : dims;

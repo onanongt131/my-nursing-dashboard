@@ -32,7 +32,14 @@ export function trendOf(target: string, points: { year: number; v: number }[]): 
 export function currentFiscalYear(d = new Date()) { return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); }
 
 /** ตัวชี้วัดที่คำนวณอัตโนมัติจากข้อมูลในระบบ (ระดับฝ่ายการ) */
-export const NQA_AUTO: Record<string, string> = { '2-1': 'คำนวณจากหน้า Nursing Productivity: หน่วยงานที่ค่าเฉลี่ยทั้งปีอยู่ในเกณฑ์ 90–110 ÷ หน่วยงานทั้งหมดที่มีข้อมูล × 100' };
+/** org = ใช้ในหน้าฝ่ายการ · unit = ใช้ในหน่วยงาน */
+export const NQA_AUTO: Record<string, { note: string; org: boolean; unit: boolean }> = {
+  '2-1': { note: 'คำนวณจากหน้า Nursing Productivity: หน่วยงานที่ค่าเฉลี่ยทั้งปีอยู่ในเกณฑ์ 90–110 ÷ หน่วยงานทั้งหมดที่มีข้อมูล × 100', org: true, unit: false },
+  '5-1': { note: 'คำนวณจาก Audit chart: หน่วยงานที่ความสมบูรณ์ของบันทึก (ข้อ 1.1) ผ่านเป้าหมาย ÷ หน่วยงานที่มีผล Audit × 100', org: true, unit: false },
+  '5-2': { note: 'คำนวณจาก Audit chart: คะแนนบันทึกทั้งฉบับ (A+P+I+E+D/C) ÷ คะแนนเต็ม × 100', org: true, unit: true },
+  '5-3': { note: 'คำนวณจาก Audit chart: หน่วยงานที่อัตราการใช้กระบวนการพยาบาล (ข้อ 2.1) ผ่านเป้าหมาย ÷ หน่วยงานที่มีผล Audit × 100', org: true, unit: false },
+  '5-4': { note: 'คำนวณจาก Audit chart: คะแนนเฉพาะ A+P+I+E ÷ คะแนนเต็ม × 100', org: true, unit: true },
+};
 /** ร้อยละของหน่วยงานที่ Productivity เฉลี่ยทั้งปีอยู่ในช่วง 90–110 (ค่าเฉลี่ยรายเดือนเหมือนหน้า Productivity) */
 export function npInRangePercent(items: { department_name?: string; month?: unknown; np_value?: unknown }[], year: number, nameOf: (n: string, y: string) => string): string | null {
   const byDept = new Map<string, Map<number, number>>();

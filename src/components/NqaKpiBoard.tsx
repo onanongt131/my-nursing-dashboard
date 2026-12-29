@@ -33,15 +33,16 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   /** ค่าอัตโนมัติจากข้อมูลในระบบ (ฝ่ายการ): 2-1 Nursing Productivity · ค่าที่ลงผลเองใช้ก่อน */
   const [auto, setAuto] = useState<Values>({});
   useEffect(() => {
-    if (unit) return;
     let live = true;
-    Promise.all(years.filter((y) => y <= 2570).map(async (y) => {
+    const audit = fetch(`/api/nqa-auto?department_id=${departmentId ?? 0}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((b) => (b?.values ?? {}) as Values).catch(() => ({} as Values));
+    const np = unit ? Promise.resolve([] as (readonly [number, string | null])[]) : Promise.all(years.filter((y) => y <= 2570).map(async (y) => {
       const r = await fetch(`/api/productivity-report?fiscal_year=${y}`, { cache: 'no-store' }).catch(() => null);
       const b = r?.ok ? await r.json().catch(() => null) : null;
       return [y, Array.isArray(b?.items) ? npInRangePercent(b.items, y, productivityDepartmentName) : null] as const;
-    })).then((res) => { if (!live) return; const v: Record<number, string> = {}; res.forEach(([y, p]) => { if (p !== null) v[y] = p; }); setAuto({ '2-1': v }); });
+    }));
+    Promise.all([audit, np]).then(([a, res]) => { if (!live) return; const v: Record<number, string> = {}; res.forEach(([y, p]) => { if (p !== null) v[y] = p; }); setAuto(unit ? a : { ...a, '2-1': v }); });
     return () => { live = false; };
-  }, [unit, years]);
+  }, [unit, years, departmentId]);
   const fallback = (k: NqaKpi, y: number) => auto[k.key]?.[y] ?? (!unit && (BASE_YEARS as readonly number[]).includes(y) ? k.base[y - 2567] : '');
 
   /** ตัวชี้วัดที่แสดง: หน่วยงานไม่รวมตัวชี้วัดระดับฝ่ายการ และหัวข้อที่ไม่มีข้อย่อยเหลือ */
@@ -152,7 +153,7 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
                 <tr key={k.key} className={k.heading ? 'bg-slate-50/60' : 'hover:bg-slate-50'}>
                   {picked && onPick && <td className="px-2 py-1.5"><input type="checkbox" aria-label={`เลือก ${k.no} ${k.name}`} checked={picked.has(k.key)} onChange={(e) => onPick([k.key], e.target.checked)} /></td>}
                   <td className={`px-2 py-1.5 text-xs text-slate-500 ${k.level === 2 ? 'pl-5' : ''}`}>{k.no}</td>
-                  <td className={`px-2 py-1.5 ${k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'} ${k.heading ? 'font-semibold' : ''}`} title={k.formula || undefined}>{k.name}{NQA_AUTO[k.key] && !unit && <span className="mt-0.5 block text-[11px] font-normal text-sky-700">⚙️ {NQA_AUTO[k.key]}</span>}</td>
+                  <td className={`px-2 py-1.5 ${k.level === 2 ? 'pl-5 text-slate-700' : 'font-medium text-slate-800'} ${k.heading ? 'font-semibold' : ''}`} title={k.formula || undefined}>{k.name}{NQA_AUTO[k.key]?.[unit ? 'unit' : 'org'] && <span className="mt-0.5 block text-[11px] font-normal text-sky-700">⚙️ {NQA_AUTO[k.key].note}</span>}</td>
                   <td className="px-2 py-1.5 text-center text-xs font-semibold text-slate-700">{k.target || '—'}</td>
                   {years.map((y) => {
                     const v = k.values[y] ?? '', id = `${k.key}|${y}`;

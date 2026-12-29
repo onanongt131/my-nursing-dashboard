@@ -78,7 +78,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   const [rowEdit, setRowEdit] = useState<Row | null>(null);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const years = useMemo(() => { const last = Math.max(2570, currentFiscalYear()); return Array.from({ length: last - 2565 + 1 }, (_, i) => 2565 + i); }, []);
+  const years = useMemo(() => { const last = Math.max(2570, currentFiscalYear()); return Array.from({ length: last - 2567 + 1 }, (_, i) => 2567 + i); }, []);
 
   const load = () => fetch(`/api/nqa-results?department_id=${departmentId ?? 0}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((b) => {
     if (!b) return;

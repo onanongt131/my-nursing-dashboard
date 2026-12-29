@@ -115,7 +115,7 @@ export default function Strategic() {
       </div>
       {edition === 'new' ? <PlanKpiResults /> : <>
       {/* แถบเลือกยุทธศาสตร์: จัดกลุ่มอยู่ตรงกลาง */}
-<div className="flex w-full min-w-0 gap-2 overflow-x-auto overscroll-x-contain pb-2">
+<div className="grid w-full min-w-0 grid-cols-2 gap-2 pb-2 sm:grid-cols-3 lg:grid-cols-5">
   {strategicGoals.map((goal) => (
     <button
       key={goal.id}
@@ -124,7 +124,7 @@ export default function Strategic() {
         setSelectedDisease("ทั้งหมด"); 
         setSelectedKpi(null); 
       }}
-      className={`min-w-[156px] max-w-[260px] shrink-0 rounded-xl border px-4 py-3 text-center text-sm font-semibold whitespace-normal transition-all ${
+      className={`flex min-h-16 w-full items-center justify-center rounded-xl border px-4 py-3 text-center text-sm font-semibold whitespace-normal transition-all ${
         selectedStrategic === goal.id 
           ? "bg-purple-400 text-white border-purple-600 shadow-md" 
           : "bg-white text-gray-700 hover:bg-purple-50 border-gray-200"

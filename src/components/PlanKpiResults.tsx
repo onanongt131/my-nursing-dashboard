@@ -29,17 +29,18 @@ export default function PlanKpiResults() {
 
   return (
     <div className="space-y-4">
-      <div className="flex w-full min-w-0 gap-2 overflow-x-auto pb-2">
+      <div className="grid w-full min-w-0 grid-cols-2 gap-2 pb-2 sm:grid-cols-3 lg:grid-cols-5">
         {doc.strategies.map((s) => (
           <button key={s.no} type="button" onClick={() => setNo(s.no)}
-            className={`flex min-h-16 shrink-0 flex-col items-start justify-center rounded-2xl border px-5 py-2 text-left text-sm font-medium transition ${s.no === strategy.no ? 'border-emerald-700 bg-emerald-700 text-white shadow-md' : 'border-gray-200 bg-white text-gray-700 hover:bg-emerald-50'}`}>
+            className={`flex min-h-16 w-full flex-col items-center justify-center rounded-xl border px-4 py-3 text-center text-sm font-medium transition ${s.no === strategy.no ? 'border-emerald-700 bg-emerald-700 text-white shadow-md' : 'border-gray-200 bg-white text-gray-700 hover:bg-emerald-50'}`}>
             <span className="text-[11px] opacity-80">ยุทธศาสตร์ที่ {s.no} · {count(s)} ตัวชี้วัด</span>
-            <span className="max-w-72 font-bold">{s.nurseTitle || s.name}</span>
+            <span className="font-bold">{s.name}</span>
           </button>
         ))}
       </div>
       <div className="rounded-2xl border border-emerald-100 bg-emerald-50/50 px-5 py-4">
         <p className="text-lg font-bold text-emerald-900">ยุทธศาสตร์ที่ {strategy.no}: {strategy.name}</p>
+        {strategy.nurseTitle && <p className="mt-0.5 text-base font-semibold text-emerald-800">{strategy.nurseTitle}</p>}
         {strategy.nurseGoal && <p className="mt-1 text-sm text-emerald-800">เป้าประสงค์: {strategy.nurseGoal}</p>}
         <p className="mt-1 text-xs text-gray-500">{doc.title} · {doc.period}{status !== 'approved' ? ' · ฉบับร่าง (ยังไม่รับรอง)' : ''}</p>
       </div>

@@ -3,7 +3,30 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { fetchKpis } from '@/lib/kpiReportClient';
 import { fmtNum, kpiResult } from '@/lib/kpiPerformance';
-import { PLAN_SEED, type PlanDoc } from '@/lib/planSeed';
+import { PLAN_SEED, type PlanDoc, type PlanKpi } from '@/lib/planSeed';
+import { PLAN_KPI_DICT, type PlanKpiDict } from '@/lib/planKpiDict';
+
+const FREQ: Record<string, string> = { monthly: 'รายเดือน', quarterly: 'รายไตรมาส', 'half-yearly': 'ราย 6 เดือน', yearly: 'รายปี' };
+const dictOf = (k: PlanKpi): PlanKpiDict | undefined => k.dict ?? (k.code ? PLAN_KPI_DICT[k.code] : undefined);
+
+/** วิธีเก็บข้อมูลของตัวชี้วัด จาก KPI Dictionary */
+function HowToCollect({ d, unit }: { d: PlanKpiDict | undefined; unit?: string }) {
+  if (!d) return <p className="text-xs text-gray-500">ยังไม่มีรายละเอียดใน KPI Dictionary — เพิ่มได้ที่ บริหารยุทธศาสตร์ NSO → KPI Dictionary</p>;
+  const row = (label: string, v: string | null | undefined) => v ? <div className="grid grid-cols-[7.5rem_1fr] gap-2"><dt className="font-semibold text-gray-600">{label}</dt><dd className="text-gray-800">{v}</dd></div> : null;
+  const formula = d.numerator ? (d.denominator ? `(A ÷ B)${d.multiplier ? ` × ${d.multiplier.toLocaleString('th-TH')}` : ''}` : 'นับจำนวน A') : '';
+  return (
+    <dl className="space-y-1.5 text-xs">
+      {row('นิยาม', d.definition)}
+      {row('วัตถุประสงค์', d.objective)}
+      {row('ตัวตั้ง (A)', d.numerator)}
+      {row('ตัวหาร (B)', d.denominator)}
+      {row('สูตรคำนวณ', formula && `${formula}${unit ? ` · หน่วย: ${unit}` : ''}`)}
+      {row('ความถี่ในการเก็บ', FREQ[d.frequency] ?? '')}
+      {row('แหล่งข้อมูล / วิธีเก็บ', d.dataSource)}
+      {row('ผู้รับผิดชอบ', d.owner)}
+    </dl>
+  );
+}
 
 /** ตัวชี้วัดตามแผนยุทธศาสตร์ฉบับใหม่ (2570–2574): ผลรายปีจากตัวชี้วัดที่เชื่อมไว้ (kpiIds) */
 export default function PlanKpiResults() {
@@ -11,6 +34,7 @@ export default function PlanKpiResults() {
   const [status, setStatus] = useState('');
   const [kpis, setKpis] = useState<Map<number, any>>(new Map());
   const [no, setNo] = useState(1);
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     Promise.all([
@@ -44,6 +68,10 @@ export default function PlanKpiResults() {
         {strategy.nurseGoal && <p className="mt-1 text-sm text-emerald-800">เป้าประสงค์: {strategy.nurseGoal}</p>}
         <p className="mt-1 text-xs text-gray-500">{doc.title} · {doc.period}{status !== 'approved' ? ' · ฉบับร่าง (ยังไม่รับรอง)' : ''}</p>
       </div>
+      <div className="flex justify-end">
+        {(() => { const ids = strategy.subs.flatMap((u) => u.kpis.map((k, i) => k.code ?? `${u.code}-${i}`)); const all = ids.length > 0 && ids.every((x) => open.has(x));
+          return <button type="button" onClick={() => setOpen(all ? new Set() : new Set(ids))} className="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">{all ? 'ซ่อนวิธีเก็บข้อมูลทั้งหมด' : '📋 แสดงวิธีเก็บข้อมูลทุกตัวชี้วัด'}</button>; })()}
+      </div>
       <div className="overflow-x-auto rounded-2xl border border-gray-100 bg-white shadow-sm">
         <table className="w-full min-w-[860px] text-sm">
           <thead className="bg-gray-50 text-xs text-gray-600">
@@ -55,10 +83,12 @@ export default function PlanKpiResults() {
                 <tr className="bg-emerald-50/40"><td colSpan={3 + years.length} className="px-3 py-2 font-bold text-emerald-900">กลยุทธ์ {u.code} {u.name}</td></tr>
                 {u.kpis.map((k, i) => {
                   const linked = (k.kpiIds ?? []).map((id) => kpis.get(id)).filter(Boolean);
+                  const id = k.code ?? `${u.code}-${i}`, isOpen = open.has(id);
                   return (
-                    <tr key={`${u.code}-${i}`} className="hover:bg-gray-50">
+                    <Fragment key={`${u.code}-${i}`}>
+                    <tr className="hover:bg-gray-50">
                       <td className="px-3 py-2 text-xs text-gray-500">{k.code ?? ''}</td>
-                      <td className="px-3 py-2 text-gray-800">{k.name}{!linked.length && <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">ตัวชี้วัดใหม่ · ยังไม่มีข้อมูล</span>}</td>
+                      <td className="px-3 py-2 text-gray-800"><button type="button" aria-expanded={isOpen} onClick={() => setOpen((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; })} className="text-left hover:text-emerald-800"><span className="mr-1 text-xs text-emerald-700">{isOpen ? '▾' : '▸'}</span>{k.name}</button>{!linked.length && <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">ตัวชี้วัดใหม่ · ยังไม่มีข้อมูล</span>}</td>
                       <td className="px-3 py-2 text-center text-xs font-semibold text-gray-700">{k.target}{k.unit && !String(k.target).includes(k.unit) ? ` ${k.unit}` : ''}</td>
                       {years.map((y, yi) => {
                         const rs = linked.map((x) => kpiResult(x, y)).filter(Boolean) as { value: number; pass: boolean }[];
@@ -68,6 +98,8 @@ export default function PlanKpiResults() {
                         </td>;
                       })}
                     </tr>
+                    {isOpen && <tr className="bg-emerald-50/30"><td /><td colSpan={2 + years.length} className="px-3 pb-3 pt-1"><div className="rounded-xl border border-emerald-100 bg-white p-3"><p className="mb-2 text-xs font-bold text-emerald-900">วิธีการเก็บข้อมูล</p><HowToCollect d={dictOf(k)} unit={k.unit} /></div></td></tr>}
+                    </Fragment>
                   );
                 })}
               </Fragment>
@@ -75,7 +107,7 @@ export default function PlanKpiResults() {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-gray-500">ผลรายปีจากตัวชี้วัดที่เชื่อมไว้ในแผน (สีเขียว = ผ่านเป้าหมาย · สีแดง = ไม่ผ่าน) · แก้ไขแผนและการเชื่อมตัวชี้วัดได้ที่ บริหารยุทธศาสตร์ NSO → แผนยุทธศาสตร์</p>
+      <p className="text-xs text-gray-500">กดชื่อตัวชี้วัดเพื่อดูวิธีการเก็บข้อมูล · ผลรายปีจากตัวชี้วัดที่เชื่อมไว้ในแผน (สีเขียว = ผ่านเป้าหมาย · สีแดง = ไม่ผ่าน) · แก้ไขแผนและการเชื่อมตัวชี้วัดได้ที่ บริหารยุทธศาสตร์ NSO → แผนยุทธศาสตร์</p>
     </div>
   );
 }

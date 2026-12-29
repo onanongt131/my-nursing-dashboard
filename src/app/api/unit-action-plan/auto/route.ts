@@ -50,13 +50,15 @@ export async function GET(request: NextRequest) {
       readAll('iv_care_complications', 'id,record_date,complication,grade', (x) => x.gte('record_date', start).lt('record_date', end)),
     ]);
     const [fallSum, fallInc, np, readmit] = await Promise.all([
-      readAll('fall_monthly_summary', 'id,fiscal_year,month', (x) => x.eq('fiscal_year', fy)),
+      // fall_monthly_summary.fiscal_year เก็บเป็นปี พ.ศ. ของเดือนนั้น (ไม่ใช่ปีงบ) · ต.ค.–ธ.ค. ของปีงบ fy อยู่ในปี fy-1
+      readAll('fall_monthly_summary', 'id,fiscal_year,month', (x) => x.in('fiscal_year', [fy - 1, fy])),
       readAll('fall_incident_records', 'id,incident_date,severity', (x) => x.gte('incident_date', start).lt('incident_date', end)),
       (async () => { const { data, error } = await db().from('daily_staffing').select('id,department_id,date,np').eq('department_id', String(id)).gte('date', start).lt('date', end).limit(5000); if (error) return []; return (data ?? []) as Record<string, any>[]; })(),
       readmitSeries(id, fy),
     ]);
     const npByMonth = new Map(monthlyProductivity(np as DailyProductivity[], zeroNpIds((await db().from('departments').select('id,Department').eq('id', id)).data ?? [])).map((m) => [m.month, m.np_value]));
     const liveAudit = aggregateNursingAudits(audits.map((r) => ({ ...r, status: 'approved' }))).items as Record<string, any>[];
+    const now = new Date(), thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const cell = (n: number, d: number, k: number): AutoCell => (d > 0 ? { value: Math.round((n / d) * k * 100) / 100, n, d } : null);
     const out: AutoSeries = { audit: [], pressure: [], phlebitis: [], extravasation: [], infiltration: [], fall: [], fallSevere: [], readmit, np: [] };
     for (const p of periods) {
@@ -75,7 +77,8 @@ export async function GET(request: NextRequest) {
       out.infiltration.push(hasIv ? cell(iv('Infiltration', [1, 2, 3, 4]), ivDays, 1000) : null);
       const m = Number(p.slice(5, 7));
       const falls = fallInc.filter((r) => String(r.incident_date).startsWith(p));
-      const hasFall = falls.length > 0 || fallSum.some((r) => Number(r.month) === m);
+      // เดือนที่ผ่านมาแล้ว (ถึงเดือนปัจจุบัน) ที่ไม่มีอุบัติการณ์ = 0 แม้ยังไม่ส่งสรุปรายเดือน
+      const hasFall = falls.length > 0 || fallSum.some((r) => `${Number(r.fiscal_year) - 543}-${String(r.month).padStart(2, '0')}` === p) || p <= thisMonth;
       const severe = falls.filter((r) => ['E', 'F', 'G', 'H', 'I'].includes(String(r.severity || '').toUpperCase())).length;
       out.fall.push(hasFall ? { value: falls.length, n: falls.length, d: 0, note: `${falls.length} ครั้ง (ระดับ E ขึ้นไป ${severe})` } : null);
       out.fallSevere.push(hasFall ? { value: severe, n: severe, d: 0, note: `ระดับ E ขึ้นไป ${severe} ครั้ง จากทั้งหมด ${falls.length}` } : null);

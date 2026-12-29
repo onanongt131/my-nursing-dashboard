@@ -10,15 +10,17 @@ const EXTRAS:{label:string;key:RegExp}[]=[
  {label:'NIPPV',key:/nippv|^niv$|_niv$|bipap/i},
 ];
 const COLUMN_SET=new Set(columns.split(','));
-function withExtras(row:Record<string,unknown>){
+// หอผู้ป่วยจิตเวช (รติพัฒน์) ผู้ป่วยทั้งหอเป็นจิตเวชอยู่แล้ว: ไม่ต้องแสดง "จิตเวช n" ใต้ชื่อหอ
+const PSYCH_WARD=/รติพัฒน์|จิตเวช/;
+function withExtras(row:Record<string,unknown>,wardName=''){
  const out:Record<string,unknown>={};for(const k of COLUMN_SET)out[k]=row[k];
  const extras:{label:string;count:number}[]=[];
- for(const e of EXTRAS){let count=0;for(const [k,v] of Object.entries(row))if(e.key.test(k)&&!COLUMN_SET.has(k)){const n=Number(v);if(Number.isFinite(n))count+=n;}if(count>0)extras.push({label:e.label,count});}
+ for(const e of EXTRAS){if(e.label==='จิตเวช'&&PSYCH_WARD.test(wardName))continue;let count=0;for(const [k,v] of Object.entries(row))if(e.key.test(k)&&!COLUMN_SET.has(k)){const n=Number(v);if(Number.isFinite(n))count+=n;}if(count>0)extras.push({label:e.label,count});}
  out.extras=extras;return out;
 }
 const SIGNATURE=/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
-/** บันทึกปัญหา/เหตุการณ์ • ลงชื่อ ได้: ผู้ดูแลระบบ, หัวหน้าพยาบาล หรือสิทธิ์พิเศษ inspection_report */
-const canRecordInspection=(u:AuditUser)=>['admin','head_nurse'].includes(u.role)||u.permissions.includes('inspection_report');
+/** บันทึกปัญหา/เหตุการณ์ • ลงชื่อ ได้: ผู้ใช้ที่เข้าสู่ระบบและได้รับอนุมัติทุกคน */
+const canRecordInspection=(u:AuditUser)=>!!u; // ผู้ใช้ที่เข้าสู่ระบบและได้รับอนุมัติทุกคน
 type Problem={unit:string;problem:string;action:string};
 
 // All approved signed-in users can read the configured IPD report.
@@ -32,7 +34,7 @@ export async function GET(request:Request){try{
  const departments=(rows||[]).filter(d=>isInspectionWard(d.Department||'')),ids=departments.map(d=>d.id);
  let records:Record<string,unknown>[]=[];
  if(ids.length){const result=await client.from('daily_staffing').select('*').eq('date',date).eq('shift',shift).in('department_id',ids).limit(1000);
- if(result.error)return fail('อ่านรายงานเวรตรวจการไม่สำเร็จ',503);records=(result.data||[]).map(r=>withExtras(r as Record<string,unknown>));}
+ if(result.error)return fail('อ่านรายงานเวรตรวจการไม่สำเร็จ',503);const wardName=new Map(departments.map(d=>[String(d.id),String(d.Department||'')]));records=(result.data||[]).map(r=>withExtras(r as Record<string,unknown>,wardName.get(String((r as Record<string,unknown>).department_id))||''));}
  let er:Record<string,unknown>|null=null,entry:Record<string,unknown>|null=null;
  {let result=await client.from('er_shift_reports').select(erColumns+',inspection_entry').eq('report_date',date).eq('shift',shift).maybeSingle();
  // ยังไม่ได้รัน SQL เพิ่มคอลัมน์ inspection_entry → อ่านแบบเดิม

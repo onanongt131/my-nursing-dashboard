@@ -1,6 +1,7 @@
 'use client';
 import { fetchKpis } from '@/lib/kpiReportClient';
-import { useState, useEffect, useCallback } from 'react';
+import PlanKpiResults from '@/components/PlanKpiResults';
+import { Fragment, useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import AddEntryForm from '@/components/AddEntryForm';
@@ -8,6 +9,8 @@ import { calculateYearlySummary, checkStatus, getYearlyTrend, getButtonStyle } f
 
 export default function Strategic() {
   const [supabase] = useState(() => createClient());
+  const [edition, setEdition] = useState<'old' | 'new'>('old'); // แผนเดิม / แผนใหม่
+  const [openKpi, setOpenKpi] = useState<Set<string>>(new Set()); // แถวที่เปิดดูวิธีเก็บข้อมูล
   const [selectedStrategic, setSelectedStrategic] = useState<string | null>('1');
   const [selectedDisease, setSelectedDisease] = useState("ทั้งหมด");
   const [selectedKpi, setSelectedKpi] = useState<any>(null);
@@ -106,8 +109,14 @@ export default function Strategic() {
 
   return (
     <div className="w-full min-w-0 max-w-full space-y-5 overflow-x-clip animate-in fade-in duration-500">
+      <div role="tablist" aria-label="ฉบับของแผน" className="inline-flex rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
+        {([['old', 'แผนเดิม 2565–2569'], ['new', 'แผนใหม่ 2570–2574']] as const).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={edition === k} onClick={() => setEdition(k)} className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${edition === k ? 'bg-emerald-700 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>{label}</button>
+        ))}
+      </div>
+      {edition === 'new' ? <PlanKpiResults /> : <>
       {/* แถบเลือกยุทธศาสตร์: จัดกลุ่มอยู่ตรงกลาง */}
-<div className="flex w-full min-w-0 gap-2 overflow-x-auto overscroll-x-contain pb-2">
+<div className="grid w-full min-w-0 grid-cols-2 gap-2 pb-2 sm:grid-cols-3 lg:grid-cols-5">
   {strategicGoals.map((goal) => (
     <button
       key={goal.id}
@@ -116,7 +125,7 @@ export default function Strategic() {
         setSelectedDisease("ทั้งหมด"); 
         setSelectedKpi(null); 
       }}
-      className={`min-w-[156px] max-w-[260px] shrink-0 rounded-xl border px-4 py-3 text-center text-sm font-semibold whitespace-normal transition-all ${
+      className={`flex min-h-16 w-full items-center justify-center rounded-xl border px-4 py-3 text-center text-sm font-semibold whitespace-normal transition-all ${
         selectedStrategic === goal.id 
           ? "bg-purple-400 text-white border-purple-600 shadow-md" 
           : "bg-white text-gray-700 hover:bg-purple-50 border-gray-200"
@@ -200,9 +209,10 @@ export default function Strategic() {
                         return matchStrategic && matchDisease;
                       })
                       .map((kpi: any) => (
-                        <tr key={kpi.id} className="hover:bg-gray-50 transition-colors text-sm">
+                        <Fragment key={kpi.id}>
+                        <tr className="hover:bg-gray-50 transition-colors text-sm">
                           {showDiseaseColumn && <td className="min-w-[110px] px-3 py-3 font-medium text-gray-600">{kpi.disease_name || "-"}</td>}
-                          <td className="min-w-[260px] max-w-[390px] break-words px-3 py-3 font-medium leading-relaxed text-gray-900">{kpi.name}</td>
+                          <td className="min-w-[260px] max-w-[390px] break-words px-3 py-3 font-medium leading-relaxed text-gray-900"><button type="button" aria-expanded={openKpi.has(String(kpi.id))} onClick={() => setOpenKpi((p) => { const n = new Set(p), id = String(kpi.id); if (n.has(id)) n.delete(id); else n.add(id); return n; })} className="text-left hover:text-purple-700" title="ดูวิธีการเก็บข้อมูล"><span className="mr-1 text-xs text-purple-600">{openKpi.has(String(kpi.id)) ? '▾' : '▸'}</span>{kpi.name}</button></td>
                           <td className="whitespace-nowrap px-3 py-3 text-center font-bold text-gray-700">{kpi.operator} {kpi.target_value}</td>
                           {[2565, 2566, 2567, 2568, 2569, 2570].map((year) => {
                             const avg = calculateYearlySummary(kpi.kpi_entries || [], year, kpi.Type);
@@ -232,6 +242,8 @@ export default function Strategic() {
                             <button onClick={() => setSelectedKpi(kpi)} className={getButtonStyle(kpi.kpi_entries || [], 'monthly')}>เพิ่ม</button>
                           </td>
                         </tr>
+                        {openKpi.has(String(kpi.id)) && <tr className="bg-purple-50/30"><td colSpan={(showDiseaseColumn ? 1 : 0) + 10} className="px-4 pb-3 pt-1"><KpiCollection kpi={kpi} /></td></tr>}
+                        </Fragment>
                       ))}
                   </tbody>
                 </table>
@@ -343,6 +355,28 @@ export default function Strategic() {
           </div>
         </div>
       )}
+      </>}
+    </div>
+  );
+}
+
+const FREQ_TH: Record<string, string> = { monthly: 'รายเดือน', quarterly: 'รายไตรมาส', 'half-yearly': 'ราย 6 เดือน', yearly: 'รายปี' };
+/** วิธีการเก็บข้อมูลของตัวชี้วัด (จาก KPI Dictionary ในตาราง kpis) */
+function KpiCollection({ kpi }: { kpi: any }) {
+  const v = (x: unknown) => (x === null || x === undefined || String(x).trim() === '' ? '' : String(x));
+  const rows: [string, string][] = [
+    ['นิยาม', v(kpi.definition)], ['ตัวตั้ง (A)', v(kpi.numerator_def)], ['ตัวหาร (B)', v(kpi.denominator_def)],
+    ['สูตรคำนวณ', kpi.Type === 'count' ? 'นับจำนวน A' : v(kpi.numerator_def) ? `(A ÷ B) × ${kpi.multiplier ?? (kpi.Type === 'percent' ? 100 : '…')}` : ''],
+    ['หน่วย', v(kpi.unit)], ['เป้าหมาย', `${v(kpi.operator)} ${v(kpi.target_value)}`.trim()],
+    ['ความถี่ในการเก็บ', FREQ_TH[v(kpi.frequency)] ?? v(kpi.frequency)], ['แหล่งข้อมูล / วิธีเก็บ', v(kpi.data_source)], ['ผู้รับผิดชอบ', v(kpi.owner)],
+  ];
+  const filled = rows.filter(([, x]) => x);
+  return (
+    <div className="rounded-xl border border-purple-100 bg-white p-3">
+      <p className="mb-2 text-xs font-bold text-purple-900">วิธีการเก็บข้อมูล</p>
+      {filled.length <= 1 ? <p className="text-xs text-gray-500">ยังไม่มีรายละเอียดใน KPI Dictionary — เพิ่มได้ที่ บริหารยุทธศาสตร์ NSO → KPI Dictionary</p>
+        : <dl className="space-y-1.5 text-xs">{filled.map(([k, x]) => <div key={k} className="grid grid-cols-[8rem_1fr] gap-2"><dt className="font-semibold text-gray-600">{k}</dt><dd className="whitespace-pre-line text-gray-800">{x}</dd></div>)}</dl>}
+      <p className="mt-2 text-[11px] text-gray-400">บันทึกผลรายเดือนด้วยปุ่ม &quot;เพิ่ม&quot; ท้ายแถว · กดตัวเลขรายปีเพื่อดูผลรายเดือน</p>
     </div>
   );
 }

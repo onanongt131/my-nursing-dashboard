@@ -159,7 +159,19 @@ export function groupBySub(s: UnitSection) {
   const groups = subs.map((u) => ({ code: u.code, name: u.name, items: [] as { k: UnitKpi; index: number }[] }));
   const other = { code: '', name: 'ตัวชี้วัดอื่นของหน่วยงาน', items: [] as { k: UnitKpi; index: number }[] };
   s.kpis.forEach((k, index) => (groups.find((g) => g.code === subOf(k)) ?? other).items.push({ k, index }));
+  for (const g of [...groups, other]) g.items = ivAfterPhlebitis(g.items);
   return [...groups, other].filter((g) => g.items.length);
+}
+
+/** ภาวะแทรกซ้อน IV care (Extravasation, Infiltration) แสดงต่อจาก Phlebitis · ลำดับที่เก็บในแผนไม่เปลี่ยน (index เดิม) */
+const IV_OTHER = /Extravasation|Infiltration/i;
+function ivAfterPhlebitis<T extends { k: UnitKpi }>(items: T[]): T[] {
+  const at = items.findIndex((x) => /Phlebitis/i.test(x.k.name) && !IV_OTHER.test(x.k.name));
+  if (at < 0) return items;
+  const iv = items.filter((x, i) => i !== at && IV_OTHER.test(x.k.name));
+  if (!iv.length) return items;
+  const rest = items.filter((x) => !iv.includes(x)), pos = rest.indexOf(items[at]) + 1;
+  return [...rest.slice(0, pos), ...iv, ...rest.slice(pos)];
 }
 
 /** ร่างจากแผนยุทธศาสตร์ฉบับ 2567–2571 (ตัวชี้วัดอยู่ระดับยุทธศาสตร์ ไม่มีรหัส) · key = คำขึ้นต้นชื่อตัวชี้วัดในแผน */

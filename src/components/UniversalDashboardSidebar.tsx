@@ -42,6 +42,7 @@ const monthly: Item[] = [
   {label:'Re-admit',href:'/dashboard/readmit-report'},
   {label:'จำหน่ายไม่สมัครใจ (AMA)',href:'/dashboard/ama-report'},
   {label:'วันนอนผู้ป่วยใน',href:'/dashboard/inpatient-days'},
+  {label:'อัตราครองเตียง',href:'/dashboard/bed-occupancy'},
 ];
 const dailyReports: Item[] = [
   {label:'รายงานเวรตรวจการ',href:'/dashboard/staffing/inspection-report'},
@@ -57,7 +58,7 @@ function sectionFor(path:string){
   if(path.startsWith('/dashboard/committee'))return 'committee';
   if(path.startsWith('/dashboard/pressure-sore-entry')||path.startsWith('/dashboard/iv-care-entry'))return 'entry';
   if(['/dashboard/category','/dashboard/strategy','/dashboard/rm'].some(p=>path===p||path.startsWith(p+'/')))return 'kpis';
-  if(['/dashboard/productivity','/dashboard/wp-qa','/dashboard/iv-care','/dashboard/audit-chart','/dashboard/fall-report','/dashboard/pressure-sore-report','/dashboard/readmit-report','/dashboard/ama-report','/dashboard/readmit-ama','/dashboard/inpatient-days'].some(p=>path===p||path.startsWith(p+'/')))return 'monthly';
+  if(['/dashboard/productivity','/dashboard/wp-qa','/dashboard/iv-care','/dashboard/audit-chart','/dashboard/fall-report','/dashboard/pressure-sore-report','/dashboard/readmit-report','/dashboard/ama-report','/dashboard/readmit-ama','/dashboard/inpatient-days','/dashboard/bed-occupancy'].some(p=>path===p||path.startsWith(p+'/')))return 'monthly';
   return 'all';
 }
 

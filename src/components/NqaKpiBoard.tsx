@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { BASE_YEARS, BENCH_NAME, BENCH_YEARS, NQA_DIMS, NQA_ICONS, type NqaDim, type NqaKpi } from '@/lib/nqaKpis';
-import { currentFiscalYear, NQA_AUTO, NQA_ROLLUP, ratioOf, ratioValue, npInRangePercent, numOf, passOf, trendOf, type Trend } from '@/lib/nqaEval';
+import { currentFiscalYear, NQA_AUTO, NQA_AUTO_2570_ONLY, NQA_ROLLUP, ratioOf, ratioValue, npInRangePercent, numOf, passOf, trendOf, type Trend } from '@/lib/nqaEval';
 import { productivityDepartmentName } from '@/lib/productivityReport';
 import { resolveAuditType } from '@/lib/auditFormType';
 import { fetchKpis } from '@/lib/kpiReportClient';
@@ -69,7 +69,7 @@ type Ward = { id: number; name: string; values: Record<number, string>; details:
 const FOLD: Record<string, string> = { '5-1': '5-2', '5-3': '5-4' };
 const FOLDED = new Set(Object.values(FOLD));
 type Nd = Record<string, Record<number, { n: number; d: number }>>;
-type Row = NqaKpi & { calc?: boolean; numAuto?: Record<number, string>; nd: Record<number, { n: number; d: number }>; benchValue: string; note: string; compare: string; values: Record<number, string>; detail: Record<number, string>; latest: { year: number; value: string } | null; pass: boolean | null; trend: Trend };
+type Row = NqaKpi & { calc?: boolean; partial?: Record<number, boolean>; numAuto?: Record<number, string>; nd: Record<number, { n: number; d: number }>; benchValue: string; note: string; compare: string; values: Record<number, string>; detail: Record<number, string>; latest: { year: number; value: string } | null; pass: boolean | null; trend: Trend };
 
 /** ตัวชี้วัดคุณภาพการพยาบาล 6 มิติ · ไม่ระบุหน่วยงาน = ระดับฝ่ายการพยาบาล · ระบุ = ตัวชี้วัดของหน่วยงาน (ไม่รวมตัวชี้วัดระดับฝ่ายการ) */
 export default function NqaKpiBoard({ departmentId, departmentName }: { departmentId?: number; departmentName?: string }) {
@@ -115,12 +115,13 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   const orgLatest = (k: NqaKpi) => { for (const y of [...years].reverse()) { const v = orgVals[k.key]?.[y] ?? ((BASE_YEARS as readonly number[]).includes(y) ? k.base[y - 2567] : ''); if (v && v !== 'NA') return `${v} (${y})`; } return ''; };
   /** ค่าอัตโนมัติจากข้อมูลในระบบ (ฝ่ายการ): 2-1 Nursing Productivity · ค่าที่ลงผลเองใช้ก่อน */
   const [auto, setAuto] = useState<Values>({});
+  const [partial, setPartial] = useState<Record<string, Record<number, boolean>>>({}); // ค่าอัตโนมัติที่หน่วยงานยังลงไม่ครบ
   const [patientDays, setPatientDays] = useState<Record<number, number>>({}); // วันนอนหน่วยงานรายปีงบ
   const [autoDetail, setAutoDetail] = useState<Values>({}); // ตัวตั้ง/ตัวหารของค่าอัตโนมัติ
   const [wards, setWards] = useState<Record<string, Ward[]>>({});
   useEffect(() => {
     let live = true;
-    const audit = fetch(`/api/nqa-auto?department_id=${departmentId ?? 0}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((b) => { if (b?.wards && live) setWards(b.wards); if (b?.patientDays && live) setPatientDays(b.patientDays); return { values: (b?.values ?? {}) as Values, details: (b?.details ?? {}) as Values }; }).catch(() => ({ values: {} as Values, details: {} as Values }));
+    const audit = fetch(`/api/nqa-auto?department_id=${departmentId ?? 0}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((b) => { if (b?.wards && live) setWards(b.wards); if (b?.patientDays && live) setPatientDays(b.patientDays); if (b?.partial && live) setPartial(b.partial); return { values: (b?.values ?? {}) as Values, details: (b?.details ?? {}) as Values }; }).catch(() => ({ values: {} as Values, details: {} as Values }));
     const np = unit ? Promise.resolve([] as (readonly [number, { value: string; detail: string } | null])[]) : Promise.all(years.filter((y) => y <= 2570).map(async (y) => {
       const r = await fetch(`/api/productivity-report?fiscal_year=${y}`, { cache: 'no-store' }).catch(() => null);
       const b = r?.ok ? await r.json().catch(() => null) : null;
@@ -142,7 +143,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       const kids = NQA_ROLLUP.has(k.key) ? d.kpis.slice(at + 1, end < 0 ? undefined : end) : [];
       if (kids.length) k = { ...k, heading: false, target: k.target || kids[0].target };
       const share = shareKids(k.key, unit, isOpdUnit(departmentName));
-      const calc = kids.length > 0 || !!share || !!(unit && NQA_AUTO[k.key]?.unit);
+      const calc = kids.length > 0 || !!share || !!(unit && NQA_AUTO[k.key]?.unit && !NQA_AUTO_2570_ONLY.has(k.key));
       years.forEach((y) => {
         const s = stored[k.key]?.[y];
         if (s === undefined && kids.length) { const ns = kids.map((c) => numOf(stored[c.key]?.[y] ?? fallback(c, y))).filter((n): n is number => n !== null); if (ns.length) { values[y] = String(Math.round((ns.reduce((a, b) => a + b, 0) / ns.length) * 100) / 100); } return; }
@@ -161,10 +162,10 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       const latest = latestYear ? { year: latestYear, value: values[latestYear] } : null;
       // ข้อหลักที่มีข้อย่อย ไม่มีผลของตัวเอง และไม่ได้คำนวณอัตโนมัติ = ไม่ต้องลงผล (แสดงสีเทา)
       if (!k.heading && k.level === 1 && list[i + 1]?.level === 2 && !Object.keys(values).length && !NQA_AUTO[k.key] && !ratioOf(k)) return { ...k, heading: true, nd: {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest: null, pass: null, trend: null };
-            return { ...k, calc: calc || !!(nk && unit), numAuto, nd: storedNd[k.key] ?? {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
+            return { ...k, partial: Object.fromEntries(years.filter((y) => partial[k.key]?.[y] && stored[k.key]?.[y] === undefined).map((y) => [y, true])), calc: calc || !!(nk && unit), numAuto, nd: storedNd[k.key] ?? {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
     });
     return { ...d, rows };
-  }), [departmentName, chosen, patientDays, stored, storedNd, auto, autoDetail, benchRaw, notes, orgVals, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [departmentName, chosen, partial, patientDays, stored, storedNd, auto, autoDetail, benchRaw, notes, orgVals, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const summary = (rows: Row[]) => { const judged = rows.filter((r) => !r.heading && r.pass !== null); return { total: rows.filter((r) => !r.heading).length, passed: judged.filter((r) => r.pass).length, failed: judged.filter((r) => r.pass === false).length }; };
   const shown = dim ? dims.filter((d) => d.no === dim) : dims;
@@ -308,7 +309,8 @@ function NqaTable({ dims, years, unit, edit, draft, setDraft, onSave, picked, on
                     if (start >= 2569 && before.length && y < start) return y === before[0] ? <td key={y} colSpan={before.length} className="py-1.5 pl-2 pr-0"><span className="flex items-center text-sky-600" title={`เริ่มเก็บปี ${start}`}><span className="whitespace-nowrap rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">เริ่มเก็บปี {start}</span><span aria-hidden className="ml-1 h-px flex-1 bg-sky-300" /><span aria-hidden className="-ml-0.5 text-[10px] leading-none">▶</span></span></td> : null;
                     if (edit && !k.heading && !ratioOf(k) && !(unit && k.calc)) return <td key={y} className="px-1 py-1"><input aria-label={`${k.no} ปี ${y}`} value={draft[id] ?? v} onChange={(e) => setDraft((x) => ({ ...x, [id]: e.target.value }))} onBlur={() => onSave(k, y)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} maxLength={40} className="w-full rounded-md border border-slate-200 px-1.5 py-1 text-center text-xs tabular-nums focus:border-purple-400 focus:outline-none" /></td>;
                     const p = v ? passOf(k.target, v) : null;
-                    return <td key={y} className={`px-2 py-1.5 text-center text-xs tabular-nums ${p === true ? 'text-emerald-700' : p === false ? 'text-rose-600' : 'text-slate-500'}`}>{v || <span className="text-slate-300">—</span>}{k.detail[y] && <span className="mt-0.5 block whitespace-normal text-[10px] font-normal leading-tight text-slate-500">{k.detail[y].split(' · ').map((t) => <span key={t} className="block whitespace-nowrap">{t.replace(/ (หน่วยงาน|คะแนน)$/, '')}</span>)}</span>}</td>;
+                    const part = !!k.partial?.[y];
+                    return <td key={y} title={part ? 'ยังลงข้อมูลไม่ครบ (บางหน่วยงาน/บางเดือน) · ค่านี้อาจเปลี่ยน' : undefined} className={`px-2 py-1.5 text-center text-xs tabular-nums ${part ? 'bg-violet-50 font-semibold italic text-violet-700 outline-dashed outline-1 -outline-offset-2 outline-violet-300' : p === true ? 'text-emerald-700' : p === false ? 'text-rose-600' : 'text-slate-500'}`}>{part && <span className="mb-0.5 block whitespace-nowrap text-[9px] font-bold not-italic text-violet-500">ยังลงไม่ครบ</span>}{v || <span className="text-slate-300">—</span>}{k.detail[y] && <span className="mt-0.5 block whitespace-normal text-[10px] font-normal leading-tight text-slate-500">{k.detail[y].split(' · ').map((t) => <span key={t} className="block whitespace-nowrap">{t.replace(/ (หน่วยงาน|คะแนน)$/, '')}</span>)}</span>}</td>;
                   })}
                   <td className="px-2 py-1.5 text-center text-xs font-bold">{k.pass === true ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">✓ ผ่าน</span> : k.pass === false ? <span className="whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-rose-700">✗ ไม่ผ่าน</span> : <span className="text-slate-300">—</span>}</td>
                   <td className="px-1 py-1.5 text-center">{k.heading ? null : <Spark t={k.trend} />}</td>

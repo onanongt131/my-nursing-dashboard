@@ -43,6 +43,9 @@ export const NQA_AUTO: Record<string, { note: string; org: boolean; unit: boolea
   '4-17': { note: 'สรุปรวมจากข้อย่อย: ค่าเฉลี่ยของมาตรฐานรายโรคที่มีผล', org: true, unit: true },
   '6-46': { note: 'สรุปรวมจากข้อย่อย: ค่าเฉลี่ยของผู้ป่วยรายโรค/กลุ่มที่มีผล', org: true, unit: true },
   '1-1': { note: 'คำนวณจากตัวชี้วัดแผนยุทธศาสตร์ (แผนเดิม) ยุทธศาสตร์ที่ 1, 4, 5: จำนวนตัวชี้วัดที่ผ่านเป้า ÷ ตัวชี้วัดที่มีผล × 100 (ปี 2567–2569)', org: true, unit: false },
+  '6-32': { note: 'ปี 2570 ดึงจากข้อมูล IV care ที่ลงไว้: Phlebitis ระดับ 3–4 ÷ จำนวนตำแหน่ง IV × 100', org: true, unit: true },
+  '6-33': { note: 'ปี 2570 ดึงจากข้อมูล IV care ที่ลงไว้: Extravasation ÷ จำนวนตำแหน่ง IV × 100', org: true, unit: true },
+  '6-35': { note: 'ปี 2570 ดึงจากข้อมูล IV care ที่ลงไว้: Infiltration ÷ จำนวนตำแหน่ง IV × 100', org: true, unit: true },
   '6-2': { note: 'คำนวณจากข้อมูล Re-admit ที่หน่วยงานลง: จำนวนราย ÷ จำหน่ายเดือนก่อน × 100', org: true, unit: true },
   '5-4': { note: 'คำนวณจาก Audit chart: คะแนน A+P+I+E ÷ คะแนนเต็มของ A+P+I+E × 100', org: true, unit: true },
 };
@@ -83,3 +86,6 @@ export function ratioOf(k: { formula: string; name?: string }): { mult: number; 
   return { mult, num: clean(f.slice(0, i)), den: clean(f.slice(i + 1)) };
 }
 export const ratioValue = (n: number, d: number, mult: number) => String(Math.round((n / d) * mult * 100) / 100);
+
+/** ค่าอัตโนมัติเฉพาะปี 2570 · ปีก่อนหน้ายังลงผลเองได้ */
+export const NQA_AUTO_2570_ONLY = new Set(['6-32', '6-33', '6-35']);

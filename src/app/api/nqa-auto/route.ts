@@ -4,6 +4,7 @@ import { aggregateNursingAudits } from '@/lib/audits/report';
 import { NQA_DIMS } from '@/lib/nqaKpis';
 import { currentFiscalYear, passOf } from '@/lib/nqaEval';
 import { readmitAttributor } from '@/lib/readmitAttribution';
+import { aggregateIvCare, ivFraction } from '@/lib/ivCareReport';
 import { isRevisitReportUnit } from '@/lib/revisitUnits';
 
 export const runtime = 'nodejs';
@@ -80,6 +81,27 @@ export async function GET(request: NextRequest) {
         if (d > 0) put('6-2', y, (c / d) * 100, `${c}/${d}`);
       }
     } catch (e) { console.error('NQA readmit auto failed', (e as { code?: string })?.code ?? e); }
+    // 6-32/6-33/6-35 IV care ปี 2570: Phlebitis (ระดับ 3–4) / Extravasation / Infiltration ÷ จำนวนตำแหน่ง IV × 100
+    // ลงไม่ครบ = หน่วยงานที่ลงข้อมูล IV ยังไม่มีสรุปครบทุกเดือนที่ผ่านมาแล้วของปีงบ
+    const partial: Record<string, Record<number, boolean>> = {};
+    try {
+      const all = async (table: string, cols: string, f: (q: any) => any) => { const out: Record<string, any>[] = []; for (let o = 0; ; o += 1000) { let q = f(db().from(table).select(cols)).eq('status', 'approved'); if (dept > 0) q = q.eq('department_id', dept); const { data, error } = await q.order('id').range(o, o + 999); if (error) throw error; out.push(...(data ?? [])); if ((data?.length ?? 0) < 1000) return out; } };
+      const [sums, inc] = await Promise.all([
+        all('iv_care_monthly_summaries', 'id,department_id,audit_month,total_sites,total_punctures,first_attempt_punctures,total_infusion_days,status', (q) => q.gte('audit_month', '2026-10').lt('audit_month', '2027-10')),
+        all('iv_care_complications', 'id,department_id,record_date,complication,grade,status', (q) => q.gte('record_date', '2026-10-01').lt('record_date', '2027-10-01')),
+      ]);
+      const rows = aggregateIvCare(sums, inc, false).items;
+      const now = new Date(), cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const months: string[] = []; for (let d = new Date(Date.UTC(2026, 9, 1)); ; d.setUTCMonth(d.getUTCMonth() + 1)) { const m = d.toISOString().slice(0, 7); if (m >= cur || m >= '2027-10') break; months.push(m); }
+      const units = [...new Set(rows.map((r) => String(r.department_id)))];
+      const done = new Set(rows.filter((r) => r.has_summary).map((r) => `${r.department_id}:${r.audit_month}`));
+      const incomplete = units.length === 0 || units.some((u) => months.some((m) => !done.has(`${u}:${m}`)));
+      for (const [key, metric] of [['6-32', 'phlebitis'], ['6-33', 'extravasation'], ['6-35', 'infiltration']] as const) {
+        const pairs = rows.map((r) => ivFraction(r, metric)).filter((v): v is { n: number; d: number } => v !== null);
+        const n = pairs.reduce((t, v) => t + v.n, 0), d = pairs.reduce((t, v) => t + v.d, 0);
+        if (d > 0) { put(key, 2570, (n / d) * 100, `${n.toLocaleString('en-US')}/${d.toLocaleString('en-US')}`); if (incomplete) (partial[key] ??= {})[2570] = true; }
+      }
+    } catch (e) { console.error('NQA IV care auto failed', (e as { code?: string })?.code ?? e); }
     // วันนอนของหน่วยงาน (ผลรวมจำนวนผู้ป่วยเวรบ่ายรายวัน จากอัตรากำลังรายวัน) ต่อปีงบ · ตัวหารข้อระบุตัวผู้ป่วยผิดคน
     const patientDays: Record<number, number> = {};
     if (dept > 0) try {
@@ -91,6 +113,6 @@ export async function GET(request: NextRequest) {
         if ((data?.length ?? 0) < 1000) break;
       }
     } catch (e) { console.error('NQA patient days failed', (e as { code?: string })?.code ?? e); }
-    return NextResponse.json({ patientDays, values, details, wards: Object.fromEntries(Object.entries(wards).map(([k, w]) => [k, Object.values(w).sort((a, b) => a.name.localeCompare(b.name, 'th'))])) }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json({ partial, patientDays, values, details, wards: Object.fromEntries(Object.entries(wards).map(([k, w]) => [k, Object.values(w).sort((a, b) => a.name.localeCompare(b.name, 'th'))])) }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }
 }

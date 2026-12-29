@@ -5,6 +5,22 @@ import { BASE_YEARS, BENCH_NAME, BENCH_YEARS, NQA_DIMS, NQA_ICONS, type NqaDim, 
 import { currentFiscalYear, NQA_AUTO, NQA_ROLLUP, ratioOf, ratioValue, npInRangePercent, numOf, passOf, trendOf, type Trend } from '@/lib/nqaEval';
 import { productivityDepartmentName } from '@/lib/productivityReport';
 import { resolveAuditType } from '@/lib/auditFormType';
+import { fetchKpis } from '@/lib/kpiReportClient';
+import { calculateYearlySummary, checkStatus } from '@/utils/kpiCalculations';
+
+/** 1-1 ตัวชี้วัดวิสัยทัศน์ = ตัวชี้วัดแผนยุทธศาสตร์ (แผนเดิม 2565–2569) ยุทธศาสตร์ที่ 1, 4, 5 · ปี 2567–2569 */
+const VISION_STRATEGIES = ['1', '4', '5'], VISION_YEARS = [2567, 2568, 2569];
+async function visionPercent(): Promise<{ v: Record<number, string>; d: Record<number, string> }> {
+  const v: Record<number, string> = {}, d: Record<number, string> = {};
+  const { data } = await fetchKpis().catch(() => ({ data: null }));
+  const list = (data ?? []).filter((k: any) => k.departments_id == null && VISION_STRATEGIES.includes(String(k.strategic_id)));
+  for (const y of VISION_YEARS) {
+    let total = 0, ok = 0;
+    for (const k of list) { const a = calculateYearlySummary(k.kpi_entries || [], y, k.Type); if (a === null || a === '-' || a === '' || !Number.isFinite(Number(a))) continue; total++; if (checkStatus(Number(a), k.target_value, k.operator)) ok++; }
+    if (total) { v[y] = String(Math.round((ok / total) * 10000) / 100); d[y] = `${ok}/${total}`; }
+  }
+  return { v, d };
+}
 
 /** หน่วยงานบริการผู้ป่วยนอก (ใช้ตัวชี้วัด OPD) · อื่น ๆ = ผู้ป่วยใน (IPD) */
 const isErUnit = (name = '') => resolveAuditType(name) === 'er';
@@ -109,7 +125,8 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       const b = r?.ok ? await r.json().catch(() => null) : null;
       return [y, Array.isArray(b?.items) ? npInRangePercent(b.items, y, productivityDepartmentName) : null] as const;
     }));
-    Promise.all([audit, np]).then(([a, res]) => { if (!live) return; const v: Record<number, string> = {}, d: Record<number, string> = {}; res.forEach(([y, p]) => { if (p) { v[y] = p.value; d[y] = p.detail; } }); setAuto(unit ? a.values : { ...a.values, '2-1': v }); setAutoDetail(unit ? a.details : { ...a.details, '2-1': d }); });
+    const vision = unit ? Promise.resolve({ v: {}, d: {} }) : visionPercent().catch(() => ({ v: {}, d: {} }));
+    Promise.all([audit, np, vision]).then(([a, res, vi]) => { if (!live) return; const v: Record<number, string> = {}, d: Record<number, string> = {}; res.forEach(([y, p]) => { if (p) { v[y] = p.value; d[y] = p.detail; } }); setAuto(unit ? a.values : { ...a.values, '2-1': v, '1-1': vi.v }); setAutoDetail(unit ? a.details : { ...a.details, '2-1': d, '1-1': vi.d }); });
     return () => { live = false; };
   }, [unit, years, departmentId]);
   const full = (key: string) => NQA_DIMS.flatMap((d) => d.kpis).find((x) => x.key === key)!;

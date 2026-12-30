@@ -7,6 +7,7 @@ import WpTopFailing from '@/components/WpTopFailing';
 import { resolveWpFormType } from '@/lib/wpFormType';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useCanExport } from '@/lib/roleContext';
 
 interface Department {
   id: number | string;
@@ -57,6 +58,7 @@ const WP_GROUPS: { key: WpGroup['key']; label: string }[] = [{ key: 'ipd', label
 
 /** รายงาน WP/QA · initialDept = หน่วยงานที่เปิดไว้ก่อน (เช่น 'opd' ในหน้า OPD รวม) */
 export default function WpQaReport({ initialDept = '' }: { initialDept?: string } = {}) {
+  const canExport = useCanExport();
   const [selectedYear, setSelectedYear] = useState<string>('2570');
   const [exportMonth, setExportMonth] = useState(10);
   const [view, setView] = useState<ReportView>('summary');
@@ -426,7 +428,7 @@ export default function WpQaReport({ initialDept = '' }: { initialDept?: string 
           <ReportViewTabs view={view} onChange={setView} tableLabel={overview?'ตารางรายหน่วยงาน':'ตารางรายตัวชี้วัด'}/>
           <div className="flex flex-1 justify-center"><ReportStatusLegend statuses={['pending','missing']}/></div>
           {!loadError && !loading && <div className="flex flex-wrap items-center gap-2 text-xs">
-          <label htmlFor="wp-export-month" className="font-semibold text-gray-700">เลือกเดือน</label>
+          {canExport && <><label htmlFor="wp-export-month" className="font-semibold text-gray-700">เลือกเดือน</label>
           <input type="month" id="wp-export-month"
             value={`${Number(selectedYear) - (exportMonth >= 10 ? 544 : 543)}-${String(exportMonth).padStart(2, '0')}`}
             min={`${Number(selectedYear) - 544}-10`}
@@ -437,7 +439,7 @@ export default function WpQaReport({ initialDept = '' }: { initialDept?: string 
             }}
             className="rounded-lg border border-purple-200 bg-white h-8 px-2"/>
           <button type="button" onClick={downloadMonthly} disabled={!exportRows.length}
-            className="rounded-lg bg-purple-700 h-8 px-3 text-white disabled:opacity-50" aria-label="ดาวน์โหลดสรุปรายเดือน (CSV)">Download</button>
+            className="rounded-lg bg-purple-700 h-8 px-3 text-white disabled:opacity-50" aria-label="ดาวน์โหลดสรุปรายเดือน (CSV)">Download</button></>}
           </div>}
         </div>
       </div>

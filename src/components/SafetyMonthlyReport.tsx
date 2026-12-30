@@ -6,6 +6,7 @@ import ReportMonthHeading from '@/components/ReportMonthHeading';
 import {ExecutiveSummary,ReportViewSwitch,ReportViewTabs,type ReportView,type ExecRow} from '@/components/ExecutiveSummary';
 import CaseIssueTable from '@/components/CaseIssueTable';
 import {usePressureCases,caseTooltip,PressureAnalysisSummary,downloadPressureAnalysis} from '@/components/PressureCaseAnalysis';
+import { useCanExport } from '@/lib/roleContext';
 
 type Month={cases:number|null;severe?:number;days:number|null;riskDays:number|null;pending:boolean;reportedRate?:number|null};
 type Row={id:number;name:string;months:Month[];historical?:Partial<Record<'all'|'risk',{cases:number;days:number;rate:number|null}>>};
@@ -16,6 +17,7 @@ const isIcuWard=(name:string)=>ICU_WARDS.has(name.toUpperCase().replace(/\s+/g,'
 type Scope='all'|'icu'|'nonicu';
 
 export default function SafetyMonthlyReport({kind}:{kind:'fall'|'pressure'}){
+  const canExport = useCanExport();
  const pressure=kind==='pressure';
  const title=pressure?'Pressure sore · แผลกดทับระดับ 2–4':'Fall · พลัดตกหกล้ม';
  const [year,setYear]=useState(2570);
@@ -131,12 +133,12 @@ export default function SafetyMonthlyReport({kind}:{kind:'fall'|'pressure'}){
      </div>}
     </div>
     <div className="flex flex-wrap items-center gap-2">
-     {!annualOnly&&<label className="whitespace-nowrap font-semibold text-slate-700">เลือกเดือน <select value={exportMonth} onChange={event=>setExportMonth(Number(event.target.value))}
+     {canExport && <>{!annualOnly&&<label className="whitespace-nowrap font-semibold text-slate-700">เลือกเดือน <select value={exportMonth} onChange={event=>setExportMonth(Number(event.target.value))}
       className="h-8 rounded-lg border border-teal-200 bg-white px-2 font-normal">
       {months.map(month=><option key={month} value={month}>{new Intl.DateTimeFormat('th-TH',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,month-1,1)))}</option>)}
      </select></label>}
      <button type="button" onClick={download} aria-label={annualOnly?'Download CSV รายปี':'Download CSV รายเดือน'} disabled={!current?.items.length} className="h-8 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-50">Download</button>
-     {pressure&&<button type="button" onClick={()=>downloadPressureAnalysis(scopedCases,year,scope==='all'?'':scope==='icu'?'ใน ICU':'นอก ICU')} disabled={!scopedCases.length} title="รายกรณีพร้อมผลวิเคราะห์ส่วนที่ 1–5" className="h-8 whitespace-nowrap rounded-lg border border-teal-700 px-3 font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50">Download การวิเคราะห์</button>}
+     {pressure&&<button type="button" onClick={()=>downloadPressureAnalysis(scopedCases,year,scope==='all'?'':scope==='icu'?'ใน ICU':'นอก ICU')} disabled={!scopedCases.length} title="รายกรณีพร้อมผลวิเคราะห์ส่วนที่ 1–5" className="h-8 whitespace-nowrap rounded-lg border border-teal-700 px-3 font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50">Download การวิเคราะห์</button>}</>}
     </div>
    </div>
   </header>

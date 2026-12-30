@@ -7,6 +7,7 @@ import { productivityDepartmentName } from '@/lib/productivityReport';
 import { resolveAuditType } from '@/lib/auditFormType';
 import { fetchKpis } from '@/lib/kpiReportClient';
 import { calculateYearlySummary, checkStatus } from '@/utils/kpiCalculations';
+import { useCanExport } from '@/lib/roleContext';
 
 /** 1-1 ตัวชี้วัดวิสัยทัศน์ = ตัวชี้วัดแผนยุทธศาสตร์ (แผนเดิม 2565–2569) ยุทธศาสตร์ที่ 1, 4, 5 · ปี 2567–2569 */
 const VISION_STRATEGIES = ['1', '4', '5'], VISION_YEARS = [2567, 2568, 2569];
@@ -75,6 +76,7 @@ type Row = NqaKpi & { calc?: boolean; partial?: Record<number, boolean>; numAuto
 
 /** ตัวชี้วัดคุณภาพการพยาบาล 6 มิติ · ไม่ระบุหน่วยงาน = ระดับฝ่ายการพยาบาล · ระบุ = ตัวชี้วัดของหน่วยงาน (ไม่รวมตัวชี้วัดระดับฝ่ายการ) */
 export default function NqaKpiBoard({ departmentId, departmentName }: { departmentId?: number; departmentName?: string }) {
+  const canExport = useCanExport();
   const unit = departmentId !== undefined;
   const [stored, setStored] = useState<Values>({});
   const [storedNd, setStoredNd] = useState<Nd>({}); // ตัวตั้ง/ตัวหารที่ลงไว้
@@ -240,7 +242,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
           {canEdit && <button type="button" onClick={() => setEdit((e) => !e)} className={`rounded-xl border px-4 py-2 text-sm font-bold ${edit ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}>{edit ? '✓ เสร็จสิ้นการลงผล' : '✏️ ลงผล'}</button>}
           <button type="button" onClick={() => setPicking((v) => !v)} className={`rounded-xl border px-4 py-2 text-sm font-bold ${picking ? 'border-purple-300 bg-purple-50 text-purple-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}>☑️ เลือกตัวชี้วัด{picked.size ? ` (${picked.size})` : ''}</button>
           {picked.size > 0 && <button type="button" onClick={() => setPicked(new Set())} className="text-xs font-semibold text-slate-500 underline">ล้างที่เลือก</button>}
-          <button type="button" onClick={() => setPreview(true)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">⬇️ Excel{picked.size ? ` (${picked.size} ตัว)` : ''}</button>
+          {canExport && <><button type="button" onClick={() => setPreview(true)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">⬇️ Excel{picked.size ? ` (${picked.size} ตัว)` : ''}</button></>}
         </div>
       </div>
       {viewBench && !unit && (canBench ? <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">

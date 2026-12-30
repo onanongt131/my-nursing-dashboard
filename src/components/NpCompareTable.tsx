@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useCanExport } from '@/lib/roleContext';
 
 // ตารางเปรียบเทียบ Productivity (NP) รายปีงบประมาณ เดือนเดียวกัน · ส่งออก Excel พร้อมสีตามเกณฑ์ 90–110
 type Unit = { id: number; name: string; group: string; np: number | null };
@@ -42,6 +43,7 @@ function Spark({ vals }: { vals: (number | null)[] }) {
 }
 
 export default function NpCompareTable({ units, history, fiscalNow, monthName, search, mode = 'group' }: { units: Unit[]; history: History[]; fiscalNow: number; monthName: string; search: string; mode?: 'group' | 'unit' }) {
+  const canExport = useCanExport();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const years = [...history.map((h) => h.fiscalYear), fiscalNow];
   const valueOf = (u: Unit) => [...history.map((h) => h.np[String(u.id)] ?? null), u.np];
@@ -109,7 +111,7 @@ export default function NpCompareTable({ units, history, fiscalNow, monthName, s
         <p className="text-xs text-gray-500">NP เดือน{monthName} ของปีงบประมาณ {years[0]}–{fiscalNow} · ค่ากลุ่ม = ค่าเฉลี่ยของหน่วยงานที่มีข้อมูล · ปีก่อนจากข้อมูลรายเดือนเดิม</p>
         <span className="flex items-center gap-2">
         {mode === 'group' && rows.length > 0 && <button type="button" onClick={() => setOpen(allOpen ? new Set() : new Set(rows.filter((r) => r.group).map((r) => r.groupName)))} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50">{allOpen ? 'ย่อทั้งหมด' : 'ขยายทั้งหมด'}</button>}
-        <button type="button" onClick={exportExcel} disabled={!rows.length} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">⬇ Excel</button>
+        {canExport && <><button type="button" onClick={exportExcel} disabled={!rows.length} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">⬇ Excel</button></>}
         </span>
       </div>
       <div className="max-h-[640px] overflow-auto rounded-xl border border-gray-100">

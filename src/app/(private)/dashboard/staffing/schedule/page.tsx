@@ -10,6 +10,7 @@ import { validateNightToMorning } from '@/lib/scheduling/rosterValidator';
 import { loadSchedulingRules, type SchedulingRule } from '@/lib/scheduling/ruleLoader';
 import { getVisibleDepartments, canSelectDepartment, canEditStaffing, type UserProfile, type Department, } from '@/lib/permissions/staffingAccess';
 import { generateAutoSchedule, type AutoScheduleWarning, } from '@/lib/scheduling/autoScheduler';
+import { useCanExport } from '@/lib/roleContext';
 
 interface RosterRecord {
   staff_id: number | string;
@@ -55,6 +56,7 @@ const sarabun = Sarabun({
 });
 
 export default function StaffingSchedulePage() {
+  const canExport = useCanExport();
   const supabase = createClient();
   const [departments, setDepartments] = useState<any[]>([]);
   const [selectedDept, setSelectedDept] = useState<string | number>('');
@@ -2413,14 +2415,14 @@ setHasValidated(false);
                 />
               </label>
 
-              <button
+              {canExport && <><button
                 type="button"
                 onClick={handleExportExcel}
                 disabled={loading || staffList.length === 0}
                 className="h-9 inline-flex items-center bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 px-3 rounded-xl text-[11px] font-bold transition disabled:opacity-50"
               >
                 Download Excel
-              </button>
+              </button></>}
 
               <button
                 type="button"

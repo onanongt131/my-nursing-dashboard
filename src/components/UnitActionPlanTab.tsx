@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import type { PlanDoc } from '@/lib/planSeed';
 import type { AutoSeries } from '@/app/api/unit-action-plan/auto/route';
 import { FY_MONTHS, MONTH_TH, draftUnitPlanFrom, unitKpiFromPlan, unitKpisFromPlan, planKeyFor, groupBySub, groupsOf, meetsTarget, autoKeyOf, AUTO_LABEL, sectionFromPlan, subOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
+import { useCanExport } from '@/lib/roleContext';
 
 // แท็บแผนปฏิบัติการของหน่วยงาน · อ้างอิงยุทธศาสตร์/กลยุทธ์/ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ (nso_documents key=plan)
 /** ลำดับปีในช่วงแผน (ใช้เลือกค่าเป้าหมายรายปี) */
@@ -15,6 +16,7 @@ const CHECK = ['bg-violet-100 text-violet-700', 'bg-orange-100 text-orange-700',
 type Edit = { s: number; k: number | null } | { s: number; header: true } | null;
 
 export default function UnitActionPlanTab({ departmentId, departmentName }: { departmentId: string; departmentName?: string }) {
+  const canExport = useCanExport();
   const [year, setYear] = useState(currentFy);
   const [plan, setPlan] = useState<UnitPlan | null>(null);
   const [meta, setMeta] = useState({ ready: true, canEdit: false, canRecord: false, updatedAt: null as string | null, loaded: false, draft: false });
@@ -140,8 +142,8 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
         <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="ปีงบประมาณ" className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm">{years.map((y) => <option key={y} value={y}>ปีงบ {y}</option>)}</select>
         {plan && <>
           {meta.canEdit && meta.ready && !meta.draft && <button type="button" disabled={busy} onClick={() => { if (confirm(`สร้างร่างใหม่จากแผนยุทธศาสตร์กลุ่มการแทนแผนปีงบ ${year}?\n\nร่างใหม่จะแทนที่ตัวชี้วัด กิจกรรม และผลลัพธ์ที่กรอกไว้ทั้งหมด เมื่อกด "บันทึกร่าง" · กด "ยกเลิก" เพื่อกลับไปใช้แผนเดิม`)) void makeDraft(); }} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">↺ สร้างร่างใหม่</button>}
-          <button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ แผนปฏิบัติการ (Excel)</button>
-          <button type="button" onClick={exportCollection} title="ผลตัวชี้วัดรายเดือน และติดตามกิจกรรมรายเดือน" className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-800">⬇ แบบเก็บข้อมูล (Excel)</button>
+          {canExport && <><button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ แผนปฏิบัติการ (Excel)</button></>}
+          {canExport && <><button type="button" onClick={exportCollection} title="ผลตัวชี้วัดรายเดือน และติดตามกิจกรรมรายเดือน" className="rounded-lg bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-800">⬇ แบบเก็บข้อมูล (Excel)</button></>}
         </>}
       </div>
 

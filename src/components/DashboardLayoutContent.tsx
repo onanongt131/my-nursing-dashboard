@@ -8,6 +8,7 @@ import { DashboardHeader } from '@/components/DashboardHeader';
 import UniversalDashboardSidebar from '@/components/UniversalDashboardSidebar';
 import SectionTabs, { sectionTabsFor } from '@/components/SectionTabs';
 import { useIdleLogout } from '@/hooks/useIdleLogout';
+import { RoleContext } from '@/lib/roleContext';
 
 interface UserProfile {
   role?: string;
@@ -138,6 +139,7 @@ export default function DashboardLayoutContent({
   }, [pathname, router]);
 
   return (
+    <RoleContext.Provider value={profile?.role}>
     <div className="min-h-screen w-full min-w-0 max-w-full overflow-x-hidden bg-gray-50 px-3 pb-4 pt-0 sm:px-4 md:px-6 md:pb-6">
       <div className="relative z-30 w-full rounded-2xl border border-gray-100 bg-white shadow-sm">
         <DashboardHeader
@@ -231,5 +233,6 @@ export default function DashboardLayoutContent({
         </div>
       )}
     </div>
+    </RoleContext.Provider>
   );
 }

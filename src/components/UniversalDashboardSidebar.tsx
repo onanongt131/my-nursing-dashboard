@@ -42,7 +42,7 @@ const monthly: Item[] = [
   {label:'Re-admit',href:'/dashboard/readmit-report'},
   {label:'จำหน่ายไม่สมัครใจ (AMA)',href:'/dashboard/ama-report'},
   {label:'วันนอนผู้ป่วยใน',href:'/dashboard/inpatient-days'},
-  {label:'อัตราครองเตียง',href:'/dashboard/bed-occupancy'},
+  {label:'การใช้เตียง (ครองเตียง/หมุนเวียน)',href:'/dashboard/bed-occupancy'},
 ];
 const dailyReports: Item[] = [
   {label:'รายงานเวรตรวจการ',href:'/dashboard/staffing/inspection-report'},

@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import BedCompare from '@/components/bed/BedCompare';
+import { useCanExport } from '@/lib/roleContext';
 
 type Month = { month: number; value: number | null; recorded: number; expected: number; discharges?: number | null };
 type Unit = { id: number; name: string; group: string; months: Month[]; beds: number | null };
@@ -33,6 +34,7 @@ function turnover(list: Unit[], i?: number) {
 }
 
 export default function BedOccupancyPage() {
+  const canExport = useCanExport();
   const [tab, setTab] = useState<'occ' | 'turn' | 'cmp'>('occ'); // แท็บ: อัตราครองเตียง / อัตราหมุนเวียนเตียง
   const occ = tab === 'occ';
   const metric = (list: Unit[], i?: number) => (occ ? rate(list, i) : turnover(list, i));
@@ -94,7 +96,7 @@ export default function BedOccupancyPage() {
   return <div className="space-y-4">
     <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-100 bg-white p-5 shadow-sm">
       <div><h1 className="text-xl font-bold text-emerald-950">การใช้เตียง</h1><div role="tablist" className="mt-2 inline-flex rounded-xl bg-teal-50 p-1 text-sm font-bold">{([['occ', 'อัตราครองเตียง'], ['turn', 'อัตราหมุนเวียนเตียง'], ['cmp', 'เปรียบเทียบและแปลผล']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-1.5 ${tab === k ? 'bg-teal-700 text-white shadow' : 'text-teal-800 hover:bg-teal-100'}`}>{l}</button>)}</div>{occ && <p className="mt-2 text-sm text-slate-500">ปีงบประมาณ 2570 • วันนอนผู้ป่วยใน ÷ (จำนวนเตียง × วันที่มีรายงาน) × 100 • วันนอนจากคงพยาบาลเวรบ่าย (VNDR)</p>}</div>
-      <div className="flex flex-wrap items-center gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาหน่วยงาน / กลุ่มงาน" className="w-56 rounded-xl border px-3 py-2 text-sm" />{tab !== 'cmp' && <button type="button" disabled={loading || !shown.length} onClick={() => void download()} className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">⬇ Excel</button>}</div>
+      <div className="flex flex-wrap items-center gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาหน่วยงาน / กลุ่มงาน" className="w-56 rounded-xl border px-3 py-2 text-sm" />{canExport && <>{tab !== 'cmp' && <button type="button" disabled={loading || !shown.length} onClick={() => void download()} className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">⬇ Excel</button>}</>}</div>
     </section>
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {!ready && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">ยังไม่มีตารางจำนวนเตียง — ผู้ดูแลระบบรัน <code>supabase/unit_beds.sql</code> ใน Supabase ก่อน แล้วจึงกรอกจำนวนเตียงได้</p>}

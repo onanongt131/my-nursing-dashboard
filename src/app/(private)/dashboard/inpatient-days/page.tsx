@@ -1,5 +1,6 @@
 'use client';
 import {Fragment,useEffect,useMemo,useState} from 'react';
+import { useCanExport } from '@/lib/roleContext';
 
 type Month={month:number;value:number|null;recorded:number;expected:number};
 type Unit={id:number;name:string;group:string;months:Month[]};
@@ -9,6 +10,7 @@ const sum=(list:(number|null)[])=>{const v=list.filter((x):x is number=>x!=null)
 
 /** วันนอนผู้ป่วยใน รายหน่วยงาน รายเดือน (คงพยาบาลเวรบ่ายรวมทั้งเดือน) */
 export default function InpatientDaysPage(){
+  const canExport = useCanExport();
  const [units,setUnits]=useState<Unit[]>([]),[months,setMonths]=useState<number[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[q,setQ]=useState('');
  useEffect(()=>{const c=new AbortController();setLoading(true);fetch('/api/inpatient-days?fiscal_year=2570',{cache:'no-store',signal:c.signal}).then(async r=>{const b=await r.json();if(!r.ok)throw new Error(b.error||'อ่านข้อมูลไม่สำเร็จ');setUnits(b.units||[]);setMonths(b.months||[]);setError('');}).catch(e=>{if(e.name!=='AbortError')setError(e.message);}).finally(()=>setLoading(false));return()=>c.abort();},[]);
  const shown=useMemo(()=>units.filter(u=>!q.trim()||(u.name+' '+u.group).toLowerCase().includes(q.trim().toLowerCase())),[units,q]);
@@ -25,7 +27,7 @@ export default function InpatientDaysPage(){
  return <div className="space-y-4">
   <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-100 bg-white p-5 shadow-sm">
    <div><h1 className="text-xl font-bold text-emerald-950">วันนอนผู้ป่วยใน</h1><p className="mt-1 text-sm text-slate-500">ปีงบประมาณ 2570 • ผลรวมคงพยาบาลเวรบ่ายของแต่ละวัน จากรายงานเวร (VNDR) • เรียงตามกลุ่มงาน</p></div>
-   <div className="flex flex-wrap items-center gap-2"><input value={q} onChange={e=>setQ(e.target.value)} placeholder="ค้นหาหน่วยงาน / กลุ่มงาน" className="w-56 rounded-xl border px-3 py-2 text-sm"/><button type="button" disabled={loading||!shown.length} onClick={()=>void download()} className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Download</button></div>
+   <div className="flex flex-wrap items-center gap-2"><input value={q} onChange={e=>setQ(e.target.value)} placeholder="ค้นหาหน่วยงาน / กลุ่มงาน" className="w-56 rounded-xl border px-3 py-2 text-sm"/>{canExport && <><button type="button" disabled={loading||!shown.length} onClick={()=>void download()} className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Download</button></>}</div>
   </section>
   {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   {!error&&<div className="grid gap-3 sm:grid-cols-3">

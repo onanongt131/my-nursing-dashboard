@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCanExport } from '@/lib/roleContext';
 import {
   DRUG_KEY, EXPENSE_COLS, WAGE_ROLES, EXPENSE_GROUPS, FY_MONTHS, MATERIAL_KEYS, MONTH_TH, PERSONNEL_MONEY_KEYS, SALARY_KINDS, SUPPLY_DEFAULTS,
   blank, emptyDoc, monthLabel, parseWorkbook, sum, validDoc,
@@ -31,6 +32,7 @@ function Cell({ value, onChange, edit, wide }: { value: number | null | undefine
 }
 
 export default function UnitBudgetTab({ departmentId, departmentName }: { departmentId: string; departmentName?: string }) {
+  const canExport = useCanExport();
   const [year, setYear] = useState(currentFy);
   const [page, setPage] = useState<BudgetKind>('expense');
   const [loaded, setLoaded] = useState<{ kind: BudgetKind; doc: BudgetDoc } | null>(null);
@@ -133,7 +135,7 @@ export default function UnitBudgetTab({ departmentId, departmentName }: { depart
         {edit && <label className="cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50" title="ไฟล์ตามแบบฟอร์ม รายจ่าย / เงินเดือน / พัสดุ / รายการส่ง">
           ⬆ นำเข้าจาก Excel<input type="file" accept=".xlsx,.xls" className="hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
         </label>}
-        {doc && <button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button>}
+        {doc && canExport && <><button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button></>}
         {edit && <button type="button" onClick={save} disabled={busy || !dirty} className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'กำลังบันทึก…' : dirty ? 'บันทึก' : 'บันทึกแล้ว'}</button>}
       </div>
 

@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { HIGH_DEPENDENCY_HOURS, WISN_DEFAULT, fteLegacy, fteLevelOf, wisnLabelOf, wisnLevelOf, type WisnConfig } from '@/lib/wisn';
+import { useCanExport } from '@/lib/roleContext';
 
 type Item = {
   id: number; name: string; group: string; icu: boolean; daysWithData: number;
@@ -47,6 +48,7 @@ const addMonths = (ym: string, n: number) => { const [y, m] = ym.split('-').map(
 const thMonth = (ym: string) => new Intl.DateTimeFormat('th-TH', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(ym + '-01T00:00:00Z'));
 
 export default function WisnPanel({ month }: { month: string }) {
+  const canExport = useCanExport();
   // ช่วงเวลา: fy = ต้นปีงบถึงเดือนที่เลือก · custom = เดือนเริ่มต้น + จำนวนเดือน (ข้ามปีงบได้)
   const [rangeMode, setRangeMode] = useState<'fy' | 'custom'>('fy');
   const [from, setFrom] = useState(() => addMonths(month, -5));
@@ -133,7 +135,7 @@ export default function WisnPanel({ month }: { month: string }) {
               <label className="flex items-center gap-1">จำนวน<select value={months} onChange={(e) => setMonths(Number(e.target.value))} className="rounded-lg border border-gray-200 px-2 py-1">{Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} เดือน</option>)}</select></label>
               <span className="text-gray-500">({thMonth(from)} – {thMonth(addMonths(from, months - 1))})</span>
             </>}
-            <button type="button" onClick={exportExcel} className="ml-1 rounded-lg border border-emerald-200 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button>
+            {canExport && <><button type="button" onClick={exportExcel} className="ml-1 rounded-lg border border-emerald-200 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button></>}
           </div>
           {data.period.requestedStart && data.period.requestedStart < data.period.start && (
             <p className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-[11px] text-amber-800">ระบบมีสถิติรายเวรตั้งแต่ {thDate(data.period.start)} — ช่วงก่อนหน้านั้นไม่มีข้อมูล {data.period.start < data.period.end ? <>จึงคำนวณจาก {thDate(data.period.start)} – {thDate(lastDay)}</> : 'ช่วงที่เลือกจึงไม่มีข้อมูล'}</p>

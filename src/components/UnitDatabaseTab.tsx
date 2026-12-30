@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ThaiDateInput from '@/components/ThaiDateInput';
 import { formatThaiDate } from '@/lib/thaiDate';
 import { DB_DEFS, DB_DEF, DUE_RULES, MAX_FILE_BYTES, applyNurseRule, computedValue, dueTone, isNurse, type DbKind, type DbRow } from '@/lib/unitDatabase';
+import { useCanExport } from '@/lib/roleContext';
 
 // แท็บฐานข้อมูลของหน่วยงาน: งบประมาณ / คุณภาพบริการ / เครื่องมือแพทย์ / บุคลากร / สถิติ · ตาราง + ไฟล์แนบ
 type FileItem = { id: string; title: string; name: string; size: number; type: string; uploadedAt: string; url: string | null };
@@ -13,6 +14,7 @@ const size = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `
 const icon = (t: string) => (t.includes('pdf') ? '📕' : t.startsWith('image/') ? '🖼️' : t.includes('sheet') || t.includes('csv') ? '📗' : t.includes('word') ? '📘' : t.includes('presentation') ? '📙' : '📄');
 
 export default function UnitDatabaseTab({ departmentId, departmentName, kind: fixedKind, embedded = false, onOpenTab }: { departmentId: string; departmentName?: string; kind?: DbKind; embedded?: boolean; onOpenTab?: (tab: string) => void }) {
+  const canExport = useCanExport();
   const [ownKind, setKind] = useState<DbKind>('budget');
   const kind = fixedKind ?? ownKind;
   const [qView, setQView] = useState<'nqa' | 'works'>('nqa'); // ฐานคุณภาพบริการ: ตัวชี้วัด 6 มิติ / ผลงานคุณภาพ
@@ -101,7 +103,7 @@ export default function UnitDatabaseTab({ departmentId, departmentName, kind: fi
           <h3 className="text-base font-bold text-slate-900">{fixedKind ? `${def.icon} ${def.label}` : 'ฐานข้อมูล'} {embedded ? <span className="text-sm font-semibold text-slate-500">· ตารางข้อมูลและไฟล์เอกสารเพิ่มเติม</span> : departmentName}</h3>
           <p className="text-xs text-slate-500">{def.hint}</p>
         </div>
-        {rows.length > 0 && <button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button>}
+        {rows.length > 0 && canExport && <><button type="button" onClick={exportExcel} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">⬇ ส่งออก Excel</button></>}
         {edit && <button type="button" onClick={save} disabled={busy || !dirty} className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'กำลังบันทึก…' : dirty ? 'บันทึกตาราง' : 'บันทึกแล้ว'}</button>}
       </div>}
 

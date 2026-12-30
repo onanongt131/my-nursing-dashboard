@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { useCanExport } from '@/lib/roleContext';
 
 export type PressureReview = { conclusion: string; gaps: string[]; factors: string[]; main_gap: string; risk: string; stage: string; sites: string[] };
 export type PressureCase = {
@@ -73,6 +74,7 @@ function Bars({ title, rows, total, tone = 'bg-teal-500', empty = 'ไม่ม�
 
 /** บทสรุปผู้บริหาร: สรุปข้อมูลจากการวิเคราะห์เคส (ส่วนที่ 1–5) */
 export function PressureAnalysisSummary({ cases, year, scopeLabel }: { cases: PressureCase[]; year: number; scopeLabel?: string }) {
+  const canExport = useCanExport();
   const s = useMemo(() => {
     const reviewed = cases.filter(c => c.review);
     const avoid = tally(reviewed.map(c => avoidLabel(c.review!.conclusion) || 'ยังสรุปไม่ได้'));
@@ -92,7 +94,7 @@ export function PressureAnalysisSummary({ cases, year, scopeLabel }: { cases: Pr
   return <section className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-sm font-bold text-slate-800">สรุปจากการวิเคราะห์เคส{scopeLabel ? ` · ${scopeLabel}` : ''} <span className="font-normal text-slate-500">({cases.length} ราย · วิเคราะห์แล้ว {s.reviewed.length} ราย)</span></h3>
-      <button type="button" onClick={() => downloadPressureAnalysis(cases, year, scopeLabel)} className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800">Download การวิเคราะห์</button>
+      {canExport && <><button type="button" onClick={() => downloadPressureAnalysis(cases, year, scopeLabel)} className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800">Download การวิเคราะห์</button></>}
     </div>
     <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
       {s.reviewed.length > 0 && <li>หลีกเลี่ยงได้ (Avoidable) <b>{avoidable}</b> จาก {s.reviewed.length} รายที่วิเคราะห์ ({Math.round((avoidable / s.reviewed.length) * 100)}%)</li>}

@@ -6,12 +6,14 @@ import { ProductivityTable } from '@/components/ProductivityTable'; // ปรั
 import { productivityDepartmentName } from '@/lib/productivityReport';
 import { NP_EXPORT_MONTHS, productivityMonthlyExport } from '@/lib/productivityExport';
 import { ExecutiveSummary, ReportViewSwitch } from '@/components/ExecutiveSummary';
+import { useCanExport } from '@/lib/roleContext';
 
 const NP_MONTHS = [10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
 const npBadness = (v: number) => (v < 90 ? 90 - v : v > 110 ? v - 110 : 0);
 
 export default function ProductivityPage() {
+  const canExport = useCanExport();
   const [loadError, setLoadError] = useState('');
   const [historyError, setHistoryError] = useState('');
   const [data, setData] = useState<any[]>([]);
@@ -139,7 +141,7 @@ export default function ProductivityPage() {
               <option key={year} value={year}>{year}</option>
             ))}
           </select>
-          <label htmlFor="np-export-month" className="text-sm font-medium text-gray-700">เดือน</label>
+          {canExport && <><label htmlFor="np-export-month" className="text-sm font-medium text-gray-700">เดือน</label>
           <select id="np-export-month" value={exportMonth} disabled={exporting}
             onChange={event => { setExportMonth(Number(event.target.value)); setExportError(''); }}
             className="border border-gray-300 bg-white rounded-lg px-2 py-1 text-sm">
@@ -150,7 +152,7 @@ export default function ProductivityPage() {
             className="rounded-lg bg-emerald-700 px-3 py-1 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed">
             {exporting ? 'กำลังส่งออก...' : 'Download'}
           </button>
-          {!loading && !loadError && !monthExport.hasData && <span className="text-sm text-gray-500">ไม่มีข้อมูลในเดือนที่เลือก</span>}
+          {!loading && !loadError && !monthExport.hasData && <span className="text-sm text-gray-500">ไม่มีข้อมูลในเดือนที่เลือก</span>}</>}
         </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-1 mt-1">

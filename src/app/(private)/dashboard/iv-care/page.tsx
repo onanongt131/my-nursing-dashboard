@@ -9,6 +9,7 @@ import {createPortal} from 'react-dom';
 import {createClient} from '@/utils/supabase/client';
 import {coalescedReload} from '@/lib/coalescedReload';
 import {ivFraction,ivPercent,type IvMetric,type IvReportRow} from '@/lib/ivCareReport';
+import { useCanExport } from '@/lib/roleContext';
 const months=[{id:10,name:'OCT'},{id:11,name:'NOV'},{id:12,name:'DEC'},{id:1,name:'JAN'},{id:2,name:'FEB'},{id:3,name:'MAR'},{id:4,name:'APR'},{id:5,name:'MAY'},{id:6,name:'JUN'},{id:7,name:'JUL'},{id:8,name:'AUG'},{id:9,name:'SEP'}];
 const tabs:{key:IvMetric;label:string;detail:string}[]=[{key:'success',label:'อัตราความสำเร็จ',detail:'ครั้งแรกสำเร็จ / แทงเข็มทั้งหมด'},{key:'phlebitis',label:'Phlebitis',detail:'ระดับ 3–4 / ตำแหน่งให้สารน้ำ'},{key:'extravasation',label:'Extravasation',detail:'ทุกระดับ / ตำแหน่งให้สารน้ำ'},{key:'infiltration',label:'Infiltration',detail:'ทุกระดับ / ตำแหน่งให้สารน้ำ'}];
 const fmt=(n:number|null)=>n===null?'—':n.toFixed(2);
@@ -28,6 +29,7 @@ type IvExportIncident = {
 };
 
 export default function IvCarePage(){
+  const canExport = useCanExport();
  const [year,setYear]=useState(2570),[tab,setTab]=useState<IvMetric>('success'),[rows,setRows]=useState<IvReportRow[]>([]),[departments,setDepartments]=useState<IvDepartment[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[warning,setWarning]=useState(''),[pendingMonths,setPendingMonths]=useState<Set<string>>(new Set()),[detail,setDetail]=useState<{title:string;subtitle:string;lines:{label:string;value:string}[]}|null>(null);
  const [incidents,setIncidents]=useState<IvExportIncident[]>([]);
  const [exportMonth,setExportMonth]=useState(10);
@@ -126,7 +128,7 @@ export default function IvCarePage(){
       className="h-8 rounded-lg border border-slate-200 px-3 text-slate-600 disabled:opacity-50">{loading?'กำลังโหลด…':'โหลดใหม่'}</button>
    </div>
    <div className="flex flex-wrap items-center gap-2 text-xs">
-    <label htmlFor="iv-export-month" className="font-semibold text-slate-700">เลือกเดือน</label>
+    {canExport && <><label htmlFor="iv-export-month" className="font-semibold text-slate-700">เลือกเดือน</label>
     <input id="iv-export-month" type="month"
       value={`${year-(exportMonth>=10?544:543)}-${String(exportMonth).padStart(2,'0')}`}
       min={`${year-544}-10`} max={`${year-543}-09`}
@@ -137,7 +139,7 @@ export default function IvCarePage(){
       className="h-8 rounded-lg border border-teal-200 bg-white px-2 text-slate-700"/>
     <button type="button" onClick={downloadMonthly} disabled={loading||!!error||!hasExportData}
       aria-label="ดาวน์โหลดรายงาน IV Care รายเดือน (CSV)"
-      className="h-8 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-50">Download</button>
+      className="h-8 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-50">Download</button></>}
    </div>
  </header>
  {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}{year===2570&&warning&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{warning}</p>}

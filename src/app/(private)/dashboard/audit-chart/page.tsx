@@ -8,8 +8,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {auditNoteFields,reportPercent} from '@/lib/audits/report';
 import { createClient } from '@/utils/supabase/client';
 import { coalescedReload } from '@/lib/coalescedReload';
+import { useCanExport } from '@/lib/roleContext';
 
 export default function AuditChartPage() {
+  const canExport = useCanExport();
   const supabase = useMemo(()=>createClient(),[]);
   const [ipd, setIpd] = useState<{items:any[];departments:any[]}>({items:[],departments:[]});
   const [other, setOther] = useState<{items:any[];departments:any[]}>({items:[],departments:[]});
@@ -305,7 +307,7 @@ export default function AuditChartPage() {
         <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-2">
         <ReportViewTabs view={view} onChange={setView}/>
         <div className="ml-auto flex flex-wrap items-center gap-2 text-xs">
-          <label htmlFor="audit-export-month" className="font-semibold text-slate-700">เลือกเดือน</label>
+          {canExport && <><label htmlFor="audit-export-month" className="font-semibold text-slate-700">เลือกเดือน</label>
           <input id="audit-export-month" type="month"
             value={`${Number(selectedYear)-(exportMonth>=10?544:543)}-${String(exportMonth).padStart(2,'0')}`}
             min={`${Number(selectedYear)-544}-10`} max={`${Number(selectedYear)-543}-09`}
@@ -315,7 +317,7 @@ export default function AuditChartPage() {
             }}
             className="h-8 rounded-lg border border-teal-200 bg-white px-2 text-slate-700"/>
           <button type="button" onClick={downloadMonthly} disabled={loading||!!error||!hasExportData}
-            className="h-8 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-50">Download</button>
+            className="h-8 rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-50">Download</button></>}
         </div></div>
       </header>
       <section aria-label="สรุปคะแนน APIE" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">

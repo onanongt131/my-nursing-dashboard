@@ -36,7 +36,7 @@ export function currentFiscalYear(d = new Date()) { return d.getFullYear() + 543
 export const NQA_AUTO: Record<string, { note: string; org: boolean; unit: boolean }> = {
   '2-1': { note: 'คำนวณจากหน้า Nursing Productivity: หน่วยงานที่ค่าเฉลี่ยทั้งปีอยู่ในเกณฑ์ 90–110 ÷ หน่วยงานทั้งหมดที่มีข้อมูล × 100', org: true, unit: false },
   '5-1': { note: 'คำนวณจาก Audit chart: หน่วยงานที่ความสมบูรณ์ของบันทึก (ข้อ 1.1) ผ่านเป้าหมาย ÷ หน่วยงานที่มีผล Audit × 100', org: true, unit: false },
-  '5-2': { note: 'คำนวณจาก Audit chart: คะแนนบันทึกทั้งฉบับ (A+P+I+E+D/C) ÷ คะแนนเต็มทั้งฉบับ × 100 · ปี 2567–2569 จากข้อมูลเดิม (มีเฉพาะ A+P+I+E)', org: true, unit: true },
+  '5-2': { note: 'คำนวณจาก Audit chart: คะแนนบันทึกทั้งฉบับ (A+P+I+E+D/C) ÷ คะแนนเต็มทั้งฉบับ × 100 · ปี 2567–2569 จากข้อมูลเดิม audit_chart_data (A+P+I+E+N+D/C)', org: true, unit: true },
   '5-3': { note: 'คำนวณจาก Audit chart: หน่วยงานที่อัตราการใช้กระบวนการพยาบาล (ข้อ 2.1) ผ่านเป้าหมาย ÷ หน่วยงานที่มีผล Audit × 100', org: true, unit: false },
   '4-7': { note: 'สรุปรวมจากข้อย่อย: ค่าเฉลี่ยของ ACLS และ PALS', org: true, unit: true },
   '4-13': { note: 'สรุปรวมจากข้อย่อย: ค่าเฉลี่ยของข้อย่อยที่มีผล', org: true, unit: true },

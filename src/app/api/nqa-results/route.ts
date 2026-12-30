@@ -19,7 +19,7 @@ async function scope(deptValue: unknown) {
   const id = Number(deptValue ?? 0);
   if (!Number.isSafeInteger(id) || id < 0) return { error: fail('หน่วยงานไม่ถูกต้อง') };
   if (id > 0 && !await canRead(user, id)) return { error: fail('ไม่มีสิทธิ์หน่วยงานนี้', 403) };
-  const canEdit = id === 0 ? user.role === 'admin' || user.role === 'head_nurse' : canCreate(user, id);
+  const canEdit = id === 0 ? user.role !== 'staff' : canCreate(user, id); // ฝ่ายการ: ทุกตำแหน่งยกเว้น staff ลงผลได้
   return { user, id, canEdit };
 }
 

@@ -106,11 +106,17 @@ const MONTH_BY_NAME = Object.fromEntries(Object.entries(MONTH_FULL).map(([m, n])
 const monthOf = (v: unknown) => { const t = text(v); const hit = Object.keys(MONTH_BY_NAME).find((n) => t.startsWith(n)); return hit ? MONTH_BY_NAME[hit] : null; };
 
 /** อ่านแต่ละชีตที่รู้จักจากไฟล์ · คืนเฉพาะชนิดที่พบ */
-export function parseWorkbook(sheets: Sheet[]): Partial<Record<BudgetKind, BudgetDoc>> {
+/** รองรับทั้งแบบฟอร์มต้นฉบับ และไฟล์ที่ส่งออกจากระบบ (ชื่อชีต/คอลัมน์ต่างกันเล็กน้อย)
+ *  fallback: ไฟล์มีชีตเดียวที่ชื่อไม่ตรง → อ่านเป็นหน้าที่เปิดอยู่ */
+export function parseWorkbook(sheets: Sheet[], fallback?: BudgetKind): Partial<Record<BudgetKind, BudgetDoc>> {
   const out: Partial<Record<BudgetKind, BudgetDoc>> = {};
-  const find = (re: RegExp) => sheets.find((s) => re.test(s.name.replace(/\s+/g, '')));
+  const key = (n: string) => n.replace(/[\s\-_/\\.]+/g, '');
+  const PATTERN: Record<BudgetKind, RegExp> = { expense: /^รายจ่าย/, salary: /^เงินเดือน(ค่าวิ|พยาบาล|ข้าราชการ)/, wage: /^เงินเดือน.*(ชุดเหลือง|คนงาน|ลูกจ้าง)/, supplies: /พัสดุ/, repairs: /^รายการส่ง|ส่งซ่อม/ };
+  const known = (n: string) => (Object.values(PATTERN) as RegExp[]).some((re) => re.test(key(n)));
+  const lone = fallback && sheets.length === 1 && !known(sheets[0].name) ? sheets[0] : undefined;
+  const find = (re: RegExp) => sheets.find((s) => re.test(key(s.name))) ?? (lone && PATTERN[fallback!] === re ? lone : undefined);
 
-  const exp = find(/^รายจ่าย/);
+  const exp = find(PATTERN.expense);
   if (exp) {
     // แถวเดือน: คอลัมน์ A ขึ้นต้นด้วยชื่อเดือน · คอลัมน์ B.. ตามลำดับ EXPENSE_COLS แล้วข้ามคอลัมน์รวม (AG) ไปคอลัมน์ค่ายา (AH)
     const values: Record<string, Num[]> = {};
@@ -126,36 +132,47 @@ export function parseWorkbook(sheets: Sheet[]): Partial<Record<BudgetKind, Budge
   const people = (s: Sheet | undefined, extra: boolean): PeopleDoc | null => {
     if (!s) return null;
     // แถวที่ 3 เป็นต้นไป: A = ชื่อ · B–M = ต.ค.–ก.ย. · (O = ค่าวิชาชีพ · P = ปจต)
+    // ไฟล์ที่ส่งออกจากหน้าเงินเดือนลูกจ้าง: B = ตำแหน่ง แล้วจึงเป็นเดือน
     // รวมแถวที่ยังไม่มีชื่อแต่มีตัวเลข (เช่น ค่าวิชาชีพที่กรอกไว้ล่วงหน้า)
-    const has = (r: unknown[]) => text(r[0]) || r.slice(1, 13).some((v) => toNum(v)) || (extra && (toNum(r[14]) || toNum(r[15])));
-    const list = s.rows.slice(2).filter((r) => r && has(r)).map((r): Person => ({
-      name: text(r[0]).slice(0, 200), months: FY_MONTHS.map((_, i) => toNum(r[1 + i])),
-      ...(extra ? { pts: toNum(r[14]), pos: toNum(r[15]) } : {}),
-    }));
+    const head = s.rows.findIndex((r) => r && /^(รายชื่อ|ชื่อ)/.test(text(r[0])));
+    const roleCol = head >= 0 && text(s.rows[head][1]) === 'ตำแหน่ง';
+    const o = roleCol ? 1 : 0;
+    const body = s.rows.slice(head >= 0 ? head + 1 : 2);
+    const has = (r: unknown[]) => (text(r[0]) && !/^(รวม|total)/i.test(text(r[0]))) || (!text(r[0]) && (r.slice(1 + o, 13 + o).some((v) => toNum(v)) || (extra && (toNum(r[14 + o]) || toNum(r[15 + o])))));
+    const list = body.filter((r) => r && has(r)).map((r): Person => {
+      const role = roleCol ? WAGE_ROLES.find((x) => x.label === text(r[1]) || x.key === text(r[1]).toLowerCase())?.key : undefined;
+      return { name: text(r[0]).slice(0, 200), months: FY_MONTHS.map((_, i) => toNum(r[1 + o + i])),
+        ...(extra ? { pts: toNum(r[14 + o]), pos: toNum(r[15 + o]) } : {}), ...(role && role !== 'wk' ? { role } : {}) };
+    });
     return { people: list.slice(0, 200) };
   };
-  const sal = people(find(/^เงินเดือนค่าวิ/), true); if (sal) out.salary = sal;
-  const wage = people(find(/^เงินเดือน.*(ชุดเหลือง|คนงาน)/), false); if (wage) out.wage = wage;
+  const sal = people(find(PATTERN.salary), true); if (sal) out.salary = sal;
+  const wage = people(find(PATTERN.wage), false); if (wage) out.wage = wage;
 
-  const sup = find(/พัสดุ/);
+  const sup = find(PATTERN.supplies);
   if (sup) {
     // ช่วงละเดือน: แถวแรกของช่วงมีชื่อเดือนในคอลัมน์ A · B = รายการ · C–AG = วันที่ 1–31
     const months: Record<string, SupplyItem[]> = {};
-    let cur: number | null = null;
+    let cur: number | null = null, o = 1; // o = คอลัมน์ชื่อรายการ (แบบฟอร์ม = B · ไฟล์ที่ส่งออก = A)
     for (const r of sup.rows) {
-      const m = monthOf(r[0]); if (m) cur = m;
+      const m = monthOf(r[0]);
+      if (m && toNum(r[1]) === 1 && toNum(r[2]) === 2) { cur = m; o = 0; continue; } // หัวเดือนของไฟล์ที่ส่งออก: เดือน | 1 | 2 | …
+      if (m) { cur = m; o = 1; }
       // แถวหัววันที่ (1, 2, 3…) หรือแถวสรุป TOTAL = จบช่วงของเดือนก่อน
       if (!m && (toNum(r[2]) === 1 && toNum(r[3]) === 2 || /^total$/i.test(text(r[0])))) { cur = null; continue; }
-      const name = text(r[1]);
-      if (!cur || !name) continue;
-      (months[cur] ??= []).push({ name: name.slice(0, 200), days: Array.from({ length: 31 }, (_, d) => toNum(r[2 + d])) });
+      const name = text(r[o]);
+      if (!cur || !name || /^(รวม|total)$/i.test(name)) continue;
+      (months[cur] ??= []).push({ name: name.slice(0, 200), days: Array.from({ length: 31 }, (_, d) => toNum(r[o + 1 + d])) });
     }
     out.supplies = { months };
   }
-  const rep = find(/^รายการส่ง/);
+  const rep = find(PATTERN.repairs);
   if (rep) {
-    const rows = rep.rows.filter((r) => { const a = text(r[0]); return a && a !== 'เลขที่ใบส่งซ่อม' && !a.startsWith('ปีงบประมาณ') && !/^total/i.test(a); })
-      .map((r): RepairRow => ({ no: text(r[0]).slice(0, 100), problem: text(r[1]).slice(0, 1000), material: toNum(r[2]), labor: toNum(r[3]), ops: toNum(r[4]), note: text(r[5]).slice(0, 1000) }));
+    // ไฟล์ที่ส่งออกมีคอลัมน์ "รวม" ก่อนหมายเหตุ · ข้ามแถวก่อนหัวตาราง (ชื่อเรื่อง)
+    const head = rep.rows.findIndex((r) => r && text(r[0]) === 'เลขที่ใบส่งซ่อม');
+    const noteAt = head >= 0 && text(rep.rows[head][5]) === 'รวม' ? 6 : 5;
+    const rows = rep.rows.slice(head + 1).filter((r) => { const a = text(r?.[0]); return a && a !== 'เลขที่ใบส่งซ่อม' && !a.startsWith('ปีงบประมาณ') && !/^(total|รวม)/i.test(a); })
+      .map((r): RepairRow => ({ no: text(r[0]).slice(0, 100), problem: text(r[1]).slice(0, 1000), material: toNum(r[2]), labor: toNum(r[3]), ops: toNum(r[4]), note: text(r[noteAt]).slice(0, 1000) }));
     out.repairs = { rows: rows.slice(0, 1000) };
   }
   return out;

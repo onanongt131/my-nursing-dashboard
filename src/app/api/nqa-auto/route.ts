@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { canRead, currentUser, db, fail, unexpected } from '@/lib/audits/chartServer';
 import { aggregateNursingAudits } from '@/lib/audits/report';
+import { resolveAuditType } from '@/lib/auditFormType';
 import { NQA_DIMS } from '@/lib/nqaKpis';
 import { currentFiscalYear, passOf } from '@/lib/nqaEval';
 import { readmitAttributor } from '@/lib/readmitAttribution';
@@ -11,11 +12,11 @@ import { isRevisitReportUnit } from '@/lib/revisitUnits';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// ค่าอัตโนมัติของตัวชี้วัด 6 มิติจาก Audit chart (ปีงบ 2570 ขึ้นไป · เฉพาะที่อนุมัติแล้ว)
+// ค่าอัตโนมัติของตัวชี้วัด 6 มิติจาก Audit chart: ปีงบ 2570 ขึ้นไป (เฉพาะที่อนุมัติแล้ว) + ปีงบ 2567–2569 จากข้อมูลเดิม audit_chart_data (หน่วยงาน IPD)
 // 5-2 ความสมบูรณ์ของบันทึกทางการพยาบาล = คะแนนทั้งฉบับ (A+P+I+E+D/C) ÷ คะแนนเต็ม × 100
 // 5-4 การใช้กระบวนการพยาบาล = คะแนน A+P+I+E ÷ คะแนนเต็ม × 100
 // ฝ่ายการ (department_id 0): 5-2, 5-4 = ภาพรวมทุกหน่วยงาน · 5-1, 5-3 = ร้อยละของหน่วยงานที่ผ่านเป้าหมายของ 5-2, 5-4
-const ALL = ['a', 'p', 'i', 'e', 'd_c'], APIE = ['a', 'p', 'i', 'e'];
+const ALL = ['a', 'p', 'i', 'e', 'd_c', 'n'] /* n = ส่วน N ของแบบฟอร์มเดิม (ปี 2570 ไม่มี) */, APIE = ['a', 'p', 'i', 'e'];
 const target = (key: string) => NQA_DIMS.flatMap((d) => d.kpis).find((k) => k.key === key)?.target ?? '';
 const sums = (rows: Record<string, number>[], groups: string[]) => {
   let s = 0, m = 0;
@@ -42,6 +43,27 @@ export async function GET(request: NextRequest) {
       if ((data?.length ?? 0) < 1000) break;
     }
     const items = aggregateNursingAudits(records).items as Record<string, number>[];
+    // ข้อมูลเดิม 2567–2569: คะแนน A/P/I/E + N + D/C และคะแนนเต็ม total_apie / total_n / total_d_c
+    {
+      const { data: depts } = await db().from('departments').select('id,Department').limit(1000);
+      const ipd = new Set((depts ?? []).filter((d) => resolveAuditType(String(d.Department ?? '')) === 'ipd').map((d) => String(d.id)));
+      for (let offset = 0; ; offset += 1000) {
+        let q = db().from('audit_chart_data').select('*').gte('fiscal_year', 2567).lt('fiscal_year', 2570);
+        if (dept > 0) q = q.eq('department_id', dept);
+        const { data, error } = await q.order('department_id').order('fiscal_year').order('month').range(offset, offset + 999);
+        if (error) { if (!['42P01', 'PGRST205'].includes(String(error.code))) throw error; break; }
+        for (const r of data ?? []) {
+          if (!ipd.has(String(r.department_id))) continue;
+          const apie = ['a', 'p', 'i', 'e'].reduce((t, g) => t + (Number(r[g] ?? r[g.toUpperCase()]) || 0), 0), max = Number(r.total_apie) || 0;
+          if (max <= 0) continue;
+          const pick = (...k: string[]) => { for (const x of k) { const v = Number(r[x]); if (r[x] !== null && r[x] !== undefined && r[x] !== '' && Number.isFinite(v)) return v; } return null; };
+          const n = pick('n', 'N', 'total_n_score'), nMax = Number(r.total_n) || 0, dc = pick('d_c', 'dc', 'D_C', 'DC', 'd/c'), dcMax = Number(r.total_d_c) || 0;
+          items.push({ department_id: Number(r.department_id), fiscal_year: Number(r.fiscal_year), a: apie, a_max: max, p: 0, p_max: 0, i: 0, i_max: 0, e: 0, e_max: 0,
+            d_c: dc ?? 0, d_c_max: dc !== null ? dcMax : 0, n: n ?? 0, n_max: n !== null ? nMax : 0 });
+        }
+        if ((data?.length ?? 0) < 1000) break;
+      }
+    }
     // รายหอ (เฉพาะฝ่ายการ): ค่า 5-2 / 5-4 ของแต่ละหน่วยงาน
     const names: Record<string, string> = {};
     if (dept === 0) { const { data } = await db().from('departments').select('id,Department').limit(1000); for (const d of data ?? []) names[String(d.id)] = String(d.Department ?? ''); }

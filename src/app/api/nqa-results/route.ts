@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
     const ch = s.id > 0 ? await db().from('nqa_unit_kpis').select('kpi_key').eq('department_id', s.id).limit(500) : null;
     const g = await db().from('nqa_kpi_goals').select('kpi_key,value').limit(1000);
     const n = await db().from('nqa_kpi_notes').select('kpi_key,note').eq('department_id', s.id).limit(1000);
-    return NextResponse.json({ rows: data ?? [], bench, goals: g.error ? [] : g.data ?? [], canGoal: s.user.role === 'admin', notes: n.error ? [] : n.data ?? [], chosen: ch && !ch.error ? (ch.data ?? []).map((r) => r.kpi_key) : [], ready: true, canEdit: s.canEdit, canBench: s.id === 0 && s.user.role === 'admin' }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json({ rows: data ?? [], bench, goals: g.error ? [] : g.data ?? [], canGoal: s.user.role === 'admin', canViewBench: s.user.role !== 'staff', notes: n.error ? [] : n.data ?? [], chosen: ch && !ch.error ? (ch.data ?? []).map((r) => r.kpi_key) : [], ready: true, canEdit: s.canEdit, canBench: s.id === 0 && s.user.role === 'admin' }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }
 }
 

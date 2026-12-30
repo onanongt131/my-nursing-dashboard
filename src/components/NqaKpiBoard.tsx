@@ -80,7 +80,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   const [storedNd, setStoredNd] = useState<Nd>({}); // ตัวตั้ง/ตัวหารที่ลงไว้
   const [ready, setReady] = useState(true);
   const [canEdit, setCanEdit] = useState(false);
-  const [canBench, setCanBench] = useState(false);
+  const [canBench, setCanBench] = useState(false), [viewBench, setViewBench] = useState(false); // แก้: admin · ดู: ทุกตำแหน่งยกเว้น staff
   const [goals, setGoals] = useState<Record<string, string>>({}); // Goal ที่แก้แทนค่าในไฟล์
   const [canGoal, setCanGoal] = useState(false); // แก้ค่าเทียบเคียง: admin เท่านั้น
   const [edit, setEdit] = useState(false);
@@ -107,7 +107,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
     const v: Values = {};
     const nd: Nd = {};
     for (const r of b.rows ?? []) { (v[r.kpi_key] ??= {})[Number(r.year)] = String(r.value); if (r.numerator != null && r.denominator != null) (nd[r.kpi_key] ??= {})[Number(r.year)] = { n: Number(r.numerator), d: Number(r.denominator) }; }
-    setStored(v); setStoredNd(nd); setReady(b.ready !== false); setCanEdit(!!b.canEdit); setCanBench(!!b.canBench); setCanGoal(!!b.canGoal); if (Array.isArray(b.goals)) setGoals(Object.fromEntries(b.goals.map((r: { kpi_key: string; value: string }) => [r.kpi_key, r.value])));
+    setStored(v); setStoredNd(nd); setReady(b.ready !== false); setCanEdit(!!b.canEdit); setCanBench(!!b.canBench); setViewBench(!!b.canViewBench || !!b.canBench); setCanGoal(!!b.canGoal); if (Array.isArray(b.goals)) setGoals(Object.fromEntries(b.goals.map((r: { kpi_key: string; value: string }) => [r.kpi_key, r.value])));
     if (Array.isArray(b.chosen)) setChosen(new Set(b.chosen.map(String)));
     if (Array.isArray(b.notes)) setNotes(Object.fromEntries(b.notes.map((r: { kpi_key: string; note: string }) => [r.kpi_key, String(r.note)])));
     if (Array.isArray(b.bench)) setBenchRaw(Object.fromEntries(b.bench.map((r: { item: string; value: string }) => [r.item, String(r.value)])));
@@ -243,14 +243,21 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
           <button type="button" onClick={() => setPreview(true)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">⬇️ Excel{picked.size ? ` (${picked.size} ตัว)` : ''}</button>
         </div>
       </div>
-      {canBench && !unit && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">
+      {viewBench && !unit && (canBench ? <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">
         <label className="flex items-center gap-1.5 font-semibold text-amber-900"><input type="checkbox" checked={showC} onChange={(e) => saveBench('_show', e.target.checked ? '1' : '')} className="h-4 w-4 accent-amber-600" />แสดงค่าเทียบเคียงในตาราง</label>
         <span className={`font-semibold text-amber-900 ${showC ? '' : 'opacity-50'}`}>🏥 เทียบเคียงกับ</span>
         <input aria-label="ชื่อโรงพยาบาลที่เทียบเคียง" defaultValue={benchName} key={`n-${benchName}`} maxLength={80} onBlur={(e) => saveBench('_name', e.target.value === BENCH_NAME ? '' : e.target.value)} className="w-56 rounded-md border border-amber-200 bg-white px-2 py-1" />
         <span className="font-semibold text-amber-900">ปี</span>
         <input aria-label="ปีที่เทียบเคียง" defaultValue={benchYear} key={`y-${benchYear}`} maxLength={4} inputMode="numeric" onBlur={(e) => saveBench('_year', Number(e.target.value) === BENCH_YEARS[2] ? '' : e.target.value)} className="w-20 rounded-md border border-amber-200 bg-white px-2 py-1 text-center" />
         <span className="text-xs text-amber-800">พิมพ์ชื่อ รพ. และปีในกล่อง แล้วคลิกนอกกล่องเพื่อบันทึก · ค่า C รายข้อแก้ที่ปุ่ม ✏️ ลงผล · เปลี่ยนโรงพยาบาลหรือปีแล้ว ค่าจากไฟล์ (รพ.ชุมพร) จะไม่แสดง</span>
-      </div>}
+      </div> : <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">
+        <span className="flex items-center gap-1.5 font-semibold text-amber-900"><input type="checkbox" checked={showC} disabled readOnly aria-label="แสดงค่าเทียบเคียงในตาราง (admin เป็นผู้เลือก)" className="h-4 w-4 accent-amber-600" />แสดงค่าเทียบเคียงในตาราง</span>
+        <span className={`font-semibold text-amber-900 ${showC ? '' : 'opacity-50'}`}>🏥 เทียบเคียงกับ</span>
+        <span className="rounded-md border border-amber-200 bg-white px-2 py-1">{benchName}</span>
+        <span className="font-semibold text-amber-900">ปี</span>
+        <span className="rounded-md border border-amber-200 bg-white px-3 py-1 tabular-nums">{benchYear}</span>
+        <span className="text-xs text-amber-800">ผู้ดูแลระบบ (admin) เป็นผู้เลือกโรงพยาบาล ปี และการแสดงค่าเทียบเคียง</span>
+      </div>)}
       {!ready && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">ยังไม่มีตาราง nqa_kpi_results — รันไฟล์ supabase/nqa_kpi_results.sql ใน Supabase ก่อนลงผล</p>}
 
       <div className="@container w-full min-w-0">

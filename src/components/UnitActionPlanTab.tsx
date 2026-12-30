@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PlanDoc } from '@/lib/planSeed';
 import type { AutoSeries } from '@/app/api/unit-action-plan/auto/route';
@@ -256,10 +256,18 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
         'header' in editing
           ? <HeaderDialog s={plan.sections[editing.s]} busy={busy} onClose={() => setEdit(null)} onSave={async (v) => { const next = { ...plan, sections: plan.sections.map((x, i) => (i === editing.s ? { ...x, ...v } : x)) }; if (meta.draft) { setPlan(next); setEdit(null); } else if (await save(next)) setEdit(null); }} />
           : <KpiDialog k={editing.k === null ? null : plan.sections[editing.s].kpis[editing.k]} year={plan.fiscalYear} busy={busy} subs={groupsOf(plan.sections[editing.s])}
-              options={(strategy?.strategies.find((x) => x.no === plan.sections[editing.s].strategyNo)?.subs ?? []).flatMap((u) => u.kpis.filter((k) => k.code).map((k) => ({ code: k.code!, group: `${u.code} ${u.name}`, ...unitKpiFromPlan(k, strategy!.period, fyIndex(strategy!, plan.fiscalYear)) })))}
+              // ตัวชี้วัดแผนยุทธศาสตร์กลุ่มการทุกยุทธศาสตร์ (ยุทธศาสตร์ที่เปิดอยู่ขึ้นก่อน)
+              options={[...(strategy?.strategies ?? [])].sort((a, b) => Number(b.no === plan.sections[editing.s].strategyNo) - Number(a.no === plan.sections[editing.s].strategyNo)).flatMap((st) => st.subs.flatMap((u) => u.kpis.filter((k) => k.code).map((k) => ({ code: k.code!, strategyNo: st.no, group: `ยุทธศาสตร์ที่ ${st.no} · ${u.code} ${u.name}`, ...unitKpiFromPlan(k, strategy!.period, fyIndex(strategy!, plan.fiscalYear)) }))))}
+              currentStrategy={plan.sections[editing.s].strategyNo}
+              existing={[...new Set(plan.sections.flatMap((x, si) => x.kpis.filter((k, ki) => !k.planCode && !(si === editing.s && ki === editing.k)).map((k) => k.name)))]}
               onClose={() => setEdit(null)}
               onSave={async (v) => {
-                const next = { ...plan, sections: plan.sections.map((x, i) => (i !== editing.s ? x : { ...x, kpis: editing.k === null ? [...x.kpis, v] : x.kpis.map((k, j) => (j === editing.k ? v : k)) })) };
+                // ตัวชี้วัดที่อ้างอิงยุทธศาสตร์อื่น → ย้ายไปไว้ในยุทธศาสตร์นั้น (ถ้ามีในแผนหน่วยงาน)
+                const stNo = v.planCode ? strategy?.strategies.find((st) => st.subs.some((u) => u.kpis.some((k) => k.code === v.planCode)))?.no : undefined;
+                const dest = stNo !== undefined && stNo !== plan.sections[editing.s].strategyNo ? plan.sections.findIndex((x) => x.strategyNo === stNo) : -1;
+                const next = dest < 0
+                  ? { ...plan, sections: plan.sections.map((x, i) => (i !== editing.s ? x : { ...x, kpis: editing.k === null ? [...x.kpis, v] : x.kpis.map((k, j) => (j === editing.k ? v : k)) })) }
+                  : { ...plan, sections: plan.sections.map((x, i) => (i === editing.s ? { ...x, kpis: editing.k === null ? x.kpis : x.kpis.filter((_, j) => j !== editing.k) } : i === dest ? { ...x, kpis: [...x.kpis, v] } : x)) };
                 if (meta.draft) { setPlan(next); setEdit(null); } else if (await save(next)) setEdit(null);
               }} />,
         document.body)}
@@ -296,7 +304,7 @@ function HeaderDialog({ s, busy, onClose, onSave }: { s: UnitSection; busy: bool
   );
 }
 
-function KpiDialog({ k, year, options, subs, busy, onClose, onSave }: { k: UnitKpi | null; year: number; subs: { code: string; name: string }[]; options: { code: string; group: string; name: string; target: string; activities: UnitActivity[] }[]; busy: boolean; onClose: () => void; onSave: (v: UnitKpi) => void }) {
+function KpiDialog({ k, year, options, existing = [], currentStrategy, subs, busy, onClose, onSave }: { k: UnitKpi | null; year: number; existing?: string[]; currentStrategy?: number; subs: { code: string; name: string }[]; options: KpiOption[]; busy: boolean; onClose: () => void; onSave: (v: UnitKpi) => void }) {
   const [f, setF] = useState<UnitKpi>(() => k ? { ...k, results: [...k.results] as UnitKpi['results'], activities: k.activities.map((a) => ({ ...a, months: [...a.months] })) }
     : { name: '', planCode: null, results: ['', '', ''], target: '', activities: [{ text: '', owner: 'ทุกคนในหน่วยงาน', months: [...FY_MONTHS] }] });
   const [err, setErr] = useState('');
@@ -307,15 +315,15 @@ function KpiDialog({ k, year, options, subs, busy, onClose, onSave }: { k: UnitK
   };
   return (
     <Shell title={k ? 'แก้ไขตัวชี้วัดและกิจกรรม' : 'เพิ่มตัวชี้วัด'} busy={busy} onClose={onClose} onSave={submit}>
-      {options.length > 0 && <label className="block text-xs font-semibold text-slate-600">อ้างอิงตัวชี้วัดแผนยุทธศาสตร์กลุ่มการ
-        <select value={f.planCode ?? ''} onChange={(e) => { const o = options.find((x) => x.code === e.target.value); setF((x) => ({ ...x, planCode: o?.code ?? null, ...(o ? { name: o.name, target: x.target || o.target, sub: null, ...(x.activities.every((a) => !a.text.trim()) && o.activities.length ? { activities: o.activities } : {}) } : {}) })); }} className={input}>
-          <option value="">— ตัวชี้วัดของหน่วยงานเอง —</option>{[...new Set(options.map((o) => o.group))].map((g) => <optgroup key={g} label={g}>{options.filter((o) => o.group === g).map((o) => <option key={o.code} value={o.code}>{o.code} {o.name}</option>)}</optgroup>)}
-        </select></label>}
+      <KpiNameCombo name={f.name} planCode={f.planCode} options={options} existing={existing} currentStrategy={currentStrategy}
+        onType={(name) => setF((x) => ({ ...x, name }))}
+        onPick={(o) => setF((x) => ({ ...x, planCode: o.code, name: o.name, target: x.target || o.target, sub: null, ...(x.activities.every((a) => !a.text.trim()) && o.activities.length ? { activities: o.activities } : {}) }))}
+        onOwn={(name) => setF((x) => ({ ...x, name }))}
+        onUnlink={() => setF((x) => ({ ...x, planCode: null }))} />
       {!f.planCode && subs.length > 0 && <label className="block text-xs font-semibold text-slate-600">อยู่ภายใต้กลยุทธ์
         <select value={subOf(f)} onChange={(e) => setF({ ...f, sub: e.target.value || null })} className={input}>
           <option value="">— ไม่ระบุ (ตัวชี้วัดอื่นของหน่วยงาน) —</option>{subs.map((u) => <option key={u.code} value={u.code}>{u.code} {u.name}</option>)}
         </select></label>}
-      <label className="block text-xs font-semibold text-slate-600">ชื่อตัวชี้วัด<textarea rows={2} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} className={input} /></label>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[3, 2, 1].map((d, i) => <label key={d} className="block text-xs font-semibold text-slate-600">ผลลัพธ์ ปี {year - d}<input value={f.results[i]} onChange={(e) => setF((x) => { const r = [...x.results] as UnitKpi['results']; r[i] = e.target.value; return { ...x, results: r }; })} className={input} /></label>)}
         <label className="block text-xs font-semibold text-slate-600">เป้าหมาย ปี {year}<input value={f.target} onChange={(e) => setF({ ...f, target: e.target.value })} placeholder="เช่น ≥ 90%, < 2, 0" className={input} /></label>
@@ -342,6 +350,57 @@ function KpiDialog({ k, year, options, subs, busy, onClose, onSave }: { k: UnitK
       </div>
       {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
     </Shell>
+  );
+}
+
+type KpiOption = { code: string; strategyNo?: number; group: string; name: string; target: string; activities: UnitActivity[] };
+const norm = (t: string) => t.toLowerCase().replace(/[\s()\[\]/.,:;–\-]+/g, '');
+const grams = (t: string) => { const n = norm(t), g = new Set<string>(); for (let i = 0; i < n.length - 1; i++) g.add(n.slice(i, i + 2)); return g; };
+/** ความคล้ายของชื่อ (พิมพ์บางส่วนตรงกัน = สูงสุด, ไม่งั้นใช้ bigram ซึ่งใช้ได้กับภาษาไทยที่ไม่เว้นวรรค) */
+function similarity(q: string, name: string) {
+  const a = norm(q), b = norm(name); if (!a) return 0; if (b.includes(a)) return 1 + a.length / Math.max(b.length, 1);
+  const x = grams(q), y = grams(name); if (!x.size || !y.size) return 0;
+  let hit = 0; x.forEach((g) => { if (y.has(g)) hit++; }); return hit / x.size;
+}
+/** ช่องชื่อตัวชี้วัด: พิมพ์แล้วแสดงตัวชี้วัดเดิมที่คล้ายกันให้เลือก · ไม่มีที่ตรง = ใช้ชื่อที่พิมพ์เป็นตัวชี้วัดของหน่วยงานเอง */
+function KpiNameCombo({ name, planCode, options, existing, currentStrategy, onType, onPick, onOwn, onUnlink }: { currentStrategy?: number; name: string; planCode: string | null; options: KpiOption[]; existing: string[]; onType: (v: string) => void; onPick: (o: KpiOption) => void; onOwn: (v: string) => void; onUnlink: () => void }) {
+  const [open, setOpen] = useState(false), [hi, setHi] = useState(0);
+  const linked = planCode ? options.find((o) => o.code === planCode) : undefined;
+  const list = useMemo(() => {
+    const q = name.trim();
+    const plan = options.map((o) => ({ kind: 'plan' as const, o, label: `${o.code} ${o.name}`, score: q ? Math.max(similarity(q, o.name), similarity(q, o.code)) : 0.5 }));
+    const own = existing.filter((n) => norm(n) !== norm(q)).map((n) => ({ kind: 'own' as const, n, label: n, score: q ? similarity(q, n) : 0 }));
+    return [...plan, ...own].filter((r) => (q ? r.score >= 0.35 : r.kind === 'plan')).sort((a, b) => b.score - a.score).slice(0, q ? 8 : 40);
+  }, [name, options, existing]);
+  const exact = options.some((o) => norm(o.name) === norm(name)) || existing.some((n) => norm(n) === norm(name));
+  const choose = (r: (typeof list)[number]) => { if (r.kind === 'plan') onPick(r.o); else onOwn(r.n); setOpen(false); };
+  return (
+    <div className="relative">
+      <label className="block text-xs font-semibold text-slate-600">ชื่อตัวชี้วัด <span className="font-normal text-slate-400">(พิมพ์เพื่อค้นหาตัวชี้วัดแผนยุทธศาสตร์กลุ่มการ / ตัวชี้วัดเดิม · ไม่มีให้พิมพ์เพิ่มเองได้)</span>
+        <textarea rows={2} value={name} role="combobox" aria-expanded={open} aria-autocomplete="list"
+          onChange={(e) => { onType(e.target.value); if (linked && similarity(e.target.value, linked.name) < 0.6) onUnlink(); setOpen(true); setHi(0); }}
+          onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => {
+            if (!open || !list.length) return;
+            if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(h + 1, list.length - 1)); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
+            else if (e.key === 'Enter') { e.preventDefault(); choose(list[hi]); }
+            else if (e.key === 'Escape') setOpen(false);
+          }}
+          placeholder="เช่น ร้อยละผู้ป่วย…, อุบัติการณ์…" className={input} /></label>
+      {linked ? <p className="mt-1 flex flex-wrap items-center gap-2 text-xs"><span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">🔗 อ้างอิงแผนยุทธศาสตร์ {linked.code}{linked.strategyNo !== undefined && linked.strategyNo !== currentStrategy ? ` · จะบันทึกไว้ในยุทธศาสตร์ที่ ${linked.strategyNo}` : ''}</span><button type="button" onClick={onUnlink} className="text-slate-500 hover:text-rose-600 hover:underline">ยกเลิกการอ้างอิง (เป็นตัวชี้วัดของหน่วยงานเอง)</button></p>
+        : name.trim() && <p className="mt-1 text-xs text-slate-500">✚ ตัวชี้วัดของหน่วยงานเอง</p>}
+      {open && list.length > 0 && (
+        <ul role="listbox" className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
+          {name.trim() && !exact && <li className="px-3 py-1 text-[11px] text-slate-400">ตัวชี้วัดที่คล้ายกัน · กด Enter หรือคลิกเพื่อเลือก · ไม่ตรงให้พิมพ์ต่อได้เลย</li>}
+          {list.map((r, i) => <li key={r.kind + r.label} role="option" aria-selected={i === hi}
+            onMouseDown={(e) => { e.preventDefault(); choose(r); }} onMouseEnter={() => setHi(i)}
+            className={`cursor-pointer px-3 py-1.5 ${i === hi ? 'bg-emerald-50' : ''}`}>
+            <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold ${r.kind === 'plan' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{r.kind === 'plan' ? 'แผนกลุ่มการ' : 'ตัวชี้วัดเดิม'}</span>{r.label}
+            {r.kind === 'plan' && <span className="ml-1 text-[11px] text-slate-400">· {r.o.group}{r.o.strategyNo !== undefined && r.o.strategyNo !== currentStrategy ? ' → บันทึกไว้ในยุทธศาสตร์นั้น' : ''}</span>}
+          </li>)}
+        </ul>)}
+    </div>
   );
 }
 

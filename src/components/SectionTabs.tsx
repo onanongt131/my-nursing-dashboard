@@ -34,7 +34,7 @@ const MONTHLY: WorkItem[] = [
   { label: 'Re-admit', href: '/dashboard/readmit-report' },
   { label: 'AMA', href: '/dashboard/ama-report' },
   { label: 'วันนอนผู้ป่วยใน', href: '/dashboard/inpatient-days' },
-  { label: 'อัตราครองเตียง', href: '/dashboard/bed-occupancy' },
+  { label: 'การใช้เตียง (ครองเตียง/หมุนเวียน)', href: '/dashboard/bed-occupancy' },
 ];
 
 /** แถบเมนู "รายงาน": แต่ละกลุ่มเป็นปุ่มเลื่อนลง */

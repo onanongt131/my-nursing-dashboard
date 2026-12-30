@@ -261,13 +261,15 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
               currentStrategy={plan.sections[editing.s].strategyNo}
               existing={[...new Set(plan.sections.flatMap((x, si) => x.kpis.filter((k, ki) => !k.planCode && !(si === editing.s && ki === editing.k)).map((k) => k.name)))]}
               onClose={() => setEdit(null)}
-              onSave={async (v) => {
+              onSave={async (v, newSub) => {
                 // ตัวชี้วัดที่อ้างอิงยุทธศาสตร์อื่น → ย้ายไปไว้ในยุทธศาสตร์นั้น (ถ้ามีในแผนหน่วยงาน)
                 const stNo = v.planCode ? strategy?.strategies.find((st) => st.subs.some((u) => u.kpis.some((k) => k.code === v.planCode)))?.no : undefined;
                 const dest = stNo !== undefined && stNo !== plan.sections[editing.s].strategyNo ? plan.sections.findIndex((x) => x.strategyNo === stNo) : -1;
                 const next = dest < 0
                   ? { ...plan, sections: plan.sections.map((x, i) => (i !== editing.s ? x : { ...x, kpis: editing.k === null ? [...x.kpis, v] : x.kpis.map((k, j) => (j === editing.k ? v : k)) })) }
                   : { ...plan, sections: plan.sections.map((x, i) => (i === editing.s ? { ...x, kpis: editing.k === null ? x.kpis : x.kpis.filter((_, j) => j !== editing.k) } : i === dest ? { ...x, kpis: [...x.kpis, v] } : x)) };
+                // กลยุทธ์ใหม่: เพิ่มใน groups (ถ้ามี) หรือเป็นบรรทัดใหม่ของข้อความกลยุทธ์
+                if (newSub && dest < 0) next.sections = next.sections.map((x, i) => (i !== editing.s ? x : x.groups ? { ...x, groups: [...x.groups, newSub] } : { ...x, strategy: [x.strategy.trim(), `${newSub.code} ${newSub.name}`].filter(Boolean).join('\n') }));
                 if (meta.draft) { setPlan(next); setEdit(null); } else if (await save(next)) setEdit(null);
               }} />,
         document.body)}
@@ -304,14 +306,21 @@ function HeaderDialog({ s, busy, onClose, onSave }: { s: UnitSection; busy: bool
   );
 }
 
-function KpiDialog({ k, year, options, existing = [], currentStrategy, subs, busy, onClose, onSave }: { k: UnitKpi | null; year: number; existing?: string[]; currentStrategy?: number; subs: { code: string; name: string }[]; options: KpiOption[]; busy: boolean; onClose: () => void; onSave: (v: UnitKpi) => void }) {
+function KpiDialog({ k, year, options, existing = [], currentStrategy, subs, busy, onClose, onSave }: { k: UnitKpi | null; year: number; existing?: string[]; currentStrategy?: number; subs: { code: string; name: string }[]; options: KpiOption[]; busy: boolean; onClose: () => void; onSave: (v: UnitKpi, newSub?: { code: string; name: string }) => void }) {
   const [f, setF] = useState<UnitKpi>(() => k ? { ...k, results: [...k.results] as UnitKpi['results'], activities: k.activities.map((a) => ({ ...a, months: [...a.months] })) }
     : { name: '', planCode: null, results: ['', '', ''], target: '', activities: [{ text: '', owner: 'ทุกคนในหน่วยงาน', months: [...FY_MONTHS] }] });
   const [err, setErr] = useState('');
+  // กลยุทธ์ใหม่ (เพิ่มจากหน้าต่างนี้) · รหัสถัดไปของยุทธศาสตร์ เช่น 1.4
+  const nextCode = (() => { const n = currentStrategy ?? Number(subs[0]?.code.split('.')[0]) ?? 0; const max = Math.max(0, ...subs.map((u) => Number(u.code.split('.')[1]) || 0)); return n ? `${n}.${max + 1}` : ''; })();
+  const [newSub, setNewSub] = useState<{ code: string; name: string } | null>(null);
+  const linkedOther = !!f.planCode && options.find((o) => o.code === f.planCode)?.strategyNo !== undefined && options.find((o) => o.code === f.planCode)?.strategyNo !== currentStrategy;
   const setAct = (i: number, v: Partial<UnitActivity>) => setF((x) => ({ ...x, activities: x.activities.map((a, j) => (j === i ? { ...a, ...v } : a)) }));
   const submit = () => {
     if (!f.name.trim()) return setErr('กรุณาระบุชื่อตัวชี้วัด');
-    onSave({ ...f, name: f.name.trim(), target: f.target.trim(), activities: f.activities.filter((a) => a.text.trim()).map((a) => ({ ...a, text: a.text.trim(), owner: a.owner.trim(), months: [...FY_MONTHS].filter((m) => a.months.includes(m)) })) });
+    if (newSub && (!newSub.code.trim() || !newSub.name.trim())) return setErr('กรุณาระบุรหัสและชื่อกลยุทธ์ใหม่');
+    if (newSub && subs.some((u) => u.code === newSub.code.trim())) return setErr(`มีกลยุทธ์รหัส ${newSub.code.trim()} อยู่แล้ว — เลือกจากรายการแทน`);
+    const add = newSub ? { code: newSub.code.trim(), name: newSub.name.trim() } : undefined;
+    onSave({ ...f, ...(add ? { sub: add.code } : {}), name: f.name.trim(), target: f.target.trim(), activities: f.activities.filter((a) => a.text.trim()).map((a) => ({ ...a, text: a.text.trim(), owner: a.owner.trim(), months: [...FY_MONTHS].filter((m) => a.months.includes(m)) })) }, add);
   };
   return (
     <Shell title={k ? 'แก้ไขตัวชี้วัดและกิจกรรม' : 'เพิ่มตัวชี้วัด'} busy={busy} onClose={onClose} onSave={submit}>
@@ -320,10 +329,19 @@ function KpiDialog({ k, year, options, existing = [], currentStrategy, subs, bus
         onPick={(o) => setF((x) => ({ ...x, planCode: o.code, name: o.name, target: x.target || o.target, sub: null, ...(x.activities.every((a) => !a.text.trim()) && o.activities.length ? { activities: o.activities } : {}) }))}
         onOwn={(name) => setF((x) => ({ ...x, name }))}
         onUnlink={() => setF((x) => ({ ...x, planCode: null }))} />
-      {!f.planCode && subs.length > 0 && <label className="block text-xs font-semibold text-slate-600">อยู่ภายใต้กลยุทธ์
-        <select value={subOf(f)} onChange={(e) => setF({ ...f, sub: e.target.value || null })} className={input}>
+      {!linkedOther && <div className="block text-xs font-semibold text-slate-600"><label htmlFor="kpi-sub">อยู่ภายใต้กลยุทธ์</label>
+        <select id="kpi-sub" value={newSub ? '__new' : subOf(f)} onChange={(e) => { if (e.target.value === '__new') { setNewSub({ code: nextCode, name: '' }); return; } setNewSub(null); setF({ ...f, sub: e.target.value || null }); }} className={input}>
           <option value="">— ไม่ระบุ (ตัวชี้วัดอื่นของหน่วยงาน) —</option>{subs.map((u) => <option key={u.code} value={u.code}>{u.code} {u.name}</option>)}
-        </select></label>}
+          {f.planCode && subOf(f) && !subs.some((u) => u.code === subOf(f)) && <option value={subOf(f)}>{subOf(f)} (ตามรหัสตัวชี้วัด)</option>}
+          <option value="__new">✚ เพิ่มกลยุทธ์ใหม่…</option>
+        </select>
+        {newSub && <div className="mt-2 flex flex-wrap gap-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-2">
+          <input aria-label="รหัสกลยุทธ์ใหม่" value={newSub.code} onChange={(e) => setNewSub({ ...newSub, code: e.target.value })} placeholder="รหัส เช่น 1.4" maxLength={10} className="w-24 rounded-lg border border-slate-200 px-2 py-1.5 text-sm font-normal" />
+          <input aria-label="ชื่อกลยุทธ์ใหม่" value={newSub.name} onChange={(e) => setNewSub({ ...newSub, name: e.target.value })} placeholder="ชื่อกลยุทธ์" maxLength={300} autoFocus className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm font-normal" />
+          <button type="button" onClick={() => setNewSub(null)} className="rounded px-2 text-xs font-normal text-slate-500 hover:text-rose-600">ยกเลิก</button>
+          <p className="w-full text-[11px] font-normal text-slate-500">กลยุทธ์ใหม่จะเพิ่มในยุทธศาสตร์นี้เมื่อกดบันทึก</p>
+        </div>}
+      </div>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[3, 2, 1].map((d, i) => <label key={d} className="block text-xs font-semibold text-slate-600">ผลลัพธ์ ปี {year - d}<input value={f.results[i]} onChange={(e) => setF((x) => { const r = [...x.results] as UnitKpi['results']; r[i] = e.target.value; return { ...x, results: r }; })} className={input} /></label>)}
         <label className="block text-xs font-semibold text-slate-600">เป้าหมาย ปี {year}<input value={f.target} onChange={(e) => setF({ ...f, target: e.target.value })} placeholder="เช่น ≥ 90%, < 2, 0" className={input} /></label>

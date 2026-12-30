@@ -1,5 +1,6 @@
 'use client';
 import { Fragment, useEffect, useMemo, useState } from 'react';
+import BedCompare from '@/components/bed/BedCompare';
 
 type Month = { month: number; value: number | null; recorded: number; expected: number; discharges?: number | null };
 type Unit = { id: number; name: string; group: string; months: Month[]; beds: number | null };
@@ -32,7 +33,7 @@ function turnover(list: Unit[], i?: number) {
 }
 
 export default function BedOccupancyPage() {
-  const [tab, setTab] = useState<'occ' | 'turn'>('occ'); // แท็บ: อัตราครองเตียง / อัตราหมุนเวียนเตียง
+  const [tab, setTab] = useState<'occ' | 'turn' | 'cmp'>('occ'); // แท็บ: อัตราครองเตียง / อัตราหมุนเวียนเตียง
   const occ = tab === 'occ';
   const metric = (list: Unit[], i?: number) => (occ ? rate(list, i) : turnover(list, i));
   const fmt = (v: number | null) => (occ ? pct(v) : v === null ? '' : v.toFixed(2));
@@ -92,12 +93,13 @@ export default function BedOccupancyPage() {
   const total = metric(shown);
   return <div className="space-y-4">
     <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-100 bg-white p-5 shadow-sm">
-      <div><h1 className="text-xl font-bold text-emerald-950">การใช้เตียง</h1><div role="tablist" className="mt-2 inline-flex rounded-xl bg-teal-50 p-1 text-sm font-bold">{([['occ', 'อัตราครองเตียง'], ['turn', 'อัตราหมุนเวียนเตียง']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-1.5 ${tab === k ? 'bg-teal-700 text-white shadow' : 'text-teal-800 hover:bg-teal-100'}`}>{l}</button>)}</div>{occ && <p className="mt-2 text-sm text-slate-500">ปีงบประมาณ 2570 • วันนอนผู้ป่วยใน ÷ (จำนวนเตียง × วันที่มีรายงาน) × 100 • วันนอนจากคงพยาบาลเวรบ่าย (VNDR)</p>}</div>
-      <div className="flex flex-wrap items-center gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาหน่วยงาน / กลุ่มงาน" className="w-56 rounded-xl border px-3 py-2 text-sm" /><button type="button" disabled={loading || !shown.length} onClick={() => void download()} className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">⬇ Excel</button></div>
+      <div><h1 className="text-xl font-bold text-emerald-950">การใช้เตียง</h1><div role="tablist" className="mt-2 inline-flex rounded-xl bg-teal-50 p-1 text-sm font-bold">{([['occ', 'อัตราครองเตียง'], ['turn', 'อัตราหมุนเวียนเตียง'], ['cmp', 'เปรียบเทียบและแปลผล']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-1.5 ${tab === k ? 'bg-teal-700 text-white shadow' : 'text-teal-800 hover:bg-teal-100'}`}>{l}</button>)}</div>{occ && <p className="mt-2 text-sm text-slate-500">ปีงบประมาณ 2570 • วันนอนผู้ป่วยใน ÷ (จำนวนเตียง × วันที่มีรายงาน) × 100 • วันนอนจากคงพยาบาลเวรบ่าย (VNDR)</p>}</div>
+      <div className="flex flex-wrap items-center gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาหน่วยงาน / กลุ่มงาน" className="w-56 rounded-xl border px-3 py-2 text-sm" />{tab !== 'cmp' && <button type="button" disabled={loading || !shown.length} onClick={() => void download()} className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">⬇ Excel</button>}</div>
     </section>
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {!ready && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">ยังไม่มีตารางจำนวนเตียง — ผู้ดูแลระบบรัน <code>supabase/unit_beds.sql</code> ใน Supabase ก่อน แล้วจึงกรอกจำนวนเตียงได้</p>}
     {ready && !loading && noBeds > 0 && <p className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">ยังไม่ได้กรอกจำนวนเตียง {noBeds} หน่วยงาน{canEdit ? ' — กรอกในคอลัมน์ "เตียง" แล้วกด Enter หรือคลิกที่อื่นเพื่อบันทึก' : ' (ผู้ดูแลระบบ/หัวหน้าพยาบาลเป็นผู้กรอก)'}</p>}
+    {tab === 'cmp' ? (!loading && !error && <BedCompare units={shown} />) : <>
     {!error && <div className="grid gap-3 sm:grid-cols-3">
       <div className="rounded-2xl border bg-white p-4"><p className="text-sm text-slate-500">{occ ? 'อัตราครองเตียงทั้งปี (ถึงปัจจุบัน)' : 'อัตราหมุนเวียนเตียงทั้งปี (ถึงปัจจุบัน · ครั้ง)'}</p><p className={`text-3xl font-bold ${total === null ? 'text-slate-400' : !occ ? 'text-teal-800' : total > 100 ? 'text-rose-700' : total >= 80 ? 'text-emerald-700' : 'text-amber-700'}`}>{loading ? '…' : total === null ? '—' : fmt(total)}</p></div>
       <div className="rounded-2xl border bg-white p-4"><p className="text-sm text-slate-500">เดือนล่าสุด {lastIdx >= 0 ? TH[months[lastIdx]] : ''}</p><p className="text-3xl font-bold text-teal-800">{loading ? '…' : lastIdx < 0 ? '—' : fmt(metric(shown, lastIdx)) || '—'}</p></div>
@@ -126,5 +128,6 @@ export default function BedOccupancyPage() {
       </table>
     </div>
     {occ ? <p className="text-xs text-slate-500">สี: <span className="rounded bg-rose-50 px-1.5 text-rose-700">&gt; 100%</span> เกินจำนวนเตียง • <span className="rounded bg-emerald-50 px-1.5 text-emerald-700">80–100%</span> • <span className="rounded bg-amber-50 px-1.5 text-amber-700">&lt; 80%</span> • คิดเฉพาะวันที่หน่วยงานส่งรายงานเวรบ่าย • หน่วยงานที่ยังไม่มีจำนวนเตียงไม่นำมาคิด</p> : <p className="text-xs text-slate-500">อัตราหมุนเวียนเตียง = จำนวนครั้งที่เตียงหนึ่งเตียงรับผู้ป่วยในช่วงเวลานั้น • รายเดือน = จำหน่ายในเดือน ÷ เตียง • ทั้งปี = จำหน่ายรวม ÷ เตียง • อ่านคู่กับอัตราครองเตียง: ครองเตียงสูง + หมุนเวียนต่ำ = ผู้ป่วยนอนนาน • หน่วยงานที่ยังไม่มีจำนวนเตียงไม่นำมาคิด</p>}
+    </>}
   </div>;
 }

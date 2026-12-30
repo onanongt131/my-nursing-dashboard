@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCanExport } from '@/lib/roleContext';
 import {
   DRUG_KEY, EXPENSE_COLS, WAGE_ROLES, EXPENSE_GROUPS, FY_MONTHS, MATERIAL_KEYS, MONTH_TH, PERSONNEL_MONEY_KEYS, SALARY_KINDS, SUPPLY_DEFAULTS,
-  blank, emptyDoc, monthLabel, parseWorkbook, sum, validDoc,
+  blank, emptyDoc, monthLabel, parseWorkbook, personKey, sum, validDoc,
   type BudgetDoc, type BudgetKind, type Role, type ExpenseDoc, type PeopleDoc, type RepairsDoc, type SuppliesDoc,
 } from '@/lib/unitBudget';
 
@@ -80,9 +80,22 @@ export default function UnitBudgetTab({ departmentId, departmentName }: { depart
       const found = parseWorkbook(wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: null }) })), page);
       const kinds = (Object.keys(found) as BudgetKind[]).filter((k) => !SALARY_KINDS.includes(k) || meta.canSalary);
       if (!kinds.length) throw new Error(Object.keys(found).length ? 'ไฟล์มีเฉพาะชีตเงินเดือน ซึ่งบัญชีนี้ไม่มีสิทธิ์นำเข้า' : `ไม่พบชีตตามแบบฟอร์ม — ชื่อชีตในไฟล์: ${wb.SheetNames.join(', ')} · ชื่อชีตต้องขึ้นต้นด้วย รายจ่าย / เงินเดือนค่าวิชาชีพ / เงินเดือนลูกจ้าง / พัสดุ / รายการส่งซ่อม (หรือไฟล์มีชีตเดียว ระบบจะอ่านเป็นหน้าที่เปิดอยู่)`);
-      if (!confirm(`นำเข้าข้อมูลปีงบ ${year} จากไฟล์ แทนข้อมูลเดิมของหน้า:\n• ${kinds.map((k) => KIND_NAME[k]).join('\n• ')}`)) { setBusy(false); return; }
+      // หน้าเงินเดือนที่ไฟล์มีแต่รายชื่อ (ไม่มีตัวเลข) → เพิ่มเฉพาะรายชื่อที่ยังไม่มี ไม่ลบ/ไม่แทนเงินเดือนเดิม
+      const namesOnly = (k: BudgetKind) => SALARY_KINDS.includes(k) && (found[k] as PeopleDoc).people.every((p) => p.months.every((v) => v === null) && !p.pts && !p.pos);
+      const merge = kinds.filter(namesOnly), replace = kinds.filter((k) => !namesOnly(k));
+      if (!confirm([`นำเข้าข้อมูลปีงบ ${year} จากไฟล์`, ...(replace.length ? [`แทนข้อมูลเดิมของหน้า:\n• ${replace.map((k) => KIND_NAME[k]).join('\n• ')}`] : []), ...(merge.length ? [`เพิ่มเฉพาะรายชื่อที่ยังไม่มี (ไม่แก้เงินเดือนเดิม) ในหน้า:\n• ${merge.map((k) => KIND_NAME[k]).join('\n• ')}`] : [])].join('\n'))) { setBusy(false); return; }
       const done: string[] = [];
-      for (const k of kinds) { if (validDoc(k, found[k])) { await put(k, found[k]!); done.push(KIND_NAME[k]); } }
+      for (const k of replace) { if (validDoc(k, found[k])) { await put(k, found[k]!); done.push(KIND_NAME[k]); } }
+      for (const k of merge) {
+        const r = await fetch(`/api/unit-budget?department_id=${departmentId}&year=${year}&kind=${k}`, { cache: 'no-store' });
+        const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b.error || 'อ่านข้อมูลเดิมไม่สำเร็จ');
+        const cur = (b.content && validDoc(k, b.content) ? b.content : emptyDoc(k)) as PeopleDoc;
+        const have = new Set(cur.people.map((p) => personKey(p.name)));
+        const add = (found[k] as PeopleDoc).people.filter((p) => p.name.trim() && !have.has(personKey(p.name)) && (have.add(personKey(p.name)), true));
+        const next: PeopleDoc = { ...cur, people: [...cur.people, ...add].slice(0, 200) };
+        if (add.length && validDoc(k, next)) await put(k, next);
+        done.push(`${KIND_NAME[k]} (เพิ่ม ${add.length} รายชื่อ${add.length < (found[k] as PeopleDoc).people.length ? ` · มีอยู่แล้ว ${(found[k] as PeopleDoc).people.length - add.length}` : ''})`);
+      }
       setNotice(`นำเข้าแล้ว: ${done.join(', ')}`);
       await load(page, year);
     } catch (e) { setError(e instanceof Error ? e.message : 'นำเข้าไม่สำเร็จ'); }

@@ -77,9 +77,9 @@ export default function UnitBudgetTab({ departmentId, departmentName }: { depart
     try {
       const XLSX = await import('xlsx');
       const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const found = parseWorkbook(wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: null }) })));
+      const found = parseWorkbook(wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: null }) })), page);
       const kinds = (Object.keys(found) as BudgetKind[]).filter((k) => !SALARY_KINDS.includes(k) || meta.canSalary);
-      if (!kinds.length) throw new Error('ไม่พบชีตตามแบบฟอร์ม (รายจ่าย / เงินเดือน / พัสดุ / รายการส่ง)');
+      if (!kinds.length) throw new Error(Object.keys(found).length ? 'ไฟล์มีเฉพาะชีตเงินเดือน ซึ่งบัญชีนี้ไม่มีสิทธิ์นำเข้า' : `ไม่พบชีตตามแบบฟอร์ม — ชื่อชีตในไฟล์: ${wb.SheetNames.join(', ')} · ชื่อชีตต้องขึ้นต้นด้วย รายจ่าย / เงินเดือนค่าวิชาชีพ / เงินเดือนลูกจ้าง / พัสดุ / รายการส่งซ่อม (หรือไฟล์มีชีตเดียว ระบบจะอ่านเป็นหน้าที่เปิดอยู่)`);
       if (!confirm(`นำเข้าข้อมูลปีงบ ${year} จากไฟล์ แทนข้อมูลเดิมของหน้า:\n• ${kinds.map((k) => KIND_NAME[k]).join('\n• ')}`)) { setBusy(false); return; }
       const done: string[] = [];
       for (const k of kinds) { if (validDoc(k, found[k])) { await put(k, found[k]!); done.push(KIND_NAME[k]); } }

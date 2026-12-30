@@ -116,15 +116,19 @@ export async function GET(request: NextRequest) {
     } catch (e) { console.error('NQA patient days failed', (e as { code?: string })?.code ?? e); }
     // 2-2 คิดต้นทุนการบริการพยาบาล (ฝ่ายการ): หน่วยงานที่ลงแผนงบประมาณครบ (ค่าแรง + ค่าวัสดุ) และมีวันนอน ÷ หน่วยงานที่มีวันนอน × 100
     // รายหอ = ต้นทุนต่อวันนอน (ค่าแรง + ค่าวัสดุ + ซ่อมบำรุง) ÷ วันนอน · เห็นเฉพาะ admin / หัวหน้าพยาบาล (มีเงินเดือนรวมอยู่)
-    if (dept === 0) try {
+    try {
       const pdBy: Record<string, Record<number, number>> = {}, seen = new Set<string>();
       for (let o = 0; ; o += 1000) {
-        const { data, error } = await db().from('daily_staffing').select('id,department_id,date,shift,nursing_count').in('shift', ['เวรบ่าย', 'บ่าย']).gte('date', `${2569 - 544}-10-01`).order('id').range(o, o + 999);
+        let q = db().from('daily_staffing').select('id,department_id,date,shift,nursing_count').in('shift', ['เวรบ่าย', 'บ่าย']).gte('date', `${2569 - 544}-10-01`);
+        if (dept > 0) q = q.eq('department_id', String(dept));
+        const { data, error } = await q.order('id').range(o, o + 999);
         if (error) throw error;
         for (const r of data ?? []) { const id = String(r.department_id), d = String(r.date ?? '').slice(0, 10), n = Number(r.nursing_count); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || seen.has(`${id}|${d}`) || !Number.isFinite(n) || n < 0) continue; seen.add(`${id}|${d}`); const y = Number(d.slice(0, 4)) + 543 + (Number(d.slice(5, 7)) >= 10 ? 1 : 0); (pdBy[id] ??= {})[y] = (pdBy[id][y] ?? 0) + n; }
         if ((data?.length ?? 0) < 1000) break;
       }
-      const { data: budgets, error } = await db().from('unit_budgets').select('department_id,fiscal_year,kind,content').in('kind', ['expense', 'repairs']).gte('fiscal_year', 2569).limit(5000);
+      let bq = db().from('unit_budgets').select('department_id,fiscal_year,kind,content').in('kind', ['expense', 'repairs']).gte('fiscal_year', 2569);
+      if (dept > 0) bq = bq.eq('department_id', dept);
+      const { data: budgets, error } = await bq.limit(5000);
       if (error) throw error;
       const cost: Record<string, { lc: number; mc: number; cc: number }> = {};
       for (const b of budgets ?? []) {
@@ -132,8 +136,10 @@ export async function GET(request: NextRequest) {
         if (b.kind === 'expense') { const v = (b.content as ExpenseDoc)?.values ?? {}; c.lc += PERSONNEL_MONEY_KEYS.reduce((t, k) => t + sum(v[k]), 0); c.mc += MATERIAL_KEYS.reduce((t, k) => t + sum(v[k]), 0); }
         else for (const r of (b.content as RepairsDoc)?.rows ?? []) c.cc += (Number(r.material) || 0) + (Number(r.labor) || 0) + (Number(r.ops) || 0);
       }
-      const showCost = user.role === 'admin' || user.role === 'head_nurse';
-      for (let y = 2569; y <= last; y++) {
+      // หน่วยงาน: 100 = ลงแผนงบครบและมีวันนอน · ใต้ค่า = ต้นทุนรวม/วันนอน
+      if (dept > 0) for (let y = 2569; y <= last; y++) { const pd = pdBy[String(dept)]?.[y] ?? 0, c = cost[`${dept}|${y}`]; if (!pd && !c) continue; const done = pd > 0 && !!c && c.lc > 0 && c.mc > 0; put('2-2', y, done ? 100 : 0, done ? `${Math.round(c.lc + c.mc + c.cc).toLocaleString('en-US')}/${pd.toLocaleString('en-US')}` : !c ? 'ยังไม่ลงแผนงบ' : !pd ? 'ยังไม่มีวันนอน' : c.lc > 0 ? 'ยังไม่มีค่าวัสดุ' : 'ยังไม่มีค่าแรง'); }
+      const showCost = dept === 0 && (user.role === 'admin' || user.role === 'head_nurse');
+      if (dept === 0) for (let y = 2569; y <= last; y++) {
         const units = Object.keys(pdBy).filter((id) => (pdBy[id][y] ?? 0) > 0);
         if (!units.length) continue;
         let ok = 0;

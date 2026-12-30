@@ -25,7 +25,7 @@ import AgainstMedicalAdviceModal from '@/components/AgainstMedicalAdviceModal';
 import BatchDetailModal from '@/components/BatchDetailModal';
 import DepartmentEditor from '@/components/DepartmentEditor';
 import DepartmentKpiDashboard from '@/components/DepartmentKpiDashboard';
-import {isDialysis,isEr} from '@/lib/dialysisStats';
+import {isDialysis,isEr,isNoPatientEntryUnit} from '@/lib/dialysisStats';
 import DialysisMonthlyStats from '@/components/DialysisMonthlyStats';
 import DepartmentDailyStatsTab from '@/components/DepartmentDailyStatsTab';
 import { DB_DEFS, type DbKind } from '@/lib/unitDatabase';
@@ -445,8 +445,8 @@ function SingleDepartmentPage() {
           </div>
         </div>
 
-        {/* แถบปุ่มลงข้อมูลระบบงานต่างๆ */}
-        <div className="pt-3 border-t border-emerald-800/60 space-y-3">
+        {/* แถบปุ่มลงข้อมูลระบบงานต่างๆ (IC และ CSSD ไม่ต้องลง) */}
+        {!isNoPatientEntryUnit(departmentData.Department)&&<div className="pt-3 border-t border-emerald-800/60 space-y-3">
           <div className="text-xs font-bold text-emerald-300 tracking-wide">ลงข้อมูลระบบ:</div>
           <div className="flex flex-wrap items-center gap-2 [&>button]:whitespace-nowrap [&>button]:shrink-0">
 
@@ -519,7 +519,7 @@ function SingleDepartmentPage() {
             <span>จำหน่ายไม่สมัครใจ</span>
           </button>)}
           </div>
-        </div>
+        </div>}
       </div>
 
       {mappingWarning&&<p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{mappingWarning}</p>}

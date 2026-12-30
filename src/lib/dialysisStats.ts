@@ -19,3 +19,9 @@ export function isNoPatientEntryUnit(name: unknown): boolean {
   const n = String(name ?? '').replace(/\s+/g, '');
   return /^(IC|CSSD)$/i.test(n) || /CSSD|จ่ายกลาง|ควบคุม(และป้องกัน)?การติดเชื้อ|^IC[(\-.]/i.test(n);
 }
+
+const squash = (name: unknown) => String(name ?? '').replace(/\s+/g, '');
+/** CSSD / หน่วยจ่ายกลาง */
+export const isCssdUnit = (name: unknown) => /CSSD|จ่ายกลาง/i.test(squash(name));
+/** IC / งานควบคุมการติดเชื้อ (ไม่รวม ICU) */
+export const isIcUnit = (name: unknown) => { const n = squash(name); return /^IC$/i.test(n) || /^IC[(\-.]/i.test(n) || /ควบคุม(และป้องกัน)?การติดเชื้อ/.test(n); };

@@ -19,7 +19,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
   const canExport = useCanExport();
   const [year, setYear] = useState(currentFy);
   const [plan, setPlan] = useState<UnitPlan | null>(null);
-  const [meta, setMeta] = useState({ ready: true, canEdit: false, canRecord: false, updatedAt: null as string | null, loaded: false, draft: false });
+  const [meta, setMeta] = useState({ ready: true, canEdit: false, canRecord: false, updatedAt: null as string | null, loaded: false, draft: false, sharedWith: null as string | null });
   const [strategy, setStrategy] = useState<PlanDoc | null>(null);
   const [edit, setEdit] = useState<Edit>(null);
   const [view, setView] = useState<'plan' | 'results'>('plan');
@@ -44,7 +44,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
       const b = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(b.error || 'โหลดแผนปฏิบัติการไม่สำเร็จ');
       if (!live) return;
-      setPlan(b.content); setMeta({ ready: !!b.ready, canEdit: !!b.canEdit, canRecord: !!b.canRecord, updatedAt: b.updatedAt ?? null, loaded: true, draft: false });
+      setPlan(b.content); setMeta({ ready: !!b.ready, canEdit: !!b.canEdit, canRecord: !!b.canRecord, updatedAt: b.updatedAt ?? null, loaded: true, draft: false, sharedWith: b.sharedWith ?? null });
     }).catch((e) => { if (live) { setError(e.message); setMeta((m) => ({ ...m, loaded: true })); } });
     return () => { live = false; };
   }, [departmentId, year]);
@@ -147,6 +147,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
         </>}
       </div>
 
+      {meta.sharedWith && <p className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-sm text-teal-900">🔗 ใช้แผนปฏิบัติการร่วมกับ <b>{meta.sharedWith}</b> — แก้ไขหรือลงผลที่หน้านี้ จะเป็นแผนชุดเดียวกับหน้า {meta.sharedWith}</p>}
       {!meta.ready && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">ยังไม่มีตารางแผนปฏิบัติการ — ผู้ดูแลระบบรันไฟล์ <code className="font-mono">supabase/unit_action_plans.sql</code> ใน Supabase SQL Editor แล้วรีเฟรชหน้านี้</p>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {meta.draft && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">

@@ -13,3 +13,9 @@ export function dialysisMetrics(row: DialysisCounts) {
   const hours = (row.hd * 350 + row.dlc * 50 + row.perm_cath * 100 + row.opd * 20 + row.consults * 75) / 100;
   return { hours, nhppd: row.patients > 0 ? hours / row.patients : null, np: row.staff > 0 ? hours / (row.staff * 7) * 100 : null };
 }
+
+/** หน่วยงานสนับสนุนที่ไม่มีผู้ป่วยใน (IC, CSSD/หน่วยจ่ายกลาง) — ไม่ต้องลงข้อมูลระบบ (Audit, WP QA, IV, พลัดตกหกล้ม, Readmit, จำหน่ายไม่สมัครใจ) */
+export function isNoPatientEntryUnit(name: unknown): boolean {
+  const n = String(name ?? '').replace(/\s+/g, '');
+  return /^(IC|CSSD)$/i.test(n) || /CSSD|จ่ายกลาง|ควบคุม(และป้องกัน)?การติดเชื้อ|^IC[(\-.]/i.test(n);
+}

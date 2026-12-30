@@ -231,7 +231,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="font-bold text-slate-800">{title}</p>
-          <p className="text-xs text-slate-500">{unit ? 'เฉพาะตัวชี้วัดที่หน่วยงานวัดได้เอง (ไม่รวมตัวชี้วัดระดับฝ่ายการ เช่น "ร้อยละของหน่วยงาน…")' : `ผลปี 2567–2569 จากไฟล์ตัวชี้วัดกลุ่มการ QA · ปี 2570 ขึ้นไปลงผลในระบบ · ${benchLabel}`} · Trend คิดจากปี 2567 ถึงปีล่าสุดที่มีผล</p>
+          <p className="text-xs text-slate-500">{unit ? 'เฉพาะตัวชี้วัดที่หน่วยงานวัดได้เอง (ไม่รวมตัวชี้วัดระดับฝ่ายการ เช่น "ร้อยละของหน่วยงาน…")' : `ผลปี 2567–2569 จากไฟล์ตัวชี้วัดกลุ่มการ QA · ปี 2570 ขึ้นไปลงผลในระบบ${showC ? ` · ${benchLabel}` : ""}`} · Trend คิดจากปี 2567 ถึงปีล่าสุดที่มีผล</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {msg && <span className={`text-xs ${msg.startsWith('✓') ? 'text-emerald-600' : msg.startsWith('กำลัง') ? 'text-slate-500' : 'text-rose-600'}`}>{msg}</span>}
@@ -270,7 +270,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       <p className="text-xs text-slate-500">ผ่าน/ไม่ผ่าน คิดจากผลปีล่าสุดที่มีข้อมูล · ตัวชี้วัดที่ยังไม่มีผลไม่นับเป็นผ่านหรือไม่ผ่าน · กดการ์ดเพื่อดูเฉพาะหมวด{dim ? <button type="button" onClick={() => setDim(null)} className="ml-2 font-semibold text-purple-700 underline">แสดงทุกหมวด</button> : null}</p>
 
       {picking && <p className="rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-900">ติ๊กเลือกตัวชี้วัดที่ต้องการ (ติ๊กที่หัวมิติ = เลือกทั้งมิติ) แล้วกด ⬇️ Excel — ในหน้าตัวอย่างตรวจดูก่อนดาวน์โหลดเป็นไฟล์ส่งผลของโรงพยาบาล</p>}
-      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : benchLabel} onRow={canEdit ? setRowEdit : undefined} chooser={unit && canEdit ? { chosen, toggle: choose } : undefined} onBench={!unit && canBench && showC ? saveBench : undefined} />
+      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : showC ? benchLabel : ''} onRow={canEdit ? setRowEdit : undefined} chooser={unit && canEdit ? { chosen, toggle: choose } : undefined} onBench={!unit && canBench && showC ? saveBench : undefined} />
 
       {rowEdit && <RowModal row={rowEdit} years={years} unit={unit} canBench={canBench} onGoal={canGoal ? saveGoal : undefined} benchLabel={benchLabel} onEntry={saveEntry} onBench={saveBench} onNote={saveNote} onClose={async () => { setRowEdit(null); await load(); }} />}
       {preview && <ExcelPreview label={benchLabel} title={title} dims={forExcel} years={years} unit={unit} onClose={() => setPreview(false)} fileName={unit ? `nqa6_unit_${departmentId}.xlsx` : 'nqa6_nursing.xlsx'} />}

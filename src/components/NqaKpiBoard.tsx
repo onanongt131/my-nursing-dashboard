@@ -90,6 +90,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
   const benchName = benchRaw._name || BENCH_NAME, benchYear = Number(benchRaw._year) || BENCH_YEARS[2];
   /** ค่าในไฟล์ใช้ได้เฉพาะเมื่อยังเทียบกับ รพ.ชุมพร ในปี 2566–2568 */
   const fileBench = (k: NqaKpi) => (benchName === BENCH_NAME && (BENCH_YEARS as readonly number[]).includes(benchYear) ? k.bench[benchYear - BENCH_YEARS[0]] : '');
+  const showC = benchRaw._show === '1'; // แสดงค่าเทียบเคียงในตาราง (admin ติ๊กเลือก)
   const benchLabel = `เทียบเคียง ${benchName} ${benchYear}`;
   const [notes, setNotes] = useState<Record<string, string>>({}); // I รายตัวชี้วัด
   const [chosen, setChosen] = useState<Set<string>>(new Set()); // หน่วยงาน: ข้อย่อยที่เลือกใช้
@@ -164,11 +165,11 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       const latestYear = [...years].reverse().find((y) => values[y] && values[y] !== 'NA');
       const latest = latestYear ? { year: latestYear, value: values[latestYear] } : null;
       // ข้อหลักที่มีข้อย่อย ไม่มีผลของตัวเอง และไม่ได้คำนวณอัตโนมัติ = ไม่ต้องลงผล (แสดงสีเทา)
-      if (!k.heading && k.level === 1 && list[i + 1]?.level === 2 && !Object.keys(values).length && !NQA_AUTO[k.key] && !ratioOf(k)) return { ...k, heading: true, nd: {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest: null, pass: null, trend: null };
-            return { ...k, partial: Object.fromEntries(years.filter((y) => partial[k.key]?.[y] && stored[k.key]?.[y] === undefined).map((y) => [y, true])), calc: calc || !!(nk && unit), numAuto, nd: storedNd[k.key] ?? {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : benchRaw[k.key] ?? fileBench(k), values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
+      if (!k.heading && k.level === 1 && list[i + 1]?.level === 2 && !Object.keys(values).length && !NQA_AUTO[k.key] && !ratioOf(k)) return { ...k, heading: true, nd: {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : showC ? benchRaw[k.key] ?? fileBench(k) : '', values, detail, latest: null, pass: null, trend: null };
+            return { ...k, partial: Object.fromEntries(years.filter((y) => partial[k.key]?.[y] && stored[k.key]?.[y] === undefined).map((y) => [y, true])), calc: calc || !!(nk && unit), numAuto, nd: storedNd[k.key] ?? {}, benchValue: benchRaw[k.key] ?? fileBench(k), note: notes[k.key] ?? '', compare: unit ? orgLatest(k) : showC ? benchRaw[k.key] ?? fileBench(k) : '', values, detail, latest, pass: latest ? passOf(k.target, latest.value) : null, trend: trendOf(k.target, filled.map((y) => ({ year: y, v: numOf(values[y]) as number }))) };
     });
     return { ...d, rows };
-  }), [goals, departmentName, chosen, partial, patientDays, stored, storedNd, auto, autoDetail, benchRaw, notes, orgVals, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [showC, goals, departmentName, chosen, partial, patientDays, stored, storedNd, auto, autoDetail, benchRaw, notes, orgVals, unit, years]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const summary = (rows: Row[]) => { const judged = rows.filter((r) => !r.heading && r.pass !== null); return { total: rows.filter((r) => !r.heading).length, passed: judged.filter((r) => r.pass).length, failed: judged.filter((r) => r.pass === false).length }; };
   const shown = dim ? dims.filter((d) => d.no === dim) : dims;
@@ -241,7 +242,8 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
         </div>
       </div>
       {canBench && !unit && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">
-        <span className="font-semibold text-amber-900">🏥 เทียบเคียงกับ</span>
+        <label className="flex items-center gap-1.5 font-semibold text-amber-900"><input type="checkbox" checked={showC} onChange={(e) => saveBench('_show', e.target.checked ? '1' : '')} className="h-4 w-4 accent-amber-600" />แสดงค่าเทียบเคียงในตาราง</label>
+        <span className={`font-semibold text-amber-900 ${showC ? '' : 'opacity-50'}`}>🏥 เทียบเคียงกับ</span>
         <input aria-label="ชื่อโรงพยาบาลที่เทียบเคียง" defaultValue={benchName} key={`n-${benchName}`} maxLength={80} onBlur={(e) => saveBench('_name', e.target.value === BENCH_NAME ? '' : e.target.value)} className="w-56 rounded-md border border-amber-200 bg-white px-2 py-1" />
         <span className="font-semibold text-amber-900">ปี</span>
         <input aria-label="ปีที่เทียบเคียง" defaultValue={benchYear} key={`y-${benchYear}`} maxLength={4} inputMode="numeric" onBlur={(e) => saveBench('_year', Number(e.target.value) === BENCH_YEARS[2] ? '' : e.target.value)} className="w-20 rounded-md border border-amber-200 bg-white px-2 py-1 text-center" />
@@ -268,7 +270,7 @@ export default function NqaKpiBoard({ departmentId, departmentName }: { departme
       <p className="text-xs text-slate-500">ผ่าน/ไม่ผ่าน คิดจากผลปีล่าสุดที่มีข้อมูล · ตัวชี้วัดที่ยังไม่มีผลไม่นับเป็นผ่านหรือไม่ผ่าน · กดการ์ดเพื่อดูเฉพาะหมวด{dim ? <button type="button" onClick={() => setDim(null)} className="ml-2 font-semibold text-purple-700 underline">แสดงทุกหมวด</button> : null}</p>
 
       {picking && <p className="rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-900">ติ๊กเลือกตัวชี้วัดที่ต้องการ (ติ๊กที่หัวมิติ = เลือกทั้งมิติ) แล้วกด ⬇️ Excel — ในหน้าตัวอย่างตรวจดูก่อนดาวน์โหลดเป็นไฟล์ส่งผลของโรงพยาบาล</p>}
-      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : benchLabel} onRow={canEdit ? setRowEdit : undefined} chooser={unit && canEdit ? { chosen, toggle: choose } : undefined} onBench={!unit && canBench ? saveBench : undefined} />
+      <NqaTable dims={shown} years={years} unit={unit} edit={edit && canEdit} draft={draft} setDraft={setDraft} onSave={save} picked={picking ? picked : undefined} onPick={toggle} wards={unit ? undefined : wards} benchLabel={unit ? 'ผลฝ่ายการ' : benchLabel} onRow={canEdit ? setRowEdit : undefined} chooser={unit && canEdit ? { chosen, toggle: choose } : undefined} onBench={!unit && canBench && showC ? saveBench : undefined} />
 
       {rowEdit && <RowModal row={rowEdit} years={years} unit={unit} canBench={canBench} onGoal={canGoal ? saveGoal : undefined} benchLabel={benchLabel} onEntry={saveEntry} onBench={saveBench} onNote={saveNote} onClose={async () => { setRowEdit(null); await load(); }} />}
       {preview && <ExcelPreview label={benchLabel} title={title} dims={forExcel} years={years} unit={unit} onClose={() => setPreview(false)} fileName={unit ? `nqa6_unit_${departmentId}.xlsx` : 'nqa6_nursing.xlsx'} />}

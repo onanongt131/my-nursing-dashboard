@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { AUDIT_COLUMNS, canCreate, canRead, cleanText, currentUser, db, fail, isRecord, safeAnswers, unexpected, validDate, validDept, validForm, validateLRDraft } from '@/lib/audits/chartServer';
+import { AUDIT_COLUMNS, canApprove, canCreate, canRead, cleanText, currentUser, db, fail, isRecord, safeAnswers, unexpected, validDate, validDept, validForm, validateLRDraft } from '@/lib/audits/chartServer';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +25,8 @@ export async function GET(request: NextRequest) {
     if (status) query = query.eq('status', status);
     const { data, error } = await query;
     if (error) return unexpected(error);
-    return NextResponse.json({ items: data ?? [] }, { headers: { 'Cache-Control': 'no-store' } });
+    // สิทธิ์อนุมัติ (หัวหน้าหน่วยงาน/หัวหน้าพยาบาล/admin) · อนุมัติรายการที่ตนเองบันทึกได้เฉพาะ admin (ตรงกับ /approve)
+    return NextResponse.json({ items: data ?? [], can_approve: dept ? canApprove(user, dept) : ['head_nurse', 'admin'].includes(user.role), user_id: user.id, self_approve: user.role === 'admin' }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) { return unexpected(e); }
 }
 

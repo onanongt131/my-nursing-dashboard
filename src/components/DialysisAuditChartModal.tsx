@@ -19,7 +19,7 @@ type Answer = {score?: number; na?: boolean; note?: string; inputDraft?: string}
 
 type AuditItem = {id:string; department_id:number; form_type:string; status:string; answers:Record<string,Answer>; audit_date:string; reference_number?:string|null; auditor_name?:string|null; notes?:string|null};
 
-type Props = { isOpen:boolean; onClose:()=>void; departmentId:number|string; departmentName?:string; onSuccess?:()=>void; initialData?:AuditItem|null };
+type Props = { isOpen:boolean; onClose:()=>void; departmentId:number|string; departmentName?:string; onSuccess?:()=>void; initialData?:AuditItem|null; /** แก้ไขรายการที่รออนุมัติ (บันทึกทับ คงสถานะรออนุมัติ) */ editPending?:boolean };
 
 const localMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; };
 
@@ -30,7 +30,7 @@ const allItems = lrAuditGroups.flatMap(g=>g.items);
 const sectionHeaders = config.headings;
 const sectionOfGroup = groupSection;
 
-export default function DialysisAuditChartModal({isOpen,onClose,departmentId,departmentName,onSuccess,initialData}:Props) {
+export default function DialysisAuditChartModal({isOpen,onClose,departmentId,departmentName,onSuccess,initialData,editPending=false}:Props) {
 
  const [auditMonth,setAuditMonth]=useState(()=>initialData?.audit_date?.slice(0,7)||localMonth());
 
@@ -75,7 +75,8 @@ export default function DialysisAuditChartModal({isOpen,onClose,departmentId,dep
 
  const [draftId,setDraftId]=useState(initialData?.id||'');
 
- const readOnly = initialData?.status !== undefined && initialData.status !== 'draft';
+ const pendingEdit = editPending && initialData?.status === 'pending';
+ const readOnly = initialData?.status !== undefined && initialData.status !== 'draft' && !pendingEdit;
 
  const [portalReady, setPortalReady] = useState(false);
 
@@ -121,6 +122,19 @@ export default function DialysisAuditChartModal({isOpen,onClose,departmentId,dep
 
      const payload={department_id:dept,form_type:'dialysis',form_version:'1.0',audit_date:`${auditMonth}-01`,reference_number:referenceNumber,auditor_name:auditorName,notes:`[DIALYSIS_DISEASE] ${disease.replace(/[\r\n]/g,' ').trim()}\n${notes}`.trim(),answers:Object.fromEntries(Object.entries(answers).map(([key, answer]) => [key, {score:answer.score, na:answer.na, note:answer.note}]))};
 
+     if(pendingEdit&&initialData){
+       // แก้ไขก่อนอนุมัติ: บันทึกทับผ่าน review-records (ตรวจว่าข้อมูลไม่ถูกเปลี่ยนระหว่างแก้)
+       const url=`/api/review-records/nso_special_audits/${encodeURIComponent(initialData.id)}`;
+       const cur=await fetch(url,{cache:'no-store',credentials:'same-origin'});const curBody=await cur.json().catch(()=>null);
+       if(!cur.ok||!curBody?.item){setMessage(`อ่านรายการเดิมไม่สำเร็จ: ${curBody?.error||cur.status}`);return;}
+       const changes={audit_date:payload.audit_date,reference_number:payload.reference_number,auditor_name:payload.auditor_name,notes:payload.notes,answers:payload.answers};
+       const res=await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({changes,original:curBody.item})});
+       const resBody=await res.json().catch(()=>null);
+       if(!res.ok){setMessage(`บันทึกการแก้ไขไม่สำเร็จ: ${resBody?.error||res.status}`);return;}
+       window.alert('บันทึกการแก้ไขสำเร็จ — ยังคงรออนุมัติ');
+       for(const name of ['audit-records-updated','review-record-updated'])window.dispatchEvent(new Event(name));
+       onSuccess?.();return;
+     }
      const response=await fetch(draftId?`/api/audits/${encodeURIComponent(draftId)}`:'/api/audits',{method:draftId?'PATCH':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(payload),cache:'no-store'});
 
      const result=await response.json().catch(()=>null);
@@ -159,7 +173,7 @@ export default function DialysisAuditChartModal({isOpen,onClose,departmentId,dep
 
         <ClipboardDocumentCheckIcon className="h-7 w-7 shrink-0 text-emerald-700" aria-hidden="true" />
 
-        <h2 className="truncate text-base font-extrabold text-emerald-950 sm:text-xl">บันทึกผล Audit Chart ({departmentName || config.name})</h2>
+        <h2 className="truncate text-base font-extrabold text-emerald-950 sm:text-xl">{pendingEdit ? 'แก้ไขรายการก่อนอนุมัติ' : 'บันทึกผล Audit Chart'} ({departmentName || config.name})</h2>
 
       </div>
 
@@ -221,7 +235,7 @@ export default function DialysisAuditChartModal({isOpen,onClose,departmentId,dep
 
              </button>
 
-             {!collapsed[g.title]&&<div className="divide-y">{g.items.map((i,index)=>{const a=answers[i.id]||{};const rating=a.inputDraft || (a.na?'NA':typeof a.score==='number'?String(a.score):'');return <div key={i.id} className="grid gap-2 p-3 md:grid-cols-[minmax(0,1fr)_110px]"><label className="text-sm text-slate-700"><span className="mr-2 font-semibold text-emerald-800">{''}</span>{i.label}</label><input
+             {!collapsed[g.title]&&<div className="divide-y">{g.items.map((i,index)=>{const a=answers[i.id]||{};const rating=a.inputDraft || (a.na?'NA':typeof a.score==='number'?String(a.score):'');return <div key={i.id} className="grid items-center gap-1.5 px-3 py-1.5 md:grid-cols-[minmax(0,1fr)_110px]"><label className="text-sm text-slate-700"><span className="mr-2 font-semibold text-emerald-800">{''}</span>{i.label}</label><input
 
                 type="text"
 
@@ -259,7 +273,7 @@ export default function DialysisAuditChartModal({isOpen,onClose,departmentId,dep
 
                 }}
 
-                className="h-10 w-[112px] justify-self-end rounded-lg border border-slate-400 bg-white px-2 text-center text-sm font-semibold text-slate-800 placeholder:text-slate-400 disabled:bg-slate-100"
+                className="h-8 w-[112px] justify-self-end rounded-lg border border-slate-400 bg-white px-2 text-center text-sm font-semibold text-slate-800 placeholder:text-slate-400 disabled:bg-slate-100"
 
               />{a.score!==undefined&&a.score<config.maxScore&&!a.na&&<textarea data-audit-field={`note:${i.id}`} required value={a.note||''} disabled={readOnly} onChange={e=>setNote(i.id,e.target.value)} placeholder="ระบุข้อบกพร่อง (จำเป็นเมื่อคะแนนต่ำกว่าคะแนนเต็ม)" rows={2} className="h-14 resize-y rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm md:col-span-2"/>}</div>})}</div>}
 

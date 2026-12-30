@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import {requiresReview,reviewMonth} from '@/lib/review/period';
 import PendingRecordEditor from '@/components/PendingRecordEditor';
+import DialysisAuditChartModal from '@/components/DialysisAuditChartModal';
 import AuditChartModal from '@/components/AuditChartModal';
 import {wpSpecialCriteria,type WpFormType} from '@/lib/wpSpecialCriteria';
 import IvCareFactorDetails from '@/components/IvCareFactorDetails';
@@ -886,6 +887,8 @@ function SpecialLRBatchReview({batchGroup,departmentName,canApprove,onClose,onAp
   finally{busyRef.current=false;setBusy(false);}
  }
  if(!item || typeof document==='undefined')return null;
+ // ไตเทียม: แก้ไขในฟอร์มเดียวกับตอนบันทึก (ซ่อนหน้าต่างตรวจสอบระหว่างแก้)
+ if(editing&&item.form_type==='dialysis')return <DialysisAuditChartModal isOpen onClose={()=>setEditing(false)} departmentId={item.department_id ?? ''} departmentName={departmentName} editPending initialData={item as never} onSuccess={()=>{setEditing(false);onApprove(batchGroup.type,batchGroup.audit_month);onClose();}}/>;
  const answers=(item.answers||{}) as Record<string,{score?:number;na?:boolean;note?:string}>;
  const config=isSpecialUnitForm(item.form_type)?specialUnitAuditForms[item.form_type]:null;
  const reviewGroups=config?.groups||lrAuditGroups;
@@ -914,12 +917,12 @@ function SpecialLRBatchReview({batchGroup,departmentName,canApprove,onClose,onAp
       <h4 className="mb-5 flex items-center gap-3 border-b border-emerald-500 pb-3 font-bold text-slate-900"><span className="h-3 w-3 rounded-full bg-emerald-600" />{heading.label}</h4>
       {groups.map(group=><div key={group.title} className="mb-5 pl-2 sm:pl-3">
        <h5 className="mb-3 border-l-4 border-emerald-500 pl-3 text-sm font-bold text-emerald-800">{group.title}</h5>
-       <div className="space-y-2 pl-1 sm:pl-3">{group.items.map((criterion,index)=>{
+       <div className="space-y-1 pl-1 sm:pl-3">{group.items.map((criterion,index)=>{
         const answer=answers[criterion.id];
         const number=group.title.split(' ')[0];
-        return <div key={criterion.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-         <div className="flex items-center justify-between gap-4"><p className="min-w-0 text-sm leading-6 text-slate-800">{!config&&sectionId(group.title)!=='3'&&<strong className="mr-1">{number}.{index+1}</strong>}{criterion.label}</p><span className="inline-flex min-h-10 min-w-16 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-bold text-slate-800">{answer?.na?'NA':answer?.score??'—'}</span></div>
-         {answer?.note&&<p className="mt-3 whitespace-pre-wrap border-t border-amber-100 pt-2 text-sm text-amber-800"><strong>ข้อบกพร่อง/หมายเหตุ:</strong> {answer.note}</p>}
+        return <div key={criterion.id} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5">
+         <div className="flex items-center justify-between gap-3"><p className="min-w-0 text-sm leading-6 text-slate-800">{!config&&sectionId(group.title)!=='3'&&<strong className="mr-1">{number}.{index+1}</strong>}{criterion.label}</p><span className="inline-flex h-7 min-w-12 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-slate-50 px-2 text-sm font-bold text-slate-800">{answer?.na?'NA':answer?.score??'—'}</span></div>
+         {answer?.note&&<p className="mt-1 whitespace-pre-wrap border-t border-amber-100 pt-1 text-sm text-amber-800"><strong>ข้อบกพร่อง/หมายเหตุ:</strong> {answer.note}</p>}
         </div>;
        })}</div>
       </div>)}
@@ -927,7 +930,7 @@ function SpecialLRBatchReview({batchGroup,departmentName,canApprove,onClose,onAp
     })}
     {item.notes&&<div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700"><strong>โรค / หมายเหตุ</strong><p className="mt-1 whitespace-pre-wrap">{String(item.notes).replace(/^\[(?:LR|DIALYSIS|ER|ANESTHESIA|HBOT)_DISEASE\]\s*/, 'โรค: ')}</p></div>}
    </div>
-   {editing&&<PendingRecordEditor table="nso_special_audits" id={item.id!} onClose={()=>setEditing(false)} onSaved={()=>{setEditing(false);onApprove(batchGroup.type,batchGroup.audit_month);onClose();}}/>}
+   {editing&&item.form_type!=='dialysis'&&<PendingRecordEditor table="nso_special_audits" id={item.id!} onClose={()=>setEditing(false)} onSaved={()=>{setEditing(false);onApprove(batchGroup.type,batchGroup.audit_month);onClose();}}/>}
    <footer className="shrink-0 border-t border-slate-700 py-4">
     <p role="status" aria-live="polite" className="mb-2 text-sm text-red-700">{message}</p>
     {item.status==='pending'&&!canApprove&&<p className="mb-3 text-sm text-amber-700">รอหัวหน้าผู้มีสิทธิ์อนุมัติ ผู้บันทึกอนุมัติรายการตนเองไม่ได้</p>}

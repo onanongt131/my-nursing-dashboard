@@ -15,12 +15,15 @@ alter table public.nqa_kpi_results enable row level security; -- อ่าน/�
 
 -- ค่าเทียบเคียง (ฝ่ายการ): item = kpi_key ของตัวชี้วัด หรือ _name (ชื่อโรงพยาบาล) / _year (ปีที่เทียบ)
 create table if not exists public.nqa_benchmark (
-  item text primary key check (item ~ '^([1-6]-[0-9]+|_name|_year)$'),
+  item text primary key check (item ~ '^([1-6]-[0-9]+|_name|_year|_show)$'),
   value text not null check (char_length(value) between 1 and 80),
   updated_by text,
   updated_at timestamptz not null default now()
 );
 alter table public.nqa_benchmark enable row level security;
+-- _show = '1' แสดงค่าเทียบเคียงในตาราง (ไม่มีแถว = ไม่แสดง)
+alter table public.nqa_benchmark drop constraint if exists nqa_benchmark_item_check;
+alter table public.nqa_benchmark add constraint nqa_benchmark_item_check check (item ~ '^([1-6]-[0-9]+|_name|_year|_show)$');
 
 -- I (Integration / การนำไปใช้ / แผนปรับปรุง) รายตัวชี้วัด · department_id 0 = ฝ่ายการ
 create table if not exists public.nqa_kpi_notes (

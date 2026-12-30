@@ -5,6 +5,7 @@ import { NQA_DIMS } from '@/lib/nqaKpis';
 import { currentFiscalYear, passOf } from '@/lib/nqaEval';
 import { readmitAttributor } from '@/lib/readmitAttribution';
 import { aggregateIvCare, ivFraction } from '@/lib/ivCareReport';
+import { MATERIAL_KEYS, PERSONNEL_MONEY_KEYS, sum, type ExpenseDoc, type RepairsDoc } from '@/lib/unitBudget';
 import { isRevisitReportUnit } from '@/lib/revisitUnits';
 
 export const runtime = 'nodejs';
@@ -113,6 +114,43 @@ export async function GET(request: NextRequest) {
         if ((data?.length ?? 0) < 1000) break;
       }
     } catch (e) { console.error('NQA patient days failed', (e as { code?: string })?.code ?? e); }
+    // 2-2 คิดต้นทุนการบริการพยาบาล (ฝ่ายการ): หน่วยงานที่ลงแผนงบประมาณครบ (ค่าแรง + ค่าวัสดุ) และมีวันนอน ÷ หน่วยงานที่มีวันนอน × 100
+    // รายหอ = ต้นทุนต่อวันนอน (ค่าแรง + ค่าวัสดุ + ซ่อมบำรุง) ÷ วันนอน · เห็นเฉพาะ admin / หัวหน้าพยาบาล (มีเงินเดือนรวมอยู่)
+    try {
+      const pdBy: Record<string, Record<number, number>> = {}, seen = new Set<string>();
+      for (let o = 0; ; o += 1000) {
+        let q = db().from('daily_staffing').select('id,department_id,date,shift,nursing_count').in('shift', ['เวรบ่าย', 'บ่าย']).gte('date', `${2569 - 544}-10-01`);
+        if (dept > 0) q = q.eq('department_id', String(dept));
+        const { data, error } = await q.order('id').range(o, o + 999);
+        if (error) throw error;
+        for (const r of data ?? []) { const id = String(r.department_id), d = String(r.date ?? '').slice(0, 10), n = Number(r.nursing_count); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || seen.has(`${id}|${d}`) || !Number.isFinite(n) || n < 0) continue; seen.add(`${id}|${d}`); const y = Number(d.slice(0, 4)) + 543 + (Number(d.slice(5, 7)) >= 10 ? 1 : 0); (pdBy[id] ??= {})[y] = (pdBy[id][y] ?? 0) + n; }
+        if ((data?.length ?? 0) < 1000) break;
+      }
+      let bq = db().from('unit_budgets').select('department_id,fiscal_year,kind,content').in('kind', ['expense', 'repairs']).gte('fiscal_year', 2569);
+      if (dept > 0) bq = bq.eq('department_id', dept);
+      const { data: budgets, error } = await bq.limit(5000);
+      if (error) throw error;
+      const cost: Record<string, { lc: number; mc: number; cc: number }> = {};
+      for (const b of budgets ?? []) {
+        const c = (cost[`${b.department_id}|${b.fiscal_year}`] ??= { lc: 0, mc: 0, cc: 0 });
+        if (b.kind === 'expense') { const v = (b.content as ExpenseDoc)?.values ?? {}; c.lc += PERSONNEL_MONEY_KEYS.reduce((t, k) => t + sum(v[k]), 0); c.mc += MATERIAL_KEYS.reduce((t, k) => t + sum(v[k]), 0); }
+        else for (const r of (b.content as RepairsDoc)?.rows ?? []) c.cc += (Number(r.material) || 0) + (Number(r.labor) || 0) + (Number(r.ops) || 0);
+      }
+      // หน่วยงาน: 100 = ลงแผนงบครบและมีวันนอน · ใต้ค่า = ต้นทุนรวม/วันนอน
+      if (dept > 0) for (let y = 2569; y <= last; y++) { const pd = pdBy[String(dept)]?.[y] ?? 0, c = cost[`${dept}|${y}`]; if (!pd && !c) continue; const done = pd > 0 && !!c && c.lc > 0 && c.mc > 0; put('2-2', y, done ? 100 : 0, done ? `${Math.round(c.lc + c.mc + c.cc).toLocaleString('en-US')}/${pd.toLocaleString('en-US')}` : !c ? 'ยังไม่ลงแผนงบ' : !pd ? 'ยังไม่มีวันนอน' : c.lc > 0 ? 'ยังไม่มีค่าวัสดุ' : 'ยังไม่มีค่าแรง'); }
+      const showCost = dept === 0 && (user.role === 'admin' || user.role === 'head_nurse');
+      if (dept === 0) for (let y = 2569; y <= last; y++) {
+        const units = Object.keys(pdBy).filter((id) => (pdBy[id][y] ?? 0) > 0);
+        if (!units.length) continue;
+        let ok = 0;
+        for (const id of units) {
+          const c = cost[`${id}|${y}`], pd = pdBy[id][y], done = !!c && c.lc > 0 && c.mc > 0;
+          if (done) ok++;
+          if (showCost) { const w = ((wards['2-2'] ??= {})[id] ??= { id: Number(id), name: names[id] || `หน่วยงาน ${id}`, values: {}, details: {} }); if (done) { w.values[y] = Math.round((c.lc + c.mc + c.cc) / pd).toLocaleString('en-US'); w.details[y] = `${Math.round(c.lc + c.mc + c.cc).toLocaleString('en-US')}/${pd.toLocaleString('en-US')}`; } else w.details[y] = !c ? 'ยังไม่ลงแผนงบ' : c.lc > 0 ? 'ยังไม่มีค่าวัสดุ' : 'ยังไม่มีค่าแรง'; }
+        }
+        put('2-2', y, (ok / units.length) * 100, `${ok}/${units.length}`);
+      }
+    } catch (e) { console.error('NQA costing auto failed', (e as { code?: string })?.code ?? e); }
     return NextResponse.json({ partial, patientDays, values, details, wards: Object.fromEntries(Object.entries(wards).map(([k, w]) => [k, Object.values(w).sort((a, b) => a.name.localeCompare(b.name, 'th'))])) }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (e) { return unexpected(e); }
 }

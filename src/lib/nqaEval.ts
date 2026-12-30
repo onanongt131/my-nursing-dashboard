@@ -46,6 +46,7 @@ export const NQA_AUTO: Record<string, { note: string; org: boolean; unit: boolea
   '6-32': { note: 'ปี 2570 ดึงจากข้อมูล IV care ที่ลงไว้: Phlebitis ระดับ 3–4 ÷ จำนวนตำแหน่ง IV × 100', org: true, unit: true },
   '6-33': { note: 'ปี 2570 ดึงจากข้อมูล IV care ที่ลงไว้: Extravasation ÷ จำนวนตำแหน่ง IV × 100', org: true, unit: true },
   '6-35': { note: 'ปี 2570 ดึงจากข้อมูล IV care ที่ลงไว้: Infiltration ÷ จำนวนตำแหน่ง IV × 100', org: true, unit: true },
+  '2-2': { note: 'คำนวณจากแผนงบประมาณ + วันนอน: หน่วยงานที่ลงแผนงบครบ (ค่าแรง + ค่าวัสดุ) และมีวันนอน = คิดต้นทุนแล้ว · ฝ่ายการ = หน่วยงานที่คิดต้นทุน ÷ หน่วยงานที่มีวันนอน × 100 · หน่วยงาน = 100 (คิดแล้ว) / 0 · ใต้ค่า = ต้นทุนรวม/วันนอน', org: true, unit: true },
   '6-2': { note: 'คำนวณจากข้อมูล Re-admit ที่หน่วยงานลง: จำนวนราย ÷ จำหน่ายเดือนก่อน × 100', org: true, unit: true },
   '5-4': { note: 'คำนวณจาก Audit chart: คะแนน A+P+I+E ÷ คะแนนเต็มของ A+P+I+E × 100', org: true, unit: true },
 };

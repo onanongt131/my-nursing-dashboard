@@ -19,7 +19,7 @@ async function scope(deptValue: unknown) {
   const id = Number(deptValue ?? 0);
   if (!Number.isSafeInteger(id) || id < 0) return { error: fail('หน่วยงานไม่ถูกต้อง') };
   if (id > 0 && !await canRead(user, id)) return { error: fail('ไม่มีสิทธิ์หน่วยงานนี้', 403) };
-  const canEdit = id === 0 ? user.role === 'admin' || user.role === 'head_nurse' : canCreate(user, id);
+  const canEdit = id === 0 ? user.role !== 'staff' : canCreate(user, id); // ฝ่ายการ: ทุกตำแหน่งยกเว้น staff ลงผลได้
   return { user, id, canEdit };
 }
 
@@ -79,7 +79,7 @@ export async function PUT(request: NextRequest) {
     if (b.bench === true) { // ค่าเทียบเคียง (เฉพาะฝ่ายการ · admin เท่านั้น)
       if (s.user.role !== 'admin') return fail('แก้ค่าเทียบเคียงได้เฉพาะผู้ดูแลระบบ (admin)', 403);
       const item = String(b.item ?? ''), v = typeof b.value === 'string' ? b.value.trim() : '';
-      if (s.id !== 0 || !(NQA_KEYS.has(item) || item === '_name' || item === '_year') || v.length > 80 || (item === '_year' && v && !/^25\d{2}$/.test(v))) return fail('ข้อมูลไม่ถูกต้อง');
+      if (s.id !== 0 || !(NQA_KEYS.has(item) || item === '_name' || item === '_year' || item === '_show') || v.length > 80 || (item === '_year' && v && !/^25\d{2}$/.test(v)) || (item === '_show' && v !== '' && v !== '1')) return fail('ข้อมูลไม่ถูกต้อง');
       const t = db().from('nqa_benchmark');
       const { error } = v === '' ? await t.delete().eq('item', item) : await t.upsert({ item, value: v, updated_by: s.user.id, updated_at: new Date().toISOString() });
       if (error && missingTable(error)) return fail('ยังไม่มีตาราง nqa_benchmark — รันไฟล์ supabase/nqa_kpi_results.sql ใน Supabase อีกครั้ง', 503);

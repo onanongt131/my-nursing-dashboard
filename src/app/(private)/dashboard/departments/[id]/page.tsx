@@ -531,7 +531,7 @@ function SingleDepartmentPage() {
       <div id="department-tabs" className="flex flex-wrap border-b border-slate-200 gap-6 print:hidden">
         <button type="button" onClick={()=>setActiveTab('dashboard')} className={`pb-3 font-semibold text-sm border-b-2 ${activeTab==='dashboard'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500'}`}>📊 KPI dashboard</button>
         <button type="button" onClick={() => openDb(dbKind)} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${inDb?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🗄️ ฐานข้อมูล</button>
-        <button type="button" onClick={() => setActiveTab('submitted')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='submitted'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>📥 ข้อมูลที่ส่งแล้ว</button>
+        {!isNoPatientEntryUnit(departmentData?.Department)&&<button type="button" onClick={() => setActiveTab('submitted')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='submitted'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>📥 ข้อมูลที่ส่งแล้ว</button>}
         <button type="button" onClick={() => setActiveTab('action_plan')} className={`pb-3 font-semibold text-sm transition border-b-2 cursor-pointer ${activeTab==='action_plan'?'border-emerald-600 text-emerald-700':'border-transparent text-slate-500 hover:text-slate-700'}`}>🎯 แผนปฏิบัติการ</button>
       </div>
 

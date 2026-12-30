@@ -9,7 +9,7 @@ const ALL = [...FY_MONTHS];
 export type UnitActivity = { text: string; months: number[]; owner: string };
 /** results = ผลลัพธ์ย้อนหลัง 3 ปี (เก่า → ใหม่) */
 /** sub = รหัสกลยุทธ์ (เช่น 1.1) ใช้จัดกลุ่ม · ถ้าไม่ระบุใช้จาก planCode */
-export type UnitKpi = { name: string; planCode: string | null; sub?: string | null; results: [string, string, string]; target: string; activities: UnitActivity[]; /** ผลรายเดือนของปีงบนี้ ต.ค.→ก.ย. (12 ช่อง) */ monthly?: string[] };
+export type UnitKpi = { name: string; planCode: string | null; /** รหัสที่หน่วยงานตั้งเอง เช่น IPC1-K01 (แสดงแทน planCode) */ code?: string; sub?: string | null; results: [string, string, string]; target: string; activities: UnitActivity[]; /** ผลรายเดือนของปีงบนี้ ต.ค.→ก.ย. (12 ช่อง) */ monthly?: string[] };
 /** groups = กลุ่มตัวชี้วัด (เช่น กลุ่มโรคของแผน 2569) เมื่อกลยุทธ์ไม่ได้แยกเป็นรายข้อ · ไม่มี = จัดกลุ่มตามรายการกลยุทธ์ */
 export type UnitSection = { strategyNo: number; strategyName: string; strategy: string; goal: string; kpis: UnitKpi[]; groups?: { code: string; name: string }[] };
 export type UnitPlan = { fiscalYear: number; sections: UnitSection[] };
@@ -53,7 +53,7 @@ export function validUnitPlan(v: unknown): v is UnitPlan {
   if (!Number.isInteger(p.fiscalYear) || p.fiscalYear < 2560 || p.fiscalYear > 2600 || !Array.isArray(p.sections) || p.sections.length > 10) return false;
   return p.sections.every((s) => s && Number.isInteger(s.strategyNo) && str(s.strategyName, 300) && str(s.strategy, 2000) && str(s.goal, 2000)
     && (s.groups === undefined || (Array.isArray(s.groups) && s.groups.length <= 40 && s.groups.every((g) => g && str(g.code, 20) && str(g.name, 500))))
-    && Array.isArray(s.kpis) && s.kpis.length <= 60 && s.kpis.every((k) => k && str(k.name, 500) && (k.planCode === null || str(k.planCode, 20)) && (k.sub === undefined || k.sub === null || str(k.sub, 20)) && str(k.target, 100)
+    && Array.isArray(s.kpis) && s.kpis.length <= 60 && s.kpis.every((k) => k && str(k.name, 500) && (k.planCode === null || str(k.planCode, 20)) && (k.sub === undefined || k.sub === null || str(k.sub, 20)) && (k.code === undefined || str(k.code, 20)) && str(k.target, 100)
       && Array.isArray(k.results) && k.results.length === 3 && k.results.every((r) => str(r, 50)) && (k.monthly === undefined || validMonthly(k.monthly))
       && Array.isArray(k.activities) && k.activities.length <= 30 && k.activities.every((a) => a && str(a.text, 1000) && str(a.owner, 200)
         && Array.isArray(a.months) && a.months.every((m) => Number.isInteger(m) && m >= 1 && m <= 12))));
@@ -148,6 +148,8 @@ export function draftUnitPlan(plan: PlanDoc, fiscalYear: number): UnitPlan {
 }
 
 /** รหัสกลยุทธ์ของตัวชี้วัด: sub ที่กำหนด หรือส่วนหน้าของ planCode (1.1-K01 → 1.1) */
+/** รหัสที่แสดงของตัวชี้วัด: รหัสของหน่วยงาน หรือรหัสแผนยุทธศาสตร์ */
+export const kpiCode = (k: UnitKpi) => k.code?.trim() || k.planCode || '';
 export const subOf = (k: UnitKpi) => k.sub || (k.planCode ? k.planCode.split('-')[0] : '') || '';
 /** รายการกลยุทธ์จากข้อความกลยุทธ์ของยุทธศาสตร์ (บรรทัดละ "รหัส ชื่อ") */
 export const subsOf = (s: UnitSection) => s.strategy.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const m = l.match(/^(\d+\.\d+)\s+(.*)$/); return m ? { code: m[1], name: m[2] } : { code: '', name: l }; });

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PlanDoc } from '@/lib/planSeed';
 import type { AutoSeries } from '@/app/api/unit-action-plan/auto/route';
-import { FY_MONTHS, MONTH_TH, draftUnitPlanFrom, unitKpiFromPlan, unitKpisFromPlan, planKeyFor, groupBySub, groupsOf, meetsTarget, autoKeyOf, AUTO_LABEL, sectionFromPlan, subOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
+import { FY_MONTHS, MONTH_TH, draftUnitPlanFrom, unitKpiFromPlan, unitKpisFromPlan, planKeyFor, groupBySub, groupsOf, meetsTarget, autoKeyOf, AUTO_LABEL, kpiCode, sectionFromPlan, subOf, type UnitActivity, type UnitKpi, type UnitPlan, type UnitSection } from '@/lib/unitPlan';
 import { useCanExport } from '@/lib/roleContext';
 
 // แท็บแผนปฏิบัติการของหน่วยงาน · อ้างอิงยุทธศาสตร์/กลยุทธ์/ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ (nso_documents key=plan)
@@ -81,6 +81,8 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
     const next = { ...plan, sections: plan.sections.filter((_, i) => i !== si) };
     if (meta.draft) setPlan(next); else void save(next);
   };
+  /** เลื่อนลำดับตัวชี้วัดภายในกลยุทธ์เดียวกัน (สลับกับตัวก่อน/ถัดไปที่อยู่กลุ่มเดียวกัน) */
+  const moveKpi = (s: number, from: number, to: number) => (meta.draft ? (fn: (p: UnitPlan) => UnitPlan) => plan && setPlan(fn(plan)) : update)((p) => ({ ...p, sections: p.sections.map((x, i) => { if (i !== s) return x; const kpis = [...x.kpis]; [kpis[from], kpis[to]] = [kpis[to], kpis[from]]; return { ...x, kpis }; }) }));
   const removeKpi = (s: number, k: number) => { if (confirm('ลบตัวชี้วัดนี้และกิจกรรมทั้งหมด?')) (meta.draft ? (fn: (p: UnitPlan) => UnitPlan) => plan && setPlan(fn(plan)) : update)((p) => ({ ...p, sections: p.sections.map((x, i) => (i !== s ? x : { ...x, kpis: x.kpis.filter((_, j) => j !== k) })) })); };
 
   const exportExcel = async () => {
@@ -98,7 +100,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
       for (const g of groupBySub(s)) rows.push([g.code ? `${s.groups ? '' : 'กลยุทธ์ '}${g.code} ${g.name}` : g.name]), g.items.forEach(({ k }) => {
         const ki = no++;
         const acts = k.activities.length ? k.activities : [{ text: '', owner: '', months: [] }];
-        acts.forEach((a, ai) => rows.push([ai ? '' : `${ki + 1}. ${k.name}${k.planCode ? ` (${k.planCode})` : ''}`, ...(ai ? ['', '', '', ''] : [...k.results, k.target]), `${ai + 1}. ${a.text}`, ...FY_MONTHS.map((m) => (a.months.includes(m) ? '✓' : '')), a.owner]));
+        acts.forEach((a, ai) => rows.push([ai ? '' : `${ki + 1}. ${k.name}${kpiCode(k) ? ` (${kpiCode(k)})` : ''}`, ...(ai ? ['', '', '', ''] : [...k.results, k.target]), `${ai + 1}. ${a.text}`, ...FY_MONTHS.map((m) => (a.months.includes(m) ? '✓' : '')), a.owner]));
       });
       const ws = XLSX.utils.aoa_to_sheet(rows);
       ws['!cols'] = [{ wch: 40 }, { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 10 }, { wch: 50 }, ...FY_MONTHS.map(() => ({ wch: 5 })), { wch: 20 }];
@@ -118,7 +120,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
     const k2: (string | null)[][] = [[`แบบติดตามกิจกรรม ${departmentName ?? ''} ปีงบประมาณ ${plan.fiscalYear}`], ['ช่อง "แผน" = เดือนที่วางแผนไว้ · กรอก ✓ เมื่อดำเนินการแล้ว หรือ ✗ ถ้ายังไม่ได้ทำ'],
       ['ยุทธศาสตร์', 'กลยุทธ์', 'ตัวชี้วัด', 'กิจกรรม', 'ผู้รับผิดชอบ', ...m, 'ร้อยละที่ทำได้', 'ปัญหา/อุปสรรค']];
     for (const s of plan.sections) for (const g of groupBySub(s)) for (const { k } of g.items) {
-      k1.push([String(s.strategyNo), g.code || '—', k.planCode ?? '', k.name, k.target, ...FY_MONTHS.map((_, i) => autoAt(k, i) ?? k.monthly?.[i] ?? ''), '', '', '']);
+      k1.push([String(s.strategyNo), g.code || '—', kpiCode(k), k.name, k.target, ...FY_MONTHS.map((_, i) => autoAt(k, i) ?? k.monthly?.[i] ?? ''), '', '', '']);
       for (const a of k.activities) k2.push([String(s.strategyNo), g.code || '—', k.name, a.text, a.owner, ...FY_MONTHS.map((x) => (a.months.includes(x) ? 'แผน' : '')), '', '']);
     }
     const ws1 = XLSX.utils.aoa_to_sheet(k1), ws2 = XLSX.utils.aoa_to_sheet(k2);
@@ -207,7 +209,7 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
                 {!s.kpis.length && <tr><td colSpan={18} className="border border-slate-200 px-3 py-4 text-center text-slate-400">ยังไม่มีตัวชี้วัด — กด ✚ เพิ่มตัวชี้วัด หรือ ลบยุทธศาสตร์ ถ้าหน่วยงานไม่มีส่วนร่วม</td></tr>}
                 {(() => { let no = 0; return groupBySub(s).map((g) => [
                   <tr key={`g-${g.code}`} className="bg-slate-50"><td colSpan={18} className="border border-slate-200 px-2 py-1.5 text-xs font-bold text-slate-700">{g.code ? <><span className="mr-1.5 rounded bg-white px-1.5 font-mono text-slate-500 ring-1 ring-slate-200">{s.groups ? "" : "กลยุทธ์ "}{g.code}</span>{g.name}</> : g.name}</td></tr>,
-                  ...g.items.map(({ k, index: ki }) => { const n = ++no;
+                  ...g.items.map(({ k, index: ki }, gi) => { const n = ++no; const prev = g.items[gi - 1]?.index, nextI = g.items[gi + 1]?.index;
                   const acts = k.activities.length ? k.activities : [{ text: '', owner: '', months: [] } as UnitActivity];
                   return acts.map((a, ai) => (
                     <tr key={`${ki}-${ai}`} className="align-top">
@@ -215,8 +217,10 @@ export default function UnitActionPlanTab({ departmentId, departmentName }: { de
                         <td rowSpan={acts.length} className="border border-slate-200 px-2 py-1.5">
                           <p className="font-semibold text-slate-800">{n}. {k.name}</p>
                           <div className="mt-1 flex flex-wrap items-center gap-1">
-                            {k.planCode ? <span className="rounded bg-emerald-50 px-1.5 font-mono text-[10px] text-emerald-800" title="ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ">{k.planCode}</span> : <span className="rounded bg-slate-100 px-1.5 text-[10px] text-slate-500">ตัวชี้วัดหน่วยงาน</span>}
-                            {meta.canEdit && <><button type="button" onClick={() => setEdit({ s: si, k: ki })} className="text-[11px] font-semibold text-emerald-700 hover:underline">แก้ไข</button><button type="button" onClick={() => removeKpi(si, ki)} className="text-[11px] text-rose-600 hover:underline">ลบ</button></>}
+                            {kpiCode(k) ? <span className={`rounded px-1.5 font-mono text-[10px] ${k.planCode ? 'bg-emerald-50 text-emerald-800' : 'bg-sky-50 text-sky-800'}`} title={k.planCode ? `ตัวชี้วัดจากแผนยุทธศาสตร์กลุ่มการ ${k.planCode}` : 'รหัสตัวชี้วัดของหน่วยงาน'}>{kpiCode(k)}</span> : <span className="rounded bg-slate-100 px-1.5 text-[10px] text-slate-500">ตัวชี้วัดหน่วยงาน</span>}
+                            {k.code?.trim() && k.planCode && <span className="text-[10px] text-slate-400" title="อ้างอิงแผนยุทธศาสตร์กลุ่มการ">🔗 {k.planCode}</span>}
+                            {meta.canEdit && <><button type="button" onClick={() => setEdit({ s: si, k: ki })} className="text-[11px] font-semibold text-emerald-700 hover:underline">แก้ไข</button><button type="button" onClick={() => removeKpi(si, ki)} className="text-[11px] text-rose-600 hover:underline">ลบ</button>
+                              <span className="ml-1 inline-flex print:hidden"><button type="button" disabled={busy || prev === undefined} onClick={() => prev !== undefined && moveKpi(si, ki, prev)} title="เลื่อนขึ้น" aria-label={`เลื่อน ${k.name} ขึ้น`} className="rounded px-1 text-[11px] text-slate-500 hover:bg-slate-100 disabled:opacity-30">▲</button><button type="button" disabled={busy || nextI === undefined} onClick={() => nextI !== undefined && moveKpi(si, ki, nextI)} title="เลื่อนลง" aria-label={`เลื่อน ${k.name} ลง`} className="rounded px-1 text-[11px] text-slate-500 hover:bg-slate-100 disabled:opacity-30">▼</button></span></>}
                           </div>
                         </td>
                         {k.results.map((r, i) => <td key={i} rowSpan={acts.length} className="border border-slate-200 px-1 py-1.5 text-center text-slate-600">{r || '—'}</td>)}
@@ -320,7 +324,7 @@ function KpiDialog({ k, year, options, existing = [], currentStrategy, subs, bus
     if (newSub && (!newSub.code.trim() || !newSub.name.trim())) return setErr('กรุณาระบุรหัสและชื่อกลยุทธ์ใหม่');
     if (newSub && subs.some((u) => u.code === newSub.code.trim())) return setErr(`มีกลยุทธ์รหัส ${newSub.code.trim()} อยู่แล้ว — เลือกจากรายการแทน`);
     const add = newSub ? { code: newSub.code.trim(), name: newSub.name.trim() } : undefined;
-    onSave({ ...f, ...(add ? { sub: add.code } : {}), name: f.name.trim(), target: f.target.trim(), activities: f.activities.filter((a) => a.text.trim()).map((a) => ({ ...a, text: a.text.trim(), owner: a.owner.trim(), months: [...FY_MONTHS].filter((m) => a.months.includes(m)) })) }, add);
+    onSave({ ...f, ...(add ? { sub: add.code } : {}), code: f.code?.trim() || undefined, name: f.name.trim(), target: f.target.trim(), activities: f.activities.filter((a) => a.text.trim()).map((a) => ({ ...a, text: a.text.trim(), owner: a.owner.trim(), months: [...FY_MONTHS].filter((m) => a.months.includes(m)) })) }, add);
   };
   return (
     <Shell title={k ? 'แก้ไขตัวชี้วัดและกิจกรรม' : 'เพิ่มตัวชี้วัด'} busy={busy} onClose={onClose} onSave={submit}>
@@ -329,6 +333,8 @@ function KpiDialog({ k, year, options, existing = [], currentStrategy, subs, bus
         onPick={(o) => setF((x) => ({ ...x, planCode: o.code, name: o.name, target: x.target || o.target, sub: null, ...(x.activities.every((a) => !a.text.trim()) && o.activities.length ? { activities: o.activities } : {}) }))}
         onOwn={(name) => setF((x) => ({ ...x, name }))}
         onUnlink={() => setF((x) => ({ ...x, planCode: null }))} />
+      <label className="block text-xs font-semibold text-slate-600">รหัสตัวชี้วัด <span className="font-normal text-slate-400">({f.planCode ? `ไม่ใส่ = ใช้รหัสแผน ${f.planCode} · ใส่แล้วแสดงแทน แต่ยังอ้างอิงแผนเดิม` : 'ไม่บังคับ'})</span>
+        <input value={f.code ?? ''} onChange={(e) => setF({ ...f, code: e.target.value })} maxLength={20} placeholder={f.planCode ?? 'เช่น IPC1-K01'} className={`${input} w-48 font-mono`} /></label>
       {!linkedOther && <div className="block text-xs font-semibold text-slate-600"><label htmlFor="kpi-sub">อยู่ภายใต้กลยุทธ์</label>
         <select id="kpi-sub" value={newSub ? '__new' : subOf(f)} onChange={(e) => { if (e.target.value === '__new') { setNewSub({ code: nextCode, name: '' }); return; } setNewSub(null); setF({ ...f, sub: e.target.value || null }); }} className={input}>
           <option value="">— ไม่ระบุ (ตัวชี้วัดอื่นของหน่วยงาน) —</option>{subs.map((u) => <option key={u.code} value={u.code}>{u.code} {u.name}</option>)}
@@ -475,7 +481,7 @@ function MonthlyResults({ plan, auto, edit, save, onSaved }: { plan: UnitPlan; a
                     const shown = v.map((x, j) => (autoCells?.[j] ? String(autoCells[j]!.value) : x));
                     const checks = shown.map((x) => meetsTarget(kp.target, x)).filter((x) => x !== null) as boolean[];
                     return <tr key={k} className="align-top">
-                      <td className="border border-slate-200 px-2 py-1.5 font-medium text-slate-800">{kp.name}{kp.planCode && <span className="ml-1.5 rounded bg-emerald-50 px-1 font-mono text-[10px] text-emerald-700">{kp.planCode}</span>}
+                      <td className="border border-slate-200 px-2 py-1.5 font-medium text-slate-800">{kp.name}{kpiCode(kp) && <span className="ml-1.5 rounded bg-emerald-50 px-1 font-mono text-[10px] text-emerald-700">{kpiCode(kp)}</span>}
                         {ak && <span className="mt-0.5 block text-[10px] font-normal text-sky-700">⟳ ดึงจาก {AUTO_LABEL[ak]} (รายการที่อนุมัติแล้ว)</span>}</td>
                       <td className="border border-slate-200 px-1 py-1.5 text-center font-semibold text-emerald-700">{kp.target || '—'}</td>
                       {v.map((x, j) => { const ac = autoCells?.[j]; return <td key={j} className={`border border-slate-200 p-0 ${tone(meetsTarget(kp.target, shown[j]))}`}>
